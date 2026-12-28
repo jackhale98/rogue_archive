@@ -66,6 +66,8 @@ function normalize(lines) {
 }
 
 let failed = 0;
+const UNLUCKY_LEVEL = /Map '[^']+' has no \(possible\) exits/;
+
 for (const scenario of scenarios) {
   const args = [
     '-headless',
@@ -89,7 +91,7 @@ for (const scenario of scenarios) {
       rmSync(process.env.RA_NATIVE_SAVES, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const out = join(dir, 'messages.jsonl');
-    const result = spawnSync(command, [...prefix, ...args], {
+    const options = {
       cwd: dir,
       env: {
         ...process.env,
@@ -100,7 +102,14 @@ for (const scenario of scenarios) {
       },
       encoding: 'utf8',
       timeout: 15 * 60 * 1000,
-    });
+    };
+    let result = spawnSync(command, [...prefix, ...args], options);
+    // Before the game starts: some of upstream's decorations are drawn at random while the
+    // level files are read, and now and then one has no way out, which DCSS refuses.
+    for (let i = 0; i < 2 && result.status !== 0 && UNLUCKY_LEVEL.test(result.stderr); i++) {
+      console.log(`  ${scenario.name}: ${label} drew a decoration without exits; starting it again`);
+      result = spawnSync(command, [...prefix, ...args], options);
+    }
     if (result.status !== 0) {
       console.error(
         `✗ ${scenario.name}: ${label} exited with ${result.status ?? result.signal}\n${(result.stderr || '').slice(-2000)}`,

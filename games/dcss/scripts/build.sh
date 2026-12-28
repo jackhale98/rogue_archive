@@ -194,8 +194,20 @@ em++ "$PLATFORM_OBJ" "$STATE_OBJ" "${OBJECTS[@]}" "${LINK_LIBS[@]}" "${COMMON_LD
 # on the word size, so a native build's caches would not do). Building them
 # in the browser took a minute on phones and exhausted iOS Safari's memory.
 CACHEGEN="$WORK/cachegen"
-rm -rf "$CACHEGEN" && mkdir -p "$CACHEGEN"
-RA_DATA_DIR="$STAGE/crawl/data" RA_SAVES_DIR="$CACHEGEN" node "$HARNESS/crawl-node.cjs" -headless -builddb
+# (Some of upstream's decorations are drawn at random while the level files are
+# read; now and then one has no way out, and DCSS stops: then it reads them again.)
+for attempt in 1 2 3; do
+  rm -rf "$CACHEGEN" && mkdir -p "$CACHEGEN"
+  if RA_DATA_DIR="$STAGE/crawl/data" RA_SAVES_DIR="$CACHEGEN" \
+    node "$HARNESS/crawl-node.cjs" -headless -builddb 2> "$WORK/builddb.log"; then
+    break
+  fi
+  cat "$WORK/builddb.log" >&2
+  if [ "$attempt" = 3 ] || ! grep -q "has no (possible) exits" "$WORK/builddb.log"; then
+    echo "error: -builddb failed" >&2
+    exit 1
+  fi
+done
 for dir in des db; do
   if [ ! -d "$CACHEGEN/saves/$dir" ]; then
     echo "error: -builddb did not produce saves/$dir" >&2
