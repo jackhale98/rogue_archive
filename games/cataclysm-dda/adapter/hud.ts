@@ -24,12 +24,19 @@ display:flex;flex-wrap:wrap;gap:0 .75rem;min-height:2.75rem;align-content:center
 .cdda-larger{min-height:2.25rem;border:1px solid #5b6470;border-radius:0}
 .cdda-larger::after{content:'';position:absolute;inset:-.375rem}
 .cdda-hud:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.cdda-hud span{white-space:pre}
+.cdda-hud span{white-space:pre-wrap}
 .cdda-messages{position:absolute;box-sizing:border-box;margin:0;padding:.25rem .5rem;pointer-events:none;
 border-radius:.5rem;background:rgb(0 0 0/.6);color:#d8d8d8;font:.8125rem/1.35 ui-monospace,Menlo,monospace}
 .cdda-messages p{margin:0;white-space:pre-wrap}
-.cdda-messages[data-kind=log] p:not(:last-child){opacity:.8}
-@media(max-height:430px){.cdda-messages[data-kind=prose]{column-count:2;column-gap:1rem}}`;
+.cdda-messages:is([data-kind=log],[data-kind=wait]) p{display:-webkit-box;-webkit-box-orient:vertical;
+-webkit-line-clamp:3;overflow:hidden}
+.cdda-messages:is([data-kind=log],[data-kind=wait]) p:not(:last-child){opacity:.8}
+.cdda-messages[data-kind=panel]:not([hidden]){display:flex;flex-wrap:wrap;gap:0 2ch}
+.cdda-messages[data-kind=wait] p:last-child{color:#fff;font-weight:600}
+.cdda-messages[data-kind=wait] p:last-child::first-letter{text-transform:uppercase}
+.cdda-overmap>.cdda-hud,.cdda-overmap>.cdda-messages{background:rgb(0 0 0/.9);outline:1px solid #5b6470}
+@media(max-height:430px){.cdda-messages[data-kind=prose]{column-count:2;column-gap:1rem}
+.cdda-messages[data-kind=panel]{font-size:.6875rem}}`;
 
 /** The game's dark blue and dark grey are hard to read this small, on black. */
 const LIGHTER: Record<string, string> = {
@@ -114,10 +121,12 @@ export class Hud {
   }
 
   /**
-   * The latest messages, oldest first, with the game's colour tags; or what the game says here: `now`,
-   * or `prose`, which may stand in columns (a panel with bars may not).
+   * The latest messages, oldest first, with the game's colour tags (`wait`: and
+   * last the game's note while time passes); or what the game says here: `now`,
+   * `prose`, which may stand in columns, or a `panel` of short lines, as many
+   * beside each other as there is room for.
    */
-  setMessages(texts: readonly string[], kind: 'log' | 'now' | 'prose' = 'log'): void {
+  setMessages(texts: readonly string[], kind: 'log' | 'wait' | 'now' | 'prose' | 'panel' = 'log'): void {
     const key = `${kind}${texts.join('\n')}`;
     if (key === this.#messages) return;
     this.#messages = key;

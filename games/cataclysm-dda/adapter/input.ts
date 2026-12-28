@@ -499,6 +499,7 @@ export function controlsFor(
   inputContext = '',
   ui: CddaUi | null = null,
   report = false,
+  stops = true,
 ): TouchControlLayout {
   switch (context) {
     case 'map':
@@ -588,12 +589,12 @@ export function controlsFor(
         palette: [],
       };
     }
-    // Something that takes a while in the game (waiting, crafting, sleeping):
-    // it can be interrupted.
+    // Something that takes a while in the game (waiting, crafting): it can be
+    // interrupted, except for sleep and the like.
     case 'busy':
       return {
         directionPad: PAD,
-        actions: [a('pause', { label: 'Stop', emphasis: 'primary' })],
+        actions: stops ? [a('pause', { label: 'Stop', emphasis: 'primary' })] : [],
         palette: [],
       };
     default:

@@ -27,6 +27,12 @@
 //   do_turn, main_menu::opening_screen in a game, or at the main menu
 //   handle_resize                      (display only) redraw at once after the
 //                                      page resizes the game, not at the next key
+//   get_window_dimensions              (display only) where a screen is, also
+//                                      before the overmap was opened once, so
+//                                      that it is redrawn after a resize
+//   catacurses::newwin                 (display only) the aiming panel keeps to
+//                                      the sidebar's columns where the page
+//                                      shows the map without them (ra_map_alone)
 //   options_manager::load              once per browser, platform defaults for
 //                                      options the player sees and changes in
 //                                      the game's Options menu (the renderer)
@@ -233,9 +239,18 @@ bool ra_in_game()
 // A character no keyboard types and no action is bound to (private use area).
 static constexpr int wake_key = 0xE000;
 // Columns of upstream's aiming panel (ranged.cpp init_window_and_input), and
-// the fewest it takes beside a narrow sidebar.
+// the fewest it takes beside a narrow sidebar; the narrowest sidebar there is.
 static constexpr int aiming_panel = 55;
 static constexpr int narrow_panel = 34;
+static constexpr int narrowest_sidebar = 32;
+
+/** The page shows the map without the sidebar (ra_map_alone). */
+static bool map_alone = false;
+
+bool ra_shows_map_alone()
+{
+    return map_alone;
+}
 
 void ra_wake()
 {
@@ -514,18 +529,48 @@ bool __wrap__Z13handle_resizeii( int w, int h )
     return resized;
 }
 
-// Upstream's aiming panel is 55 columns wide unless the sidebar is a narrow
-// one: with the screen as wide as a phone's (80 columns) it covers a third of
-// the map, targets included. Here it keeps to the sidebar's own columns. It
-// folds and trims its text to its width, as with narrow sidebars.
+window_dimensions __real__Z21get_window_dimensionsRK5pointS1_( const point &pos,
+        const point &size );
+
+// Where a screen given by its place in cells is, in pixels. Upstream asks its
+// function for windows with a null window, which it takes for the overmap's
+// (or the map's) while there is none yet: until the overmap was opened once,
+// such screens (crafting, the lists of items and monsters, zones, advanced
+// inventory) have no size, and after a resize the map is drawn over them.
+// This is what upstream means: a window of the ordinary font's cells.
+window_dimensions __wrap__Z21get_window_dimensionsRK5pointS1_( const point &pos,
+        const point &size )
+{
+    if( !catacurses::stdscr ) {
+        return __real__Z21get_window_dimensionsRK5pointS1_( pos, size );
+    }
+    window_dimensions dim = get_window_dimensions( catacurses::stdscr );
+    dim.window_pos_cell = pos;
+    dim.window_size_cell = size;
+    dim.window_pos_pixel = point( pos.x * fontwidth, pos.y * fontheight );
+    dim.window_size_pixel = point( size.x * dim.scaled_font_size.x, size.y * dim.scaled_font_size.y );
+    return dim;
+}
+
+// Upstream's aiming panel stands at the right, 55 columns wide (34 with the
+// narrowest sidebar): wider than the sidebar, so that it covers the edge of
+// the map, or a third of it on a screen of 80 columns. Where the page shows
+// the map without the sidebar, a phone, the panel keeps to the sidebar's own
+// columns, on its side (its text is folded and trimmed to its width, as with
+// narrow sidebars), and the page shows what it says. Elsewhere it is as
+// upstream draws it.
 catacurses::window __wrap__ZN10catacurses6newwinEiiRK5point( int lines, int columns,
         const point &begin )
 {
-    if( in_game && columns == aiming_panel && begin == point( TERMX - aiming_panel, 0 ) &&
-        TERMX < 2 * aiming_panel ) {
-        const int sidebar = panel_manager::get_manager().get_width_right();
-        if( sidebar >= narrow_panel && sidebar < columns ) {
-            return __real__ZN10catacurses6newwinEiiRK5point( lines, sidebar, point( TERMX - sidebar, 0 ) );
+    if( in_game && map_alone && ( columns == aiming_panel || columns == narrow_panel ) &&
+        begin == point( TERMX - columns, 0 ) ) {
+        const panel_manager &panels = panel_manager::get_manager();
+        const int left = panels.get_width_left();
+        const int right = panels.get_width_right();
+        const int width = std::min( columns, std::max( left, right ) );
+        if( width >= narrowest_sidebar ) {
+            const point at( left > right ? 0 : TERMX - width, 0 );
+            return __real__ZN10catacurses6newwinEiiRK5point( lines, width, at );
         }
     }
     return __real__ZN10catacurses6newwinEiiRK5point( lines, columns, begin );
@@ -601,7 +646,8 @@ void __wrap__ZN15options_manager4loadEv( options_manager *self )
 /**
  * A snapshot as JSON: the keybinding context the game waits in ("" when it is
  * not waiting), whether it waits for any input, in a game / at the main menu,
- * the player's position, the turn, the terminal size and ImGui windows open.
+ * the player's position, the turn, the game's note while time passes, the
+ * terminal size and ImGui windows open.
  */
 EMSCRIPTEN_KEEPALIVE const char *ra_state()
 {
@@ -668,6 +714,14 @@ EMSCRIPTEN_KEEPALIVE const char *ra_state()
         result += ",\"kept\":";
         result += character_kept() ? "true" : "false";
         result += ",\"turn\":" + std::to_string( to_turn<int>( calendar::turn ) );
+        const ra_wait_note note = ra_wait();
+        if( !note.text.empty() ) {
+            // Time passes: what the game says of it, and whether a key ends it.
+            result += ",\"wait\":{\"text\":";
+            ra_json_string( result, note.text );
+            result += ",\"stops\":";
+            result += note.stops ? "true}" : "false}";
+        }
         result += ",\"quit\":" + std::to_string( static_cast<int>( g->uquit ) );
     }
     result += ",\"imgui\":[";
@@ -701,6 +755,16 @@ EMSCRIPTEN_KEEPALIVE const char *ra_screen_text()
         result += '\n';
     }
     return result.c_str();
+}
+
+/**
+ * Whether the page shows the map without the sidebar, as on a phone. The page
+ * then shows itself what the game says while time passes, and what the player
+ * aims at (newwin above, ImGui::Begin in rogue-archive-ui.cpp).
+ */
+EMSCRIPTEN_KEEPALIVE void ra_map_alone( bool alone )
+{
+    map_alone = alone;
 }
 
 /** The latest messages, oldest first, as JSON [[time, text], ...]. */

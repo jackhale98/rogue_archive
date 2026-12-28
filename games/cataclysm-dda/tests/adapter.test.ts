@@ -112,6 +112,20 @@ describe('Cataclysm: DDA contexts', () => {
     expect(detectContext(state({ inGame: true }))).toBe('busy');
   });
 
+  it('knows from the game’s own note that time passes', () => {
+    const map = state({
+      inGame: true,
+      waiting: true,
+      context: 'DEFAULTMODE',
+      registers: ['inventory', 'look'],
+      wait: { text: 'waiting…', stops: true },
+    });
+    // The game looks for a key as if it waited on the map; a question it asks is still a question.
+    expect(detectContext(map)).toBe('busy');
+    expect(detectContext({ ...map, registers: ['QUIT', 'CONFIRM'] })).toBe('direction');
+    expect(detectContext({ ...map, context: 'YESNO' })).toBe('menu');
+  });
+
   it('tells turns that pass by themselves from the player’s own', () => {
     const passing = new TimePassing();
     // Waiting: turn after turn without the player.
@@ -146,6 +160,8 @@ describe('Cataclysm: DDA contexts', () => {
     expect(controlsFor('direction').directionPad).toEqual(PAD);
     // Something that takes a while can be stopped; loading has nothing to press.
     expect(commands(controlsFor('busy'))).toEqual(['pause']);
+    // Asleep, the game looks at no key.
+    expect(commands(controlsFor('busy', '', null, false, false))).toEqual([]);
     expect(commands(controlsFor('loading'))).toEqual([]);
     const now = controlsFor('map', 'DEFAULTMODE', {
       context: 'DEFAULTMODE',

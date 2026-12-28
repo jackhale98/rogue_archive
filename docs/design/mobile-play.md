@@ -406,7 +406,7 @@ Cataclysm has more commands and more screens than any other game here, so its ph
 | Look around, aiming, the overmap | what the game writes in its sidebar about the place, with the messages; the pad moves the cursor, a tap too; the first few commands, All…, Back, and OK or Fire |
 | Menus, questions, item lists, descriptions, typed answers | sheets |
 | Other screens (crafting, character, options, construction, scores…) | the game's own screen, whole, above its commands as buttons: ← Tab, Tab →, the first few, All…, Back, OK; **Larger text** where the letters are small (upright), then dragging moves it |
-| Waiting, sleeping, crafting, reading | the map and **Stop** |
+| Waiting, sleeping, crafting, reading | the map, what the game says of it ("Crafting: … (57%)") below the last messages, and **Stop** (not while asleep: the game takes no key then) |
 
 - **Tiles are whole dots.** A pixel of the map is a whole number of the screen's own dots, so tiles are sharp and without seams at any density; two fingers use the game's own zoom steps for the same reason.
 - **The map stays still** when rows of buttons come and go, and behind sheets.
@@ -414,7 +414,7 @@ Cataclysm has more commands and more screens than any other game here, so its ph
 - **Sideways** the controls stand left and right of the game, and its screens are large enough to read as they are; what a long description says of a place is in two columns.
 - The game's **Display** setting (Tiles, or Text for less memory) is in its menu (the gear); it sets the game's own Use tiles options at the next start.
 
-Seen in Chromium with touch emulation (393×660 and 852×330). **Known limits:** the game's note of what goes on while time passes ("Waiting…") is partly under the page's tools; while aiming a strip of the game's own panel covers the right edge of the map; the sidebar's text is small when it is opened; the screen is black for a moment when one of the game's own screens opens or closes, because the game's window changes its size.
+Seen in Chromium with touch emulation (393×660 and 852×330). **Known limits:** upright, what the game says while aiming takes about a third of the page; the sidebar's text is small when it is opened; the screen is black for a moment when one of the game's own screens opens or closes, because the game's window changes its size.
 
 ## Shared touch components (`apps/web/src/features/game-shell/TouchControls.tsx`)
 

@@ -71,6 +71,7 @@ import {
   type CddaUi,
 } from './ui.ts';
 import {
+  aimingText,
   besideTheMap,
   canvasSize,
   DESCRIBED,
@@ -111,37 +112,8 @@ const SMALLEST_TILES = 8;
 /** Fingers this much closer or further apart change it by one step. */
 const GAME_ZOOM_AT = 1.4;
 const PINCH_ENDS_MS = 300;
-/** These screens look at the letter typed before the action it stands for: Back may be their q. */
-const LETTERS_FIRST = new Set([
-  'INVENTORY',
-  'MUTATIONS',
-  'BIONICS',
-  'DISPLAY_HELP',
-  'HELP_KEYBINDINGS',
-  'VEH_INTERACT',
-  'DIALOGUE_CHOOSE_RESPONSE',
-]);
-/**
- * Actions sent as key presses rather than answers: Back on those screens, and
- * the list of keys, which the game opens from the key itself.
- */
-const PRESSED: Readonly<Record<string, { key: KeyStroke; in: (context: string) => boolean }>> = {
-  QUIT: { key: strokeFor('Escape')!, in: (context) => LETTERS_FIRST.has(context) },
-  HELP_KEYBINDINGS: { key: strokeFor('?')!, in: () => true },
-};
-/**
- * Screens the game draws the map over when it is resized in them, and what to
- * have it do then: nothing, but it draws them again. (They tell the game
- * where they are in cells, and until the overmap was open once the game takes
- * those for its cells, of no size: sdltiles.cpp, get_window_dimensions.)
- */
-const DRAWN_AGAIN: Readonly<Record<string, readonly string[]>> = {
-  CRAFTING: ['SCROLL_ITEM_INFO_UP'],
-  LIST_ITEMS: ['SCROLL_ITEM_INFO_UP'],
-  LIST_MONSTERS: ['UP', 'DOWN'],
-  ZONES_MANAGER: ['UP', 'DOWN'],
-  ADVANCED_INVENTORY: ['TOGGLE_TAB', 'TOGGLE_TAB'],
-};
+/** Sent as key presses rather than answers: the game opens the list of keys from the key itself. */
+const PRESSED: Readonly<Record<string, KeyStroke>> = { HELP_KEYBINDINGS: strokeFor('?')! };
 /** Height of the shell's tools over the game on a phone, with their margins (CSS px). */
 const TOOLS = 52;
 /**
@@ -167,6 +139,7 @@ interface CddaModule {
   ENV: Record<string, string>;
   UTF8ToString(ptr: number): string;
   _ra_state(): number;
+  _ra_map_alone(alone: number): void;
   _ra_heap_used(): number;
   _ra_screen_text(): number;
   _ra_messages(count: number): number;
@@ -449,8 +422,6 @@ class CataclysmAdapter implements GameAdapter {
   #resizeFrame = 0;
   /** The canvas size SDL was last told about. */
   #sizeSent = '';
-  /** The game was told a new size and may have to draw its screen again. */
-  #resized = false;
   /** SDL measures its canvas as it makes the window: scaled only after that. */
   #started = false;
   #poll: ReturnType<typeof setInterval> | undefined;
@@ -921,9 +892,12 @@ class CataclysmAdapter implements GameAdapter {
     const size = this.#size;
     if (!this.#module || this.#stopped || !this.#started || !canvas || !size) return;
     const sent = `${size.width}x${size.height}`;
+    // The game keeps what it draws over the map off it where that is all the page shows.
+    const map = this.#area('map');
+    const alone = this.#presentation.compact && (this.#display === 'tiles' || map.width < size.width);
+    this.#module._ra_map_alone(Number(alone));
     if (sent === this.#sizeSent) return;
     this.#sizeSent = sent;
-    this.#resized = true;
     const transform = canvas.style.transform;
     canvas.style.transform = 'none';
     this.#sdlResize?.(resizeEvent());
@@ -1009,8 +983,8 @@ class CataclysmAdapter implements GameAdapter {
     if (!mod || this.#stopped || this.#aborted) return false;
     // By their keys, where the game takes nothing else (see PRESSED).
     const pressed = PRESSED[action];
-    if (pressed && this.debug.waiting && pressed.in(this.debug.inputContext)) {
-      this.#press(pressed.key);
+    if (pressed && this.debug.waiting) {
+      this.#press(pressed);
       mod.raWake();
       return true;
     }
@@ -1152,7 +1126,8 @@ class CataclysmAdapter implements GameAdapter {
     if (context === 'busy' || context === 'loading') {
       // Between two waits: what was there stays, unless it takes long.
       this.#busySince ||= performance.now();
-      if (this.#context && performance.now() - this.#busySince < BUSY_MS) context = this.#context;
+      const long = performance.now() - this.#busySince >= BUSY_MS || (alone && context === 'busy');
+      if (this.#context && !long) context = this.#context;
     } else {
       this.#busySince = 0;
       if (alone && context === 'map') context = 'busy';
@@ -1178,7 +1153,6 @@ class CataclysmAdapter implements GameAdapter {
       }
     }
     this.#updateView(state, context);
-    this.#drawAgain(state);
     if (context !== this.#context) {
       this.#context = context;
       this.debug.context = context;
@@ -1187,24 +1161,19 @@ class CataclysmAdapter implements GameAdapter {
         context: { textEntry: context === 'text', mode: context },
       });
     }
-    const layout = controlsFor(context, state.context, this.#ui, state.report !== undefined);
+    const layout = controlsFor(
+      context,
+      state.context,
+      this.#ui,
+      state.report !== undefined,
+      state.wait?.stops,
+    );
     const signature = `${context}|${state.context}|${JSON.stringify([layout.actions, layout.directionPad])}`;
     if (signature !== this.#layoutSignature) {
       this.#layoutSignature = signature;
       this.#host?.emit({ type: 'touch-layout', layout, context });
     }
     this.#updateLog();
-  }
-
-  /** Once the game has taken its new size (see DRAWN_AGAIN). */
-  #drawAgain(state: CddaState): void {
-    const size = this.#size;
-    if (!this.#resized || !state.waiting || !size) return;
-    if (state.termX !== Math.floor(size.width / state.cellW)) return;
-    if (state.termY !== Math.floor(size.height / state.cellH)) return;
-    this.#resized = false;
-    for (const action of DRAWN_AGAIN[state.context] ?? [])
-      this.#answers.give(this.#ui, () => this.#act(action));
   }
 
   /** On a phone: what is on the screen for this context, and the status over the map. */
@@ -1226,6 +1195,8 @@ class CataclysmAdapter implements GameAdapter {
       if (this.#shown === 'map') this.#mapZoom[this.#map] = Math.max(1, this.#zoom);
       this.#shown = this.debug.shown = shown;
       this.#map = map;
+      // (Its symbols are too bright to read over.)
+      this.#root?.classList.toggle('cdda-overmap', shown !== 'all' && map === 'overmap');
       this.#resize();
       this.#resetView();
     } else if (shown === 'map' && place !== this.#playerAt) this.#pan = { x: 0, y: 0 };
@@ -1246,8 +1217,16 @@ class CataclysmAdapter implements GameAdapter {
       return;
     }
     const mod = this.#module!;
-    if (((context === 'busy' || context === 'loading') && !state.waiting) || this.#sheetUp) return;
-    hud.setStatus(mod.UTF8ToString(mod._ra_hud()), shown === 'status');
+    // The game's own note while time passes: it draws it under the shell's tools.
+    const note = context === 'busy' && state.wait ? [state.wait.text] : [];
+    if (((context === 'busy' || context === 'loading') && !state.waiting && !note.length) || this.#sheetUp)
+      return;
+    if (state.waiting) hud.setStatus(mod.UTF8ToString(mod._ra_hud()), shown === 'status');
+    if (note.length) {
+      const before = shown === 'status' ? [] : this.#recentMessages(HUD_MESSAGES - 1);
+      hud.setMessages([...before.map(([, text]) => text), ...note], 'wait');
+      return;
+    }
     // What the game says of this moment, or its latest messages; the sidebar has them all.
     const now = DESCRIBED.has(state.context)
       ? this.#sidebarText(state)
@@ -1255,7 +1234,8 @@ class CataclysmAdapter implements GameAdapter {
         ? directionPrompt(this.#screenText().split('\n'))
         : null;
     if (shown === 'status') hud.setMessages([]);
-    else if (now) hud.setMessages(now, state.context === 'LOOK' ? 'prose' : 'now');
+    else if (now)
+      hud.setMessages(now, state.context === 'LOOK' ? 'prose' : state.context === 'TARGET' ? 'panel' : 'now');
     else hud.setMessages(this.#recentMessages(HUD_MESSAGES).map(([, text]) => text));
   }
 
@@ -1264,8 +1244,9 @@ class CataclysmAdapter implements GameAdapter {
     const { left, right } = this.#beside() ?? { left: 0, right: 0 };
     const rows = besideTheMap(this.#screenText().split('\n'), left, right);
     if (state.context === 'OVERMAP') return legendText(rows);
+    if (state.context === 'TARGET') return aimingText(rows);
     const names = (this.#ui?.actions ?? []).flatMap(({ name }) => (name ? [stripTags(name)] : []));
-    return describedText(rows, state.context === 'TARGET', names);
+    return describedText(rows, names);
   }
 
   #showSheet(): void {

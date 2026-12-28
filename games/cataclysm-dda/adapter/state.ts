@@ -39,6 +39,8 @@ export interface CddaState {
   /** Whether the world has a save of this character (not before its first one). */
   kept?: boolean;
   turn?: number;
+  /** While time passes: the game's note on it ("Waiting…"), and whether Stop ends it (not sleep). */
+  wait?: { text: string; stops: boolean };
   /** Columns the sidebar takes left and right of the map. */
   sidebar?: [number, number];
   /** game::uquit (0 playing, 2 saved and quit, 4 died...). */
@@ -63,7 +65,8 @@ const TURN_LASTS_MS = 500;
 /**
  * Whether time passes without the player: waiting, sleeping, crafting,
  * travelling. The game looks for a key between two turns as if it waited on
- * the map, so only its turns tell.
+ * the map. Mostly it says so itself (CddaState.wait); where it does not, its
+ * turns tell.
  */
 export class TimePassing {
   #turn: number | undefined;
@@ -95,8 +98,10 @@ export function detectContext(state: CddaState | null): CddaContext {
   if (!state.waiting) return 'busy';
   if (TEXT_CONTEXTS.has(state.context)) return 'text';
   // The map and direction prompts ("Examine where?") share DEFAULTMODE.
-  if (state.inGame && state.context === 'DEFAULTMODE')
-    return (state.registers ?? []).includes('inventory') ? 'map' : 'direction';
+  if (state.inGame && state.context === 'DEFAULTMODE') {
+    if (!(state.registers ?? []).includes('inventory')) return 'direction';
+    return state.wait ? 'busy' : 'map';
+  }
   if (state.mainMenu && state.context === 'MAIN_MENU') return 'title';
   // "Press any key": a wait outside any keybinding context.
   return state.rawWait ? 'key' : 'menu';

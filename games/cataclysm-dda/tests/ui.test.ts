@@ -14,6 +14,7 @@ import {
   type CddaUi,
 } from '../adapter/ui.ts';
 import {
+  aimingText,
   besideTheMap,
   canvasSize,
   describedText,
@@ -345,12 +346,6 @@ describe('what the game writes beside the map and over it', () => {
     expect(besideTheMap(['map  side', '...  text'], 0, 4)).toEqual(['side', 'text']);
     expect(besideTheMap(['side  map', 'text  ...'], 4, 0)).toEqual(['side', 'text']);
   });
-  it('starts with a panel that is wider than the sidebar', () => {
-    const rows = ['...┌< Throwing >┐', '...│Range: 2    │', '...└────────────┘'];
-    expect(besideTheMap(rows, 0, 6)).toEqual(['┌< Throwing >┐', '│Range: 2    │', '└────────────┘']);
-    // One narrower than it is not the sidebar’s: that has a frame of its own.
-    expect(besideTheMap(['.......┌──┐', '.......│a │'], 0, 6)[0]).toBe('..┌──┐');
-  });
   it('asks for a direction in the middle of the first rows', () => {
     const middle = (text: string) => `${' '.repeat((80 - text.length) / 2)}${text}`.padEnd(80);
     expect(directionPrompt([middle('Smash where? (Direction button or mouse)')])).toEqual([
@@ -364,33 +359,74 @@ describe('what the game writes beside the map and over it', () => {
   });
 });
 
+describe('what the game says while the player aims', () => {
+  const panel = (lines: string[]) => [
+    '┌─< Firing .357 revolver >─────────────────┐',
+    ...lines.map((line) => `│${line.padEnd(42)}│`),
+    '└─────────────────< [?] show all controls >┘',
+  ];
+  const bar = (chances: string) => `[${chances.padEnd(40)}]`;
+
+  it('is all of the panel but its keys, each way to aim with its bar', () => {
+    const rows = panel([
+      'Range: 8/16 Elevation: 0 Targets: 1',
+      '',
+      'Ammo: .357 Magnum JHP (6/6)',
+      'Recoil: High',
+      "||||| Lida 'Buster' Young",
+      '',
+      `Steadiness [${'*'.repeat(10).padEnd(29)}]`,
+      'Symbols: * = Great + = Normal | = Graze',
+      '[f] Current Aim | Moves to fire:  30',
+      bar('++++||||'),
+      '[a] Regular Aim | Moves to fire: 240',
+      bar('*'.repeat(40)),
+      // As many keys as there is room for, without a line between.
+      'Mouse: LMB: Target, Wheel: Cycle, RMB: Fire'.slice(0, 42),
+      '[TAB] Cycle targets; [f] to fire.',
+      '[.] to steady your aim.  (10 moves)',
+    ]);
+    const text = aimingText(rows);
+    expect(text).toEqual([
+      'Range: 8/16 Elevation: 0 Targets: 1',
+      'Ammo: .357 Magnum JHP (6/6)',
+      'Recoil: High',
+      "||||| Lida 'Buster' Young",
+      `Steadiness [${'*'.repeat(7).padEnd(20)}]`,
+      'Symbols: * = Great + = Normal | = Graze',
+      `Current Aim  30 moves [${'++|'.padEnd(13)}]`,
+      `Regular Aim 240 moves [${'*'.repeat(13)}]`,
+    ]);
+    // The last key can run over the panel’s lower edge.
+    expect(aimingText(rows.with(-1, 'r quitting.───────< [?] show all controls >┘'))).toEqual(text);
+    // A line of a phone 360 px wide.
+    for (const line of text) expect(line.length).toBeLessThanOrEqual(42);
+  });
+
+  it('keeps chances given as numbers', () => {
+    const rows = panel([
+      '[f] Current Aim | Moves to fire:  59',
+      'Great:   2%, Normal:  10%, Graze:  20%',
+      '',
+      'Move cursor with directional keys',
+    ]);
+    expect(aimingText(rows)).toEqual([
+      '[f] Current Aim | Moves to fire:  59',
+      'Great:   2%, Normal:  10%, Graze:  20%',
+    ]);
+    // Nothing but keys: better those than nothing.
+    expect(aimingText(panel(['Move cursor with directional keys']))).toHaveLength(1);
+  });
+});
+
 describe('what the game says of the place under the cursor', () => {
   it('is the panel over the sidebar, not the sidebar below it', () => {
     const rows = ['┌─ Look ───┐', '│Floor     │', '│          │', '│A bench.  │', '└──────────┘', 'Sidebar'];
-    expect(describedText(rows, false)).toEqual(['Floor', 'A bench.']);
+    expect(describedText(rows)).toEqual(['Floor', 'A bench.']);
   });
 
-  it('leaves out the keys an aiming panel ends with', () => {
-    const rows = [
-      '┌─< Throwing rock >┐',
-      '│Range: 2/6        │',
-      '│                  │',
-      '│[++|             ]│',
-      '│                  │',
-      '│Move cursor with..│',
-      '│[TAB] Cycle       │',
-      '└──────────────────┘',
-    ];
-    expect(describedText(rows, true)).toEqual(['Range: 2/6', '[++|             ]']);
-    // Nothing but keys: better those than nothing.
-    expect(describedText(['┌──┐', '│a │', '└──┘'], true)).toEqual(['a']);
-  });
-
-  it('makes the bars of a wide panel fit a line, and leaves out the mod', () => {
-    const bar = `[${'+'.repeat(30)}${' '.repeat(30)}]`;
-    expect(describedText(["Origin: 'Dark Days Ahead'", bar], false)).toEqual([
-      `[${'+'.repeat(15)}${' '.repeat(15)}]`,
-    ]);
+  it('leaves out the mod a thing is from', () => {
+    expect(describedText(["Origin: 'Dark Days Ahead'", 'Floor'])).toEqual(['Floor']);
   });
 
   it('leaves out the keys of commands that are buttons', () => {
@@ -401,9 +437,7 @@ describe('what the game says of the place under the cursor', () => {
       '│f - Toggle fast scroll │',
       '└───┘',
     ];
-    expect(describedText(rows, false, ['Show extended description', 'Toggle fast scroll'])).toEqual([
-      'Floor',
-    ]);
+    expect(describedText(rows, ['Show extended description', 'Toggle fast scroll'])).toEqual(['Floor']);
   });
 
   it('is the top of the overmap’s legend, and its last line', () => {
@@ -437,6 +471,6 @@ describe('what the game says of the place under the cursor', () => {
   });
 
   it('is everything there when there is no panel', () => {
-    expect(describedText(['  one '.padEnd(20), '', ' two'], false)).toEqual(['one', 'two']);
+    expect(describedText(['  one '.padEnd(20), '', ' two'])).toEqual(['one', 'two']);
   });
 });

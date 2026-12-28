@@ -216,12 +216,17 @@ export const legendColumns = (termX: number): number => Math.min(55, Math.max(28
 const MOST_LINES = 12;
 /** Which mod a thing comes from: of no use in the moment. */
 const ORIGIN = /^Origin: /;
-/** The bars of the aiming panel are as wide as it is; so many characters fit a line on a phone. */
-const BAR = 30;
-const shortBar = (line: string) =>
-  line.replace(/\[([^\]]{31,})\]/, (_, bar: string) => {
+/** The keys the aiming panel ends with (ranged.cpp, draw_controls_list): the page has buttons for them. */
+const AIMING_KEYS = /^(?:(?:Move cursor|Shift view) with |Mouse: |\[[^\]]+\] Cycle targets;)/;
+/** One of its ways to aim; the bar of its chances is the next line. */
+const AIM = /^\[[^\]]+\] (.+?) \| Moves to fire: +(\d+)( \(\d+\))?$/;
+/** Its bars are as wide as it is. After what they are about, these fit a phone: two such lines sideways. */
+const STEADINESS_BAR = 20;
+const AIM_BAR = 13;
+const shortBar = (line: string, length: number) =>
+  line.replace(/\[([^\]]{21,})\]/, (_, bar: string) => {
     const cells = [...bar];
-    return `[${Array.from({ length: BAR }, (_cell, i) => cells[Math.floor((i * cells.length) / BAR)]).join('')}]`;
+    return `[${Array.from({ length }, (_cell, i) => cells[Math.floor((i * cells.length) / length)]).join('')}]`;
   });
 
 /** The overmap's legend starts with what is under the cursor; its keys follow (draw_om_sidebar). */
@@ -229,16 +234,12 @@ const LEGEND_LINES = 12;
 
 /**
  * The columns beside the map (`left` or `right` of them), from the screen's
- * rows; a panel drawn over the sidebar can be wider (the one for aiming is).
+ * rows: the sidebar, and the panels the game draws over it.
  */
 export function besideTheMap(rows: readonly string[], left: number, right: number): string[] {
-  const first = [...(rows[0] ?? '')];
-  const corner = first.at(-1) === '┐' ? first.lastIndexOf('┌') : -1;
   return rows.map((row) => {
     const cells = [...row];
-    if (left > right) return cells.slice(0, left).join('');
-    const from = cells.length - right;
-    return cells.slice(corner >= 0 ? Math.min(corner, from) : from).join('');
+    return (left > right ? cells.slice(0, left) : cells.slice(cells.length - right)).join('');
   });
 }
 
@@ -286,30 +287,41 @@ export function legendText(rows: readonly string[]): string[] {
   return [...place, where].filter((line) => line !== '' && !ORIGIN.test(line));
 }
 
-/**
- * The text of the panel at the top of the sidebar, which the game draws over
- * it: `rows` are the sidebar's columns of the screen. `help`: the panel ends
- * with the keys it takes, which the page's buttons already are; `names`, the
- * screen's commands: a line "e - Show extended description" is a button too.
- */
-export function describedText(
-  rows: readonly string[],
-  help: boolean,
-  names: readonly string[] = [],
-): string[] {
+/** The lines of the panel the game draws over the top of the sidebar: `rows` are the sidebar's columns. */
+function panelLines(rows: readonly string[]): string[] {
   const top = rows.findIndex((row) => row.startsWith('┌'));
+  // (A long last line can run over the lower edge.)
   const bottom = rows.findIndex((row, i) => i > top && row.startsWith('└'));
-  const panel = top >= 0 && bottom > top ? rows.slice(top + 1, bottom) : rows;
-  const lines = panel
-    .map((row) => row.replace(/[│─└┌┐┘├┴┤┬┼]/g, ' ').trim())
-    .filter((line) => !names.some((name) => line.endsWith(` - ${name}`)));
-  const before = help ? lines.slice(0, Math.max(0, lines.lastIndexOf(''))) : [];
-  const said = (before.some((line) => line !== '') ? before : lines).filter(
-    (line) => line !== '' && !ORIGIN.test(line),
+  const panel = top < 0 ? rows : rows.slice(top + 1, bottom > top ? bottom : undefined);
+  return panel.map((row) => row.replace(/[│─└┌┐┘├┴┤┬┼]/g, ' ').trim());
+}
+
+/**
+ * What that panel says of a place. `names`, the screen's commands: a line
+ * "e - Show extended description" is a button of the page's.
+ */
+export function describedText(rows: readonly string[], names: readonly string[] = []): string[] {
+  const said = panelLines(rows).filter(
+    (line) => line !== '' && !ORIGIN.test(line) && !names.some((name) => line.endsWith(` - ${name}`)),
   );
-  return unwrap(said, (rows[0]?.length ?? 0) - 2)
-    .slice(0, MOST_LINES)
-    .map(shortBar);
+  return unwrap(said, (rows[0]?.length ?? 0) - 2).slice(0, MOST_LINES);
+}
+
+/** All the aiming panel says but its keys: the target, the weapon, and each way to aim in one line with its bar. */
+export function aimingText(rows: readonly string[]): string[] {
+  const lines = panelLines(rows);
+  const keys = lines.findIndex((line) => AIMING_KEYS.test(line));
+  const said = (keys > 0 ? lines.slice(0, keys) : lines).filter((line) => line !== '' && !ORIGIN.test(line));
+  const text: string[] = [];
+  for (const line of unwrap(said, (rows[0]?.length ?? 0) - 2)) {
+    const aim = AIM.exec(text.at(-1) ?? '');
+    if (aim && /^\[[^\]]{21,}\]$/.test(line)) {
+      const [, name = '', moves = '', more = ''] = aim;
+      const how = `${name.padEnd(11)} ${moves.padStart(3)}${more} moves`;
+      text.splice(-1, 1, `${how} ${shortBar(line, AIM_BAR)}`);
+    } else text.push(line);
+  }
+  return text.map((line) => shortBar(line, STEADINESS_BAR));
 }
 
 /** What a keybinding context is about: the map, or a screen of its own. */

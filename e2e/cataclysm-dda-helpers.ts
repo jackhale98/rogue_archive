@@ -8,6 +8,11 @@ export interface CddaDebug {
   waiting: boolean;
   player: { x: number; y: number; z: number; absX: number; absY: number; absZ: number; name: string } | null;
   imgui: string[];
+  /** The game's terminal, and the columns its sidebar takes left and right of the map. */
+  size: [columns: number, rows: number];
+  sidebar: [number, number];
+  /** What the game says while time passes, and whether a key ends it. */
+  wait: { text: string; stops: boolean } | null;
   screen: string;
 }
 
@@ -24,7 +29,13 @@ export function cddaDebug(page: Page): Promise<CddaDebug | null> {
               mainMenu: boolean;
               waiting: boolean;
               player: CddaDebug['player'];
-              state: { imgui: string[] } | null;
+              state: {
+                imgui: string[];
+                termX: number;
+                termY: number;
+                sidebar?: [number, number];
+                wait?: { text: string; stops: boolean };
+              } | null;
               screenText(): string;
             };
           };
@@ -40,6 +51,9 @@ export function cddaDebug(page: Page): Promise<CddaDebug | null> {
           waiting: d.waiting,
           player: d.player,
           imgui: d.state?.imgui ?? [],
+          size: [d.state?.termX ?? 0, d.state?.termY ?? 0] as [number, number],
+          sidebar: d.state?.sidebar ?? ([0, 0] as [number, number]),
+          wait: d.state?.wait ?? null,
           screen: d.screenText(),
         }
       : null;

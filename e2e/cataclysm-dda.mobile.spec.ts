@@ -153,6 +153,35 @@ const backToMapByTouch = async (page: Page) => {
   await waitForContext(page, 'map');
 };
 
+/** Throws something of the character's, as far as the game asking where. */
+async function startThrowing(page: Page): Promise<void> {
+  const answer = sheet(page).getByRole('button', { name: /^(\d? ?(Store|Drop) |Y? ?Yes)/ });
+  const items = sheet(page).getByRole('listitem').getByRole('button');
+  // Not all of it can be thrown (what is worn below something else, what is too heavy).
+  for (let item = 0; item < 6; item++) {
+    await command(page, 'throw');
+    await waitForInputContext(page, 'INVENTORY');
+    await items.nth(item).tap();
+    await expect
+      .poll(
+        async () => {
+          // What was in hand goes somewhere first, and worn things are taken off.
+          if (await answer.first().isVisible())
+            await answer
+              .first()
+              .tap({ timeout: 5_000 })
+              .catch(() => undefined);
+          const d = await cddaDebug(page);
+          return d?.waiting ? d.inputContext : null;
+        },
+        { timeout: 30_000, message: 'waiting to aim, or for the map' },
+      )
+      .toMatch(/^(TARGET|DEFAULTMODE)$/);
+    if ((await cddaDebug(page))?.inputContext === 'TARGET') return;
+  }
+  throw new Error('nothing the character has can be thrown');
+}
+
 test('Cataclysm: DDA phone: the map in tiles fills the page, and the game’s screens fit it', async ({
   page,
 }) => {
@@ -198,6 +227,27 @@ test('Cataclysm: DDA phone: the map in tiles fills the page, and the game’s sc
   await expect(messages).toContainText('Smash where?');
   await backToMapByTouch(page);
 
+  // Aiming, upright and sideways: the game's panel keeps to the sidebar's columns, which the page does
+  // not show, and what it says is with the messages.
+  await startThrowing(page);
+  const aiming = async (sideways: boolean) => {
+    await expect
+      .poll(async () => {
+        const d = (await cddaDebug(page))!;
+        const title = d.screen.split('\n').find((row) => row.includes('< Throwing ')) ?? '';
+        return [d.size[0] > 2 * d.size[1], [...title].indexOf('┌') - (d.size[0] - d.sidebar[1])];
+      })
+      .toEqual([sideways, 0]);
+    for (const said of ['Range:', 'Steadiness [', /Current Aim +\d+ moves \[/])
+      await expect(messages).toContainText(said);
+  };
+  await aiming(false);
+  await page.setViewportSize({ width: 852, height: 330 });
+  await aiming(true);
+  await page.setViewportSize(upright);
+  await aiming(false);
+  await backToMapByTouch(page);
+
   // Looking: a tap moves the cursor there, and the game goes on describing.
   await dock(page).getByRole('button', { name: /^Look/ }).tap();
   await waitForInputContext(page, 'LOOK');
@@ -225,14 +275,16 @@ test('Cataclysm: DDA phone: the map in tiles fills the page, and the game’s sc
   await backToMapByTouch(page);
   await filled();
 
-  // Time that passes by itself can be stopped. (With an alarm clock the game first asks which.)
+  // Time that passes by itself can be stopped. (With an alarm clock the game first asks which, and
+  // without a watch it knows no hours.)
   await command(page, 'wait');
-  const hours = sheet(page).getByRole('button', { name: '6 hours', exact: true });
+  const long = sheet(page).getByRole('button', { name: /^Wait till midnight/ });
   const awhile = sheet(page).getByRole('button', { name: /Wait a while/ });
-  await expect(hours.or(awhile)).toBeVisible();
+  await expect(long.or(awhile)).toBeVisible();
   if (await awhile.isVisible()) await awhile.tap();
-  await hours.tap();
-  // Something heard or seen interrupts it too, as the world has it: that is not what is tried here.
+  await long.tap();
+  // What the game says of it is with the messages, above the button that stops it. Something heard or
+  // seen interrupts it too, as the world has it: that is not what is tried here.
   const stop = dock(page).getByRole('button', { name: /^Stop/ });
   const ignore = sheet(page).getByRole('button', { name: /^Ignore this distraction/ });
   const tapped = (button: typeof stop) =>
@@ -240,6 +292,17 @@ test('Cataclysm: DDA phone: the map in tiles fills the page, and the game’s sc
       () => true,
       () => false,
     );
+  await expect
+    .poll(
+      async () => {
+        if (await ignore.isVisible()) await tapped(ignore);
+        const d = await cddaDebug(page);
+        const said = await messages.innerText().catch(() => '');
+        return d?.wait && d.context === 'busy' ? [d.wait, said.split('\n').at(-1)] : null;
+      },
+      { timeout: 60_000, intervals: [200], message: 'waiting for the note that time passes' },
+    )
+    .toEqual([{ text: 'waiting…', stops: true }, expect.stringMatching(/^waiting…$/i)]);
   await expect
     .poll(
       async () => {

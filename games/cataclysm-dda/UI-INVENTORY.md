@@ -300,8 +300,9 @@ screen.
   the cursor.
 - **Phone pain:** many single-letter aim levels; the hit-chance panel is the
   key information and it is small text in the sidebar; next target is Tab.
-- **On the page:** the panel's text is with the messages, its long bars
-  shortened to a line; Fire is the button that stands out.
+- **On the page:** the panel's text is with the messages, each level of aim
+  on a line with its moves and its bar, shortened; the panel itself stays in
+  the sidebar's columns, off the map; Fire is the button that stands out.
 
 ### Inventory and its variants
 
@@ -559,16 +560,18 @@ grab/drag)
   alarm/duration question), crafting, reading, butchering, disassembling:
   activities that run for many turns and are interrupted by events
   ("Stop reading? (y/n)"). Often.
-- **Detect:** the game looks for a key between turns in `DEFAULTMODE`, as on
-  the map, so only the turn counter tells: turns that pass without the player
-  (`busy`, `TimePassing`); then `CANCEL_ACTIVITY_OR_IGNORE_QUERY` or `YESNO`
-  when interrupted.
+- **Detect:** the game's own note (`g->wait_popup`, `ra_state`'s `wait`): it
+  is there for sleep and for every activity with a verb, with its progress
+  ("crafting: … (57%)"). The game looks for a key between turns in
+  `DEFAULTMODE`, as on the map; a long walk has no note, so there turns that
+  pass without the player tell (`busy`, `TimePassing`). Then
+  `CANCEL_ACTIVITY_OR_IGNORE_QUERY` or `YESNO` when interrupted.
 - **Phone pain:** nothing to press while busy (a Stop button maps to any
   key); interruptions need a quick answer.
-- **On the page:** Stop, which asks as a key would ("Stop waiting?"). The
-  game's own note of what is going on ("Waiting... Press . to interrupt") is
-  drawn at the top of its screen, partly under the page's tools; the module
-  does not report it yet.
+- **On the page:** the game's note of what is going on, below the last
+  messages and above Stop, which asks as a key would ("Stop waiting?").
+  Asleep the game takes no key, so there is the note and no Stop. The game's
+  own copy of the note, at the top of its screen, is there on a desktop only.
 
 ### Debug menu
 
