@@ -175,7 +175,13 @@ const UNREACHABLE = new Set([
 
 const problems: string[] = [];
 const covered = new Set<string>();
+// The commands without a key ask the engine itself (port/rahost.pas ra_drl_use, or a list of ours).
+const ENGINE = new Set(['heal', 'heal-large', 'quick-slots']);
 for (const command of DRL_COMMANDS) {
+  if (ENGINE.has(command.id)) {
+    if (command.keys.length) problems.push(`${command.id}: has a key, and is listed as asking the engine`);
+    continue;
+  }
   const id = ACTION[command.id];
   if (!id) {
     if (command.category !== 'Keys') problems.push(`${command.id}: no binding claimed`);

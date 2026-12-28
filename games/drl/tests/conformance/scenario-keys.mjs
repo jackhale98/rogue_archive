@@ -18,11 +18,18 @@ const NAMED = {
   Backspace: 263,
 };
 
+/** "keep": not a key; the port writes a save and the game goes on (replay.mjs). */
+export const KEEP = -2;
+
 export function scenarioKeys(script) {
   const keys = [];
   for (const entry of script) {
     if (entry.startsWith('text:')) {
       for (const char of entry.slice(5)) keys.push(char.charCodeAt(0));
+      continue;
+    }
+    if (entry === 'keep') {
+      keys.push(KEEP);
       continue;
     }
     const [name, count] = entry.split('*');

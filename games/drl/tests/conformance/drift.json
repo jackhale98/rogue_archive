@@ -68,8 +68,8 @@
     "review": "options (--console, --no-sound), the module and user paths (user/<module>/), settings: adapter/host.ts"
   },
   "drl/src/drlbase.pas": {
-    "sha256": "5960b34ab5aa0bee8f4ef5c1b9454f5093755d81f6bd5368479e62d97366d937",
-    "review": "mouse on the map (left: walk/travel/use, right: fire/reload): adapter/tiles.ts taps and long-presses"
+    "sha256": "d2e59434335d2ff2c3e65daae88181bd7e9e8483f16d366411968f5c7e9659c9",
+    "review": "mouse on the map (left: walk/travel/use, right: fire/reload): adapter/tiles.ts taps and long-presses; the session's states and Save & Quit: port/rahost.pas. The recorded file is the one patched by patches/drl/0001 (the save kept while playing)."
   },
   "drl/src/drlkeybindings.pas": {
     "sha256": "04ffacea79db12817370a38756cfcef2f210be610a20a57c5e7cb7a8abc163f4",
@@ -81,15 +81,15 @@
   },
   "drl/src/drlhudviews.pas": {
     "sha256": "8dafd85768cd897f647e5f63b66bafee4ab80ee1d46efafd7942088d72ebaf26",
-    "review": "prompts and modes ([more], choose direction, LOOK MODE, targeting's action on row 2): adapter/state.ts detectContext"
+    "review": "prompts and modes ([more], choose direction, LOOK MODE, targeting's action): port/rahost.pas and adapter/input.ts contextOf; their words on row 2: adapter/state.ts promptText"
   },
   "drl/src/drlingamemenuview.pas": {
     "sha256": "1be3ba868143bceb6b264c06ac10f00c4d6f7467c2849a19f80a4c01ef3c02a1",
-    "review": "the game menu's entries and order (Save & Quit last): adapter/index.ts exitWith"
+    "review": "the game menu's entries and order, and what Save & Quit does: adapter/sheets.ts GAME_MENU, port/rahost.pas ra_drl_leave"
   },
   "drl/src/drlmainmenuview.pas": {
     "sha256": "d0eed6e743ab25b9d1405f36d9b3ec22d250ce23e6a8f6c5ca2d1bfa0fe663f1",
-    "review": "the main menu (New game, Continue game), drl.prc: adapter/host.ts KEPT, e2e tests"
+    "review": "the main menu (its entries, screens and window names; Continue game removes the save), drl.prc: port/rahost.pas, adapter/sheets.ts mainMenuEntries, adapter/host.ts KEPT, e2e tests"
   },
   "fpcvalkyrie/libs/vsdl3imagelibrary.pas": {
     "sha256": "8874d925c06e65a411a716877146a1c293b6f299b8aff20b40777443d9088820",
@@ -150,5 +150,57 @@
   "drl/bin/data/drl/graphics/LICENSE": {
     "sha256": "bae5ccc863235f984a52c07d011e48a86c0c12f923be2dedd8624c7abdc22c6c",
     "review": "the sprites' licence (CC BY-SA 4.0), shipped with the tiles mode: LICENSES.md"
+  },
+  "drl/src/dflevel.pas": {
+    "sha256": "c370597ab8a1afbb82231bbc28edb8eb366307243533d081eb0bd668a6f438e1",
+    "review": "patches/drl/0001 adds RestoreActiveBeing (whose turn it is, after a kept save); the recorded file is the patched one."
+  },
+  "drl/src/drl.pas": {
+    "sha256": "62d8a1af462163e71be746501f2c9817b85583eedf4752817826ddddedf909ca",
+    "review": "patches/drl/0001 adds the unit rahost for the port; the recorded file is the patched one."
+  },
+  "drl/src/drlplayerview.pas": {
+    "sha256": "3bce2b6e9d27140393caf0204dc67f4970fe3233b9cead410d6e424ed88ccbfe",
+    "review": "port/rahost.pas reads the inventory, equipment, character and traits from it, and adapter/sheets.ts acts in its windows (inventory, equipment, traits)."
+  },
+  "drl/src/drlchoiceview.pas": {
+    "sha256": "22513c9e94e9c495881083257eb4358183161c4db3c4687cd5589f4d69ea383a",
+    "review": "port/rahost.pas reads its choices; choice_menu is its window."
+  },
+  "drl/src/drlconfirmview.pas": {
+    "sha256": "1d21f6361965020c77b34ea0e04670d1709247086ae8a3d3869784cba1f2d18c",
+    "review": "port/rahost.pas reads its question and answers; confirm_menu is its window."
+  },
+  "drl/src/drlmoreview.pas": {
+    "sha256": "0134a12233414302d3dc2ef735d412cc534de2e7713aa677e9770249040ec72b",
+    "review": "port/rahost.pas reads what it says of an item or an enemy."
+  },
+  "drl/src/drlmessagesview.pas": {
+    "sha256": "5519a2e5d77c0fbc49106b8d40ce4eaff6df879fd4ccb2ae3b6208c65d8964ba",
+    "review": "port/rahost.pas reads its lines."
+  },
+  "drl/src/drlassemblyview.pas": {
+    "sha256": "61fb4872ce560b222d884ca74a7ba1494a2e7bb9a1db9bab0e0adc71b9226b19",
+    "review": "port/rahost.pas reads its lines; adapter/sheets.ts assemblyLines knows their form."
+  },
+  "drl/src/drlhelpview.pas": {
+    "sha256": "dd70c9b6a69b1b63a03bd3abccf9aea7e4c66be52aa392bcaffbe82bc3f213ee",
+    "review": "port/rahost.pas reads its topics and texts."
+  },
+  "drl/src/drlpagedview.pas": {
+    "sha256": "583c8b85680993a143053d9dabd876aca42c1e0a4be50666f076de55b15518aa",
+    "review": "port/rahost.pas reads its pages."
+  },
+  "drl/src/drlrankupview.pas": {
+    "sha256": "7ba2f3d01cb3eca3cfd002e4542eef98dd22d6f8f723a86bdd13ef2357c8b4d7",
+    "review": "port/rahost.pas reads its lines and ends it."
+  },
+  "drl/src/drlplotview.pas": {
+    "sha256": "c28fe592bb1d41e9ab1def3e78c4d1bc10eb0ed9f30c4e16e412f9635b0ae975",
+    "review": "port/rahost.pas reads its text and ends it."
+  },
+  "drl/src/drlperk.pas": {
+    "sha256": "78d25d22b1c3c37972b47a26b99f45dc738b82e073723ed18330be84f4559808",
+    "review": "port/rahost.pas reads the player's status effects through it."
   }
 }

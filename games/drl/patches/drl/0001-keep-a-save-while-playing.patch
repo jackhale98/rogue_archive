@@ -1,0 +1,150 @@
+DRL: a save can be written while the game goes on, and the port's unit
+
+A browser closes a page without a word (a phone does it to any page that is
+not in front), and DRL writes its save only when it stops. With this, the
+host (games/drl/port/rahost.pas) has DRL write the save that Save & Quit
+would, and the run goes on as Continue game would take it up:
+
+- drlbase.pas: WriteSaveFile( aCrash, aKeep ): with aKeep the player goes
+  back into the level, the being whose turn it is, the count of saves and
+  the clock are as before; AtRest is true while the play loop waits for the
+  next event, no action under way; a run that ends (death, abandoned, won)
+  takes a kept save with it. DRL itself never passes aKeep.
+- dflevel.pas: RestoreActiveBeing, for the first.
+- drl.pas: the unit rahost, only with -dRAHOST (the port's builds).
+
+No rule, number or text changes. games/drl/tests/conformance plays the same
+seeded game with and without kept saves, and continues from one.
+
+diff --git a/src/dflevel.pas b/src/dflevel.pas
+index 5cf745e..941226c 100644
+--- a/src/dflevel.pas
++++ b/src/dflevel.pas
+@@ -111,6 +111,8 @@ TLevel = class(TLuaMapNode)
+     procedure Kill( aBeing : TBeing );
+     procedure UpdateKillState;
+     function ActiveBeing : TBeing;
++    // After the player was taken out of the level and put back for a kept save.
++    procedure RestoreActiveBeing( aBeing : TBeing );
+     procedure CalculateVision( aCoord : TCoord2D; aVisionRange : Byte );
+ 
+     procedure Place( aThing : TThing; aCoord : TCoord2D );
+@@ -1412,6 +1414,11 @@ begin
+   end;
+ end;
+ 
++procedure TLevel.RestoreActiveBeing( aBeing : TBeing );
++begin
++  FActiveBeing := aBeing;
++end;
++
+ function TLevel.ActiveBeing: TBeing;
+ begin
+   Exit( FActiveBeing );
+diff --git a/src/drl.pas b/src/drl.pas
+index 2b85aad..20a725a 100644
+--- a/src/drl.pas
++++ b/src/drl.pas
+@@ -24,7 +24,7 @@ program drl;
+ uses
+   SysUtils,
+   {$IFDEF HEAPTRACE}heaptrc,{$ENDIF}
+-  vapp, drlapplication;
++  vapp, drlapplication{$IFDEF RAHOST}, rahost{$ENDIF};
+ 
+ {$IFDEF WINDOWS}
+ {$R drl.rc}
+diff --git a/src/drlbase.pas b/src/drlbase.pas
+index 4267ddd..6b7438f 100644
+--- a/src/drlbase.pas
++++ b/src/drlbase.pas
+@@ -71,7 +71,9 @@ type TDRLSession = class(TVObject)
+        procedure SetSessionHooks( aSessionHooks : TFlags );
+        class procedure RegisterLuaAPI( aLua : TLua; aActive : PDRLSession );
+        function LoadSaveFile : Boolean;
+-       procedure WriteSaveFile( aCrash : Boolean );
++       // aKeep: the run goes on afterwards, in the state a Save & Quit and
++       // Continue would leave it in; the save is the one Save & Quit writes.
++       procedure WriteSaveFile( aCrash : Boolean; aKeep : Boolean = False );
+        function SaveExists : Boolean;
+        function Action( aInput : TInputKey ) : Boolean;
+        function Run( aShowIntro : Boolean ) : TDRLSessionResult;
+@@ -142,6 +144,7 @@ type TDRLSession = class(TVObject)
+        FPadMoveActive   : Boolean;
+        FPadMoveNext     : QWord;
+        FLastFrameTime   : DWord;
++       FAtRest          : Boolean;
+        FStore           : TStoreInterface;
+        FPadMoved        : Boolean;
+        FModules         : TDRLModules;
+@@ -193,6 +196,9 @@ type TDRLSession = class(TVObject)
+        property Level : TLevel read FLevel;
+        property Player : TPlayer read FPlayer;
+        property State : TDRLState read GetState;
++       // Between turns: the play loop waits for the next event, no action is
++       // under way.
++       property AtRest : Boolean read FAtRest;
+        property RunStatus : TRunStatus read FStatus;
+        property Targeting : TTargeting read FTargeting;
+        property GameSeed : Cardinal read FGameSeed;
+@@ -292,6 +298,9 @@ var iWasPlaying : Boolean;
+ begin
+   if ( FStatus.State = aNewState ) then Exit;
+   iWasPlaying := FStatus.State = DSPlaying;
++  // A run that ends takes a save kept during it (WriteSaveFile's aKeep) with it.
++  if ( FStatus.State in [ DSPlaying, DSNextLevel ] ) and ( aNewState in [ DSEnding, DSFinished, DSQuit ] ) then
++    DeleteFile( FPaths.ModuleUserPath + 'save' );
+   FStatus.State := aNewState;
+   if iWasPlaying then
+   begin
+@@ -1796,7 +1805,10 @@ begin
+         FIO.FullUpdate;
+         HandlePlayerViewSwap;
+         FLastFrameTime := FIO.Driver.GetMs;
++        FAtRest := ( FStatus.State = DSPlaying ) and ( FQueueCommand.Command = COMMAND_NONE )
++          and ( not FIO.MsgPending ) and ( not FStatus.GameWon ) and ( not FPlayer.Killed );
+         FIO.Driver.Sleep(10);
++        FAtRest := False;
+       end;
+       if not ContinuePlaying then Break;
+       if ( FQueueCommand.Command <> COMMAND_NONE ) or FIO.MsgPending then Continue;
+@@ -2099,8 +2111,10 @@ begin
+ end;
+ 
+ 
+-procedure TDRLSession.WriteSaveFile( aCrash : Boolean );
+-var Stream : TStream;
++procedure TDRLSession.WriteSaveFile( aCrash : Boolean; aKeep : Boolean = False );
++var Stream   : TStream;
++    iLastPos : TCoord2D;
++    iActive  : TBeing;
+ begin
+   FPlayer.Statistics.OnSaveFile;
+ 
+@@ -2122,6 +2136,8 @@ begin
+   GameRNG.WriteToStream( Stream );
+ 
+   FPlayer.WriteToStream(Stream);
++  iLastPos := FPlayer.LastPos;
++  iActive  := FLevel.ActiveBeing;
+   FPlayer.Detach;
+   if aCrash
+     then Stream.WriteByte( 1 )
+@@ -2134,6 +2150,17 @@ begin
+   end;
+ 
+   FreeAndNil( Stream );
++  if aKeep then
++  begin
++    FLevel.Place( FPlayer, FPlayer.Position );
++    FPlayer.LastPos := iLastPos;
++    FLevel.RestoreActiveBeing( iActive );
++    // This save is not one of the player's own: the count goes back, and the
++    // clock starts again from the time OnSaveFile added.
++    FPlayer.Statistics.Increase( 'save_count', -1 );
++    FPlayer.Statistics.StartTimer;
++    Exit;
++  end;
+   FLevel.Clear;
+   if FOpenStore then
+     CopyFileSimple( FPaths.ModuleUserPath + 'save', FPaths.ModuleUserPath + 'savedemo' );

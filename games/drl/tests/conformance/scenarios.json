@@ -1,7 +1,7 @@
 [
   {
     "name": "seeded-game-save-and-quit",
-    "description": "A first run (the welcome, the credits), a seeded game (DRL's own: the same dungeon from the same seed), the marine and the first trait, the intro, walking, waiting, the inventory, the equipment, look mode, then Save & Quit and Exit from the main menu. Both builds write a saved game.",
+    "description": "A first run (the welcome, the credits), a seeded game (DRL's own: the same dungeon from the same seed), the marine and the first trait, the intro, walking, waiting, the inventory, the equipment, look mode, then Save & Quit and Exit from the main menu. Both builds write a saved game; the port also keeps one twice on the way.",
     "keys": [
       "Enter",
       "Enter",
@@ -19,6 +19,7 @@
       "Escape*3",
       "Right*3",
       "Down*2",
+      "keep",
       "w*3",
       "Left*2",
       "Up*2",
@@ -29,6 +30,7 @@
       "l",
       "Right",
       "Escape",
+      "keep",
       "Escape",
       "Up",
       "Enter",
@@ -42,6 +44,15 @@
     "name": "continue-saved-game",
     "description": "From the first scenario's DRL folder (each build its own save): the credits, Continue game, walking and waiting in the same seeded dungeon, then Save & Quit and Exit.",
     "from": "seeded-game-save-and-quit",
+    "keys": ["Enter", "Enter", "Right*2", "w*2", "Down*2", "Left", "Escape", "Up", "Enter", "Up", "Enter"],
+    "expectText": ["Replay", "Health:", "Continue game"],
+    "expectSave": true
+  },
+  {
+    "name": "continue-kept-game",
+    "description": "The same keys as continue-saved-game, but on the port's side from the save it kept just before the first scenario's Save & Quit: the same game, screen by screen.",
+    "from": "seeded-game-save-and-quit",
+    "fromKept": true,
     "keys": ["Enter", "Enter", "Right*2", "w*2", "Down*2", "Left", "Escape", "Up", "Enter", "Up", "Enter"],
     "expectText": ["Replay", "Health:", "Continue game"],
     "expectSave": true

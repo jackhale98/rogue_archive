@@ -10,6 +10,13 @@
  * a scenario that continues a saved game checks that each build's own save
  * gives the same game.
  *
+ * The save the port keeps while a game goes on (port/rahost.pas
+ * ra_drl_keep, patches/drl/0001) must change nothing: where a scenario says
+ * "keep", the WebAssembly side writes it, and its screens must still match
+ * the native game's, which has no such thing. A scenario with `fromKept`
+ * continues, on that side, from the last kept save instead of the one Save &
+ * Quit wrote.
+ *
  *   node replay.mjs --native <drl binary> --native-data <dir> --wasm <drl-node.cjs> --wasm-data <dir>
  *                   --runs <dir> --scenarios <scenarios.json>
  */
@@ -17,7 +24,7 @@ import { execFile } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
-import { scenarioKeys } from './scenario-keys.mjs';
+import { KEEP, scenarioKeys } from './scenario-keys.mjs';
 
 const STILL_POLLS = 40;
 const END_POLLS = 400;
@@ -46,7 +53,7 @@ function screenDump(label, screen, cols, rows) {
 }
 
 /** Runs the WebAssembly harness with the replay rule; resolves with the dump. */
-async function runWasm(harness, data, home, keys) {
+async function runWasm(harness, data, home, keys, kept) {
   const require = createRequire(import.meta.url);
   const factory = require(harness);
   let dump = '';
@@ -55,6 +62,7 @@ async function runWasm(harness, data, home, keys) {
   let rows = 0;
   let polls = 0;
   let next = 0;
+  let pressed = 0;
   let finish;
   const done = new Promise((resolve) => (finish = resolve));
   let over = false;
@@ -80,7 +88,9 @@ async function runWasm(harness, data, home, keys) {
       polls++;
       if (next < keys.length) {
         if (polls < STILL_POLLS) return -1;
-        dump += screenDump(`key ${next}: ${keys[next]}`, screen, cols, rows);
+        // Written from the game's next sleep, where the port asks for it.
+        if (keys[next] === KEEP) return -1;
+        dump += screenDump(`key ${pressed++}: ${keys[next]}`, screen, cols, rows);
         polls = 0;
         return keys[next++];
       }
@@ -92,7 +102,13 @@ async function runWasm(harness, data, home, keys) {
       return -1;
     },
     raKeyWait: () => new Promise((resolve) => setTimeout(resolve, 1)),
-    raSleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    raSleep(ms) {
+      if (keys[next] === KEEP && polls >= STILL_POLLS && mod._ra_drl_keep(0) === 0) {
+        cpSync(home, kept, { recursive: true });
+        next++;
+      }
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    },
     print: () => {},
     printErr: () => {},
     preRun: [
@@ -140,14 +156,16 @@ for (const scenario of scenarios) {
   rmSync(dir, { recursive: true, force: true });
   for (const side of ['native', 'wasm']) {
     mkdirSync(join(dir, side, 'home'), { recursive: true });
+    const home = side === 'wasm' && scenario.fromKept ? 'kept' : 'home';
     if (scenario.from)
-      cpSync(join(runs, scenario.from, side, 'home'), join(dir, side, 'home'), { recursive: true });
+      cpSync(join(runs, scenario.from, side, home), join(dir, side, 'home'), { recursive: true });
   }
   const keysFile = join(dir, 'keys.txt');
-  writeFileSync(keysFile, `${keys.join('\n')}\n`);
+  const nativeKeys = keys.filter((key) => key !== KEEP);
+  writeFileSync(keysFile, `${nativeKeys.join('\n')}\n`);
   const [a, b] = await Promise.all([
     runNative(native, nativeData, join(dir, 'native', 'home'), keysFile, join(dir, 'native', 'screens.txt')),
-    runWasm(wasm, wasmData, join(dir, 'wasm', 'home'), keys),
+    runWasm(wasm, wasmData, join(dir, 'wasm', 'home'), keys, join(dir, 'wasm', 'kept')),
   ]);
   writeFileSync(join(dir, 'wasm', 'screens.txt'), b);
   const problems = [];
@@ -169,7 +187,7 @@ for (const scenario of scenarios) {
     console.error(`✗ ${scenario.name}:\n  ${problems.join('\n  ')}`);
   } else {
     console.log(
-      `✓ ${scenario.name}: ${keys.length} keys, ${screens} identical screens${sa && sb ? `; saved games written (native ${sa.length} bytes, wasm ${sb.length})` : ''}`,
+      `✓ ${scenario.name}: ${nativeKeys.length} keys, ${screens} identical screens${keys.length > nativeKeys.length ? `, ${keys.length - nativeKeys.length} saves kept on the way` : ''}${sa && sb ? `; saved games written (native ${sa.length} bytes, wasm ${sb.length})` : ''}`,
     );
   }
 }
