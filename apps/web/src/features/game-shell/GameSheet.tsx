@@ -317,7 +317,8 @@ function useSheetKeys(
         return;
       }
       const body = dialog.querySelector<HTMLElement>('.game-sheet__body');
-      if (plainKey && body) {
+      // The engine has closed this screen, which only fades: the next key is the game's already.
+      if (live.current && plainKey && body) {
         const rows = [...dialog.querySelectorAll<HTMLElement>('.sheet-row__main')];
         const choices =
           rows.length > 0 ? rows : [...dialog.querySelectorAll<HTMLElement>('.game-sheet__actions button')];
@@ -354,7 +355,7 @@ function useSheetKeys(
         }
       }
       const input = domKeyToInput(event);
-      if (!input || !live.current) return;
+      if (!input) return;
       take();
       latest.current.key(input);
     };

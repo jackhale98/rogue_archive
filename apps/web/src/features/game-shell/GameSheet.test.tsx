@@ -138,6 +138,17 @@ describe('GameSheetDialog', () => {
     expect(answers).toEqual([['inv-1', { type: 'cancel' }]]);
   });
 
+  it('gives keys typed while a closed screen fades to the game, arrows too', () => {
+    render(INVENTORY);
+    render(null);
+    expect(dialog().open).toBe(true);
+    press('F');
+    press('ArrowLeft');
+    expect(keys).toMatchObject([{ key: 'F' }, { key: 'ArrowLeft' }]);
+    press('Escape');
+    expect(answers).toEqual([]);
+  });
+
   it('gives Enter to the game when nothing in the dialog has the focus', () => {
     render({ ...INVENTORY, items: INVENTORY.items!.map((item) => ({ ...item, current: false })) });
     expect(document.activeElement).toBe(dialog());
