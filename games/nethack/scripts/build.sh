@@ -46,7 +46,10 @@ fi
 # TILES_IN_GLYPHMAP is how upstream's tile ports (X11, Qt, Windows) build:
 # each glyph carries its tile number, from the src/tile.c that upstream's
 # tilemap tool generates (built and linked below).
-EMCC_CFLAGS="-Wall -Werror -Wno-unused-but-set-global -Wno-unused-command-line-argument -DNO_SIGNAL -O3 -DTILES_IN_GLYPHMAP"
+# SELF_RECOVER is what upstream's own Linux build sets (hints/linux.500): a
+# game whose page was closed is recovered from its checkpoint files by the
+# game itself, instead of by the separate recover program.
+EMCC_CFLAGS="-Wall -Werror -Wno-unused-but-set-global -Wno-unused-command-line-argument -DNO_SIGNAL -O3 -DTILES_IN_GLYPHMAP -DSELF_RECOVER"
 # The game data is embedded at the root of the module's file system.
 MAKE_VARS=(CROSS_TO_WASM=1 "EMCC_CFLAGS=$EMCC_CFLAGS" HACKDIR=/)
 

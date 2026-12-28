@@ -1,0 +1,20 @@
+sys/libnh: clear in_self_recover after a recovered game is restored
+
+As sys/unix/unixmain.c does under SELF_RECOVER (which this build sets, see
+scripts/build.sh): getlock() leaves the flag raised after rebuilding a save
+file from the checkpoint files, and its caller lowers it once the game is
+restored. libnhmain.c has not had this added.
+
+No game rules change. Not submitted upstream (AI-assisted change).
+
+diff --git a/sys/libnh/libnhmain.c b/sys/libnh/libnhmain.c
+--- a/sys/libnh/libnhmain.c
++++ b/sys/libnh/libnhmain.c
+@@ -299,4 +299,7 @@
+                 }
+             }
+         }
++        if (program_state.in_self_recover) {
++            program_state.in_self_recover = FALSE;
++        }
+     }

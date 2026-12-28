@@ -1,0 +1,28 @@
+win/shim: quitting character creation leaves the game, as in the tty port
+
+genl_player_setup() returns FALSE when the player chooses to quit ("Quit" in
+its menus, or `q` or Escape at "Shall I pick a character for you?"). The tty
+port then ends the program (tty_player_selection(), bail()); the shim ignored
+the result, so NetHack went on and started a game as a random character.
+
+No game rules change. Not submitted upstream (AI-assisted change).
+
+diff --git a/win/shim/winshim.c b/win/shim/winshim.c
+index a18534d..69c8470 100644
+--- a/win/shim/winshim.c
++++ b/win/shim/winshim.c
+@@ -183,7 +183,13 @@ void shim_update_inventory(int a1 UNUSED) {
+ void shim_player_selection() {
+     boolean do_genl_player_setup = shim_player_selection_or_tty();
+     if (do_genl_player_setup) {
+-        genl_player_setup(80);
++        if (!genl_player_setup(80)) {
++            /* the player chose to quit: leave, as tty_player_selection() does
++               (its bail()); ignoring that started a random character */
++            clearlocks();
++            exit_nhwindows((char *) 0);
++            nh_terminate(EXIT_SUCCESS);
++        }
+     }
+ }
+ 

@@ -6,8 +6,12 @@
  * the menu identifiers, the extended command list, the status conditions)
  * without depending on their memory layout, and give it a read-only snapshot
  * of game state for the touch controls. Nothing here changes game state,
- * except ra_set_plname() (the name the player typed, as tty's askname()
- * stores it) and the menu result ra_menu_select() builds for select_menu().
+ * except what a window port sets or returns itself: ra_set_plname() (the name
+ * the player typed, as tty's askname() stores it), ra_set_yn_number() (a count
+ * typed at a yn_function() prompt, as tty stores it), the menu result
+ * ra_menu_select() builds for select_menu(), and the player's force_invmenu
+ * option (ra_set_force_invmenu()). ra_checkpoint() writes NetHack's own
+ * checkpoint files, as the game does on entering a level.
  *
  * Linked with upstream's own link command (scripts/build.sh).
  */
@@ -80,6 +84,51 @@ ra_menu_selectable(int window, int index)
     return memcmp(&ra_menus[window].items[index], &cg.zeroany, sizeof (anything)) != 0;
 }
 
+/* How many of an item there are to choose from, when the menu's identifiers
+   are objects of the hero's (inventory, what is here, the open container):
+   for the "how many" of a stack. 1 when it is not such an object. */
+static long
+ra_quan_in(const struct obj *chain, const struct obj *wanted, boolean by_here)
+{
+    for (; chain; chain = by_here ? chain->nexthere : chain->nobj)
+        if (chain == wanted)
+            return chain->quan;
+    return 0L;
+}
+
+EMSCRIPTEN_KEEPALIVE int
+ra_menu_quan(int window, int index)
+{
+    const struct obj *wanted;
+    long quan;
+
+    if (window < 0 || window >= RA_MENU_WINDOWS || index < 0 || index >= ra_menus[window].count)
+        return 1;
+    /* Compared with the objects' addresses only, never followed: other menus'
+       identifiers are letters and numbers. */
+    wanted = ra_menus[window].items[index].a_obj;
+    if (!wanted || !program_state.in_moveloop)
+        return 1;
+    quan = ra_quan_in(gi.invent, wanted, FALSE);
+    if (!quan)
+        quan = ra_quan_in(svl.level.objects[u.ux][u.uy], wanted, TRUE);
+    if (!quan && gc.current_container)
+        quan = ra_quan_in(gc.current_container->cobj, wanted, FALSE);
+    return quan > 1L ? (int) quan : 1;
+}
+
+/* The same for getobj()'s menus, whose identifiers are inventory letters. */
+EMSCRIPTEN_KEEPALIVE int
+ra_letter_quan(int letter)
+{
+    const struct obj *otmp;
+
+    for (otmp = gi.invent; otmp; otmp = otmp->nobj)
+        if (otmp->invlet == (char) letter)
+            return otmp->quan > 1L ? (int) otmp->quan : 1;
+    return 1;
+}
+
 /* Builds select_menu()'s result: the chosen items (by index) and counts
    (-1: all). Returns how many were chosen. */
 EMSCRIPTEN_KEEPALIVE int
@@ -127,6 +176,97 @@ EMSCRIPTEN_KEEPALIVE const char *
 ra_ext_cmd_desc(int i)
 {
     return extcmdlist[i].ef_desc;
+}
+
+/* Whether a player can use it here: not wizard mode's, the core's own, or one
+   that needs a terminal (the shell and suspending answer "not available"). */
+EMSCRIPTEN_KEEPALIVE int
+ra_ext_cmd_offered(int i)
+{
+    const char *name = extcmdlist[i].ef_txt;
+
+    return !(extcmdlist[i].flags & (WIZMODECMD | INTERNALCMD | CMD_NOT_AVAILABLE | MOVEMENTCMD))
+           && strcmp(name, "shell") && strcmp(name, "suspend");
+}
+
+/* Its key as bound now ("^D", "M-p"), or "#name" when it has none. */
+EMSCRIPTEN_KEEPALIVE const char *
+ra_ext_cmd_key(int i)
+{
+    return cmd_from_ecname(extcmdlist[i].ef_txt);
+}
+
+/* ------------------------------------------------------------------------ */
+/* Prompts */
+
+/* A count typed at a yn_function() prompt that takes one ('#' among its
+   choices): tty stores it in yn_number and answers '#'. */
+EMSCRIPTEN_KEEPALIVE void
+ra_set_yn_number(int n)
+{
+    yn_number = (long) n;
+}
+
+/* NetHack's option force_invmenu: "What do you want to eat?" opens the menu
+   of suitable items at once instead of asking for a letter. */
+EMSCRIPTEN_KEEPALIVE void
+ra_set_force_invmenu(int on)
+{
+    iflags.force_invmenu = on ? TRUE : FALSE;
+}
+
+/* ------------------------------------------------------------------------ */
+/* NetHack's checkpoint (config.h INSURANCE): on entering a level the game
+   writes its state to the level files, so that a game whose terminal died can
+   be recovered. A phone's browser stops a page the same way, so the page asks
+   for one more when it is hidden. Only while the game waits for a command
+   (parse() is reading a key, no position is being chosen): the point at which
+   `S` could save. Returns 1 when it was written.
+
+   The game is inside a window call then (it waits for the page's answer), so
+   nothing here may make another. Saving makes two, replaced meanwhile:
+   mark_synch() (flush the screen first) and getmsghistory() (the page keeps
+   the message log itself, and answers with none). A failure to create a file
+   would print a message, which pline() leaves out while wizkit_wishing. */
+#ifdef INSURANCE
+static void
+ra_no_synch(void)
+{
+}
+
+static char *
+ra_no_msghistory(boolean init UNUSED)
+{
+    return (char *) 0;
+}
+#endif
+
+EMSCRIPTEN_KEEPALIVE int
+ra_checkpoint(void)
+{
+#ifdef INSURANCE
+    void (*synch)(void) = windowprocs.win_mark_synch;
+    char *(*history)(boolean) = windowprocs.win_getmsghistory;
+    int depth = program_state.in_checkpoint, done;
+
+    if (!program_state.in_moveloop || !iflags.in_parse || gg.getposx || !flags.ins_chkpt
+        || program_state.gameover || program_state.saving || !program_state.something_worth_saving
+        || program_state.wizkit_wishing)
+        return 0;
+    windowprocs.win_mark_synch = ra_no_synch;
+    windowprocs.win_getmsghistory = ra_no_msghistory;
+    program_state.wizkit_wishing = 1;
+    save_currentstate();
+    program_state.wizkit_wishing = 0;
+    windowprocs.win_mark_synch = synch;
+    windowprocs.win_getmsghistory = history;
+    /* (left raised when the level's file could not be created) */
+    done = program_state.in_checkpoint == depth;
+    program_state.in_checkpoint = depth;
+    return done;
+#else
+    return 0;
+#endif
 }
 
 /* ------------------------------------------------------------------------ */
@@ -221,7 +361,18 @@ enum {
     RA_SPELLS,      /* a spell is known */
     RA_UNPAID,      /* in a shop with unpaid items */
     RA_CARRY_CORPSE,/* carrying a corpse (for #offer) */
-    RA_GETPOS,      /* choosing a position (getpos) */
+    RA_GETPOS,      /* choosing a position (getpos): 1, or 2 when only looking around (#terrain, detection) */
+    RA_COMMAND,     /* waiting for a command: a key given now starts one */
+    RA_DOWN_X,      /* known stairs or ladder down on this level (0: none known) */
+    RA_DOWN_Y,
+    RA_UP_X,        /* known stairs or ladder up */
+    RA_UP_Y,
+    RA_RIDING,      /* on a steed */
+    RA_CARRY_FOOD,  /* carrying something to eat */
+    RA_AMULET,      /* carrying the Amulet of Yendor (the way up leads on) */
+    RA_DOORS,       /* bit i: a closed door displayed in direction i */
+    RA_TRAPS,       /* bit i: a trap the hero knows of in direction i */
+    RA_OVER,        /* the game has ended (its closing questions and screens follow) */
     RA_FIELDS
 };
 
@@ -231,6 +382,8 @@ enum {
 };
 #define RA_HERE_CONTAINER 1
 #define RA_HERE_CORPSE 2
+#define RA_HERE_FOOD 4
+#define RA_HERE_LOCKED 8       /* a box the hero knows to be locked */
 #define RA_TROUBLE_STONED 1
 #define RA_TROUBLE_SLIMED 2
 #define RA_TROUBLE_STRANGLED 4
@@ -270,6 +423,44 @@ ra_displayed_char(coordxy x, coordxy y)
     return info.ttychar;
 }
 
+/* A closed door on the displayed map (the door may in fact be a mimic, as the
+   player would think too). */
+static int
+ra_door_at(coordxy x, coordxy y)
+{
+    int glyph, sym;
+
+    if (!isok(x, y))
+        return 0;
+    glyph = glyph_at(x, y);
+    if (!glyph_is_cmap(glyph))
+        return 0;
+    sym = glyph_to_cmap(glyph);
+    return sym == S_vcdoor || sym == S_hcdoor;
+}
+
+/* The stairs or ladder up or down the hero has seen on this level, the main
+   dungeon's own before a branch's. */
+static void
+ra_known_stairs(boolean up, int *out)
+{
+    stairway *stway;
+    boolean found = FALSE;
+
+    for (stway = gs.stairs; stway; stway = stway->next) {
+        schar seen = svl.lastseentyp[stway->sx][stway->sy];
+        boolean branch = stway->tolev.dnum != u.uz.dnum;
+
+        if (stway->up != up || (seen != STAIRS && seen != LADDER) || (found && branch))
+            continue;
+        out[0] = stway->sx;
+        out[1] = stway->sy;
+        found = TRUE;
+        if (!branch)
+            break;
+    }
+}
+
 EMSCRIPTEN_KEEPALIVE int *
 ra_state(void)
 {
@@ -282,7 +473,7 @@ ra_state(void)
 
     memset(s, 0, sizeof ra_state_buf);
     s[RA_TARGET_DIR] = -1;
-    s[RA_GETPOS] = gg.getposx != 0;
+    s[RA_GETPOS] = !gg.getposx ? 0 : iflags.terrainmode ? 2 : 1;
     s[RA_IN_GAME] = program_state.in_moveloop ? 1 : 0;
     if (!program_state.in_moveloop)
         return s;
@@ -297,6 +488,8 @@ ra_state(void)
     s[RA_Y] = u.uy;
     s[RA_MOVES] = (int) svm.moves;
     s[RA_HUNGER] = u.uhs;
+    s[RA_OVER] = program_state.gameover != 0;
+    s[RA_COMMAND] = iflags.in_parse && !gg.getposx;
 
     /* Underfoot: the hero knows what they stand on. */
     typ = levl[u.ux][u.uy].typ;
@@ -320,9 +513,17 @@ ra_state(void)
             s[RA_OBJECTS]++;
             if (Is_container(otmp))
                 s[RA_HERE_FLAGS] |= RA_HERE_CONTAINER;
+            if (Is_box(otmp) && otmp->olocked && otmp->lknown)
+                s[RA_HERE_FLAGS] |= RA_HERE_LOCKED;
             if (otmp->otyp == CORPSE)
                 s[RA_HERE_FLAGS] |= RA_HERE_CORPSE;
+            if (otmp->oclass == FOOD_CLASS)
+                s[RA_HERE_FLAGS] |= RA_HERE_FOOD;
         }
+    if (!u.uswallow) {
+        ra_known_stairs(FALSE, &s[RA_DOWN_X]);
+        ra_known_stairs(TRUE, &s[RA_UP_X]);
+    }
 
     /* Adjacent hostiles, and the nearest one lined up within 8 squares. */
     for (i = 0; i < N_DIRS; i++) {
@@ -333,6 +534,11 @@ ra_state(void)
                 s[RA_ADJ_CHAR] = ra_displayed_char(u.ux + xdir[i], u.uy + ydir[i]);
             s[RA_ADJACENT] |= 1 << i;
         }
+        if (!u.uswallow && ra_door_at(u.ux + xdir[i], u.uy + ydir[i]))
+            s[RA_DOORS] |= 1 << i;
+        if (isok(u.ux + xdir[i], u.uy + ydir[i]) && (trap = t_at(u.ux + xdir[i], u.uy + ydir[i])) != 0
+            && trap->tseen)
+            s[RA_TRAPS] |= 1 << i;
         for (dist = 1; dist <= 8; dist++) {
             coordxy x = u.ux + dist * xdir[i], y = u.uy + dist * ydir[i];
 
@@ -376,9 +582,14 @@ ra_state(void)
     s[RA_QUIVER] = uquiver && !(is_ammo(uquiver) && !ammo_and_launcher(uquiver, uwep));
     s[RA_SPELLS] = spellid(0) != NO_SPELL;
     s[RA_UNPAID] = *u.ushops && count_unpaid(gi.invent) > 0;
-    for (otmp = gi.invent; otmp; otmp = otmp->nobj)
+    for (otmp = gi.invent; otmp; otmp = otmp->nobj) {
         if (otmp->otyp == CORPSE)
             s[RA_CARRY_CORPSE] = 1;
+        if (otmp->oclass == FOOD_CLASS)
+            s[RA_CARRY_FOOD] = 1;
+    }
+    s[RA_RIDING] = u.usteed != 0;
+    s[RA_AMULET] = u.uhave.amulet != 0;
     return s;
 }
 
