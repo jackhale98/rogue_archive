@@ -221,7 +221,8 @@ export function shortName(action: UiAction, room = 14): string {
   // "Mark with", "Scroll to the" read as cut off.
   while (words.length > 1 && /^(?:a|an|the|to|of|with|for|in|on|and|or|from|your)$/i.test(words.at(-1)!))
     words.pop();
-  name = words.join(' ');
+  // "Achievements, scores and diary", cut after its first word.
+  name = words.join(' ').replace(/[,;:]$/, '');
   return capital(name);
 }
 

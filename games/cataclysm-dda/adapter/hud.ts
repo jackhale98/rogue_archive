@@ -4,6 +4,7 @@
  * where both are off the edge of the screen: whatever is not as it should be,
  * the limbs' and stamina bars among them (port/rogue-archive-ui.cpp ra_hud),
  * and the latest messages. Pressing the status shows the game's own sidebar.
+ * Over the game's other screens there is a button that makes them larger.
  */
 import type { TextRun } from '@rogue-archive/game-api';
 import { runsOf, stripTags } from './ui.ts';
@@ -11,6 +12,8 @@ import { runsOf, stripTags } from './ui.ts';
 export interface HudHandlers {
   /** The player pressed the status. */
   toggle(): void;
+  /** The player wants the game's screen larger, or whole again. */
+  enlarge(): void;
 }
 
 const STYLE = `
@@ -18,12 +21,14 @@ const STYLE = `
 background:rgb(0 0 0/.72);color:#d8d8d8;font:.75rem/1.35 ui-monospace,Menlo,monospace;text-align:left;
 display:flex;flex-wrap:wrap;gap:0 .75rem;min-height:2.75rem;align-content:center;touch-action:manipulation}
 .cdda-hud[hidden],.cdda-messages[hidden]{display:none}
+.cdda-larger{min-height:2.25rem;border:1px solid #5b6470;border-radius:0}
+.cdda-larger::after{content:'';position:absolute;inset:-.375rem}
 .cdda-hud:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .cdda-hud span{white-space:pre}
 .cdda-messages{position:absolute;box-sizing:border-box;margin:0;padding:.25rem .5rem;pointer-events:none;
-color:#d8d8d8;font:.8125rem/1.35 ui-monospace,Menlo,monospace;text-shadow:0 0 3px #000,0 1px 2px #000,0 0 6px #000}
+border-radius:.5rem;background:rgb(0 0 0/.6);color:#d8d8d8;font:.8125rem/1.35 ui-monospace,Menlo,monospace}
 .cdda-messages p{margin:0;white-space:pre-wrap}
-.cdda-messages p:not(:last-child){opacity:.7}`;
+.cdda-messages p:not(:last-child){opacity:.8}`;
 
 /** The game's dark blue and dark grey are hard to read this small, on black. */
 const LIGHTER: Record<string, string> = {
@@ -52,6 +57,7 @@ export class Hud {
   readonly style = document.createElement('style');
   readonly status = document.createElement('button');
   readonly messages = document.createElement('div');
+  readonly larger = document.createElement('button');
   #status = '';
   #messages = '';
 
@@ -61,6 +67,11 @@ export class Hud {
     this.status.className = 'cdda-hud';
     this.status.hidden = true;
     this.status.addEventListener('click', () => handlers.toggle());
+    this.larger.type = 'button';
+    this.larger.className = 'cdda-hud cdda-larger';
+    this.larger.hidden = true;
+    this.larger.addEventListener('click', () => handlers.enlarge());
+    this.setLarger(false);
     this.messages.className = 'cdda-messages';
     this.messages.setAttribute('role', 'status');
     this.messages.hidden = true;
@@ -114,6 +125,12 @@ export class Hud {
         return line;
       }),
     );
+  }
+
+  /** The button over the game's own screens, whose letters are small on a phone. */
+  setLarger(larger: boolean): void {
+    const label = larger ? 'Whole screen' : 'Larger text';
+    if (this.larger.textContent !== label) this.larger.textContent = label;
   }
 
   hide(): void {

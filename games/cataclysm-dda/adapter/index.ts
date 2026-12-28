@@ -69,7 +69,19 @@ import {
   stripTags,
   type CddaUi,
 } from './ui.ts';
-import { canvasSize, DESCRIBED, describedText, place, shownFor, type Area, type Shown } from './view.ts';
+import {
+  canvasSize,
+  DESCRIBED,
+  describedText,
+  legendColumns,
+  legendText,
+  mapCanvasSize,
+  place,
+  shownFor,
+  type Area,
+  type Shown,
+  type Sidebar,
+} from './view.ts';
 import { attachGestures } from '@rogue-archive/term-view';
 
 export { stripTags };
@@ -88,6 +100,29 @@ const LOOK_MS = 40;
 /** The game counts as busy after this long without waiting for the player. */
 const BUSY_MS = 700;
 const OWN_SHEET = 'cdda:own';
+/** The game's zoom (its tileset_zoom) at first, and the smallest worth having on a phone. */
+const USUAL_TILES = 16;
+const SMALLEST_TILES = 8;
+/** Fingers this much closer or further apart change it by one step. */
+const GAME_ZOOM_AT = 1.4;
+/** These screens look at the letter typed before the action it stands for: Back may be their q. */
+const LETTERS_FIRST = new Set([
+  'INVENTORY',
+  'MUTATIONS',
+  'BIONICS',
+  'DISPLAY_HELP',
+  'HELP_KEYBINDINGS',
+  'VEH_INTERACT',
+  'DIALOGUE_CHOOSE_RESPONSE',
+]);
+/**
+ * Actions sent as key presses rather than answers: Back on those screens, and
+ * the list of keys, which the game opens from the key itself.
+ */
+const PRESSED: Readonly<Record<string, { key: KeyStroke; in: (context: string) => boolean }>> = {
+  QUIT: { key: strokeFor('Escape')!, in: (context) => LETTERS_FIRST.has(context) },
+  HELP_KEYBINDINGS: { key: strokeFor('?')!, in: () => true },
+};
 /** Height of the shell's tools over the game on a phone, with their margins (CSS px). */
 const TOOLS = 52;
 
@@ -276,6 +311,13 @@ class ListenerTracker {
   }
 }
 
+/** The window's resize event, for SDL's listener: it takes only an event whose target is the window. */
+export function resizeEvent(): Event {
+  const event = new Event('resize');
+  Object.defineProperty(event, 'target', { value: window });
+  return event;
+}
+
 /** Globals upstream's web build sets on window (main.cpp, do_turn.cpp, game.cpp). */
 interface UpstreamWindow {
   setFsNeedsSync?: () => void;
@@ -333,15 +375,27 @@ class CataclysmAdapter implements GameAdapter {
   #detachGestures: (() => void) | null = null;
   /** The canvas's own size and where it is on the page. */
   #size: { width: number; height: number } | undefined;
+  /** The canvas is the map's own (view.ts mapCanvasSize). */
+  #mapCanvas = false;
   #shown: Shown = 'all';
   #zoom = 1;
   #pan = { x: 0, y: 0 };
+  /** The scale without the fingers' zoom. */
+  #fit = 1;
+  /** The map's zoom while something else is shown. */
+  #mapZoom = 1;
+  /** The game's own zoom of its tiles: pixels it draws half a tile at (its tileset_zoom). */
+  readonly #gameZoom = { map: USUAL_TILES, overmap: USUAL_TILES };
   /** A phone: the player asked for the sidebar. */
   #sidebar = false;
+  /** Where the player was: a view dragged away comes back with a step. */
+  #playerAt = '';
   #wheel = 0;
   #ui: CddaUi | null = null;
   #uiJson = '';
   #sheetJson = 'null';
+  /** A sheet stands for the screen the game waits in. */
+  #sheetUp = false;
   /** The page's own sheet: the commands of this screen, or a tab of the main menu (its number). */
   #own: 'commands' | number | null = null;
   /** The game's report of an error, while it is up. */
@@ -601,10 +655,7 @@ class CataclysmAdapter implements GameAdapter {
       tap: (x, y) => this.#click(x, y, 0),
       longPress: (x, y) => this.#click(x, y, 2),
       pan: (dx, dy) => this.#drag(dx, dy),
-      pinch: (scale) => {
-        this.#zoom = Math.min(4, Math.max(1, this.#zoom * scale));
-        this.#place();
-      },
+      pinch: (scale) => this.#pinch(scale),
     });
     const hud = new Hud({
       toggle: () => {
@@ -612,8 +663,16 @@ class CataclysmAdapter implements GameAdapter {
         this.#resetView();
         this.#update();
       },
+      enlarge: () => {
+        const larger = this.#zoom <= 1;
+        // Letters as large as the game draws them (8 by 16 px), as the page's own.
+        this.#zoom = larger ? Math.max(1.2, 1 / this.#fit) : 1;
+        // From the start of the screen's lines.
+        this.#pan = larger ? { x: Infinity, y: Infinity } : { x: 0, y: 0 };
+        this.#place();
+      },
     });
-    root.append(style, hud.style, canvas, gestures, hud.status, hud.messages, this.#keyTarget);
+    root.append(style, hud.style, canvas, gestures, hud.status, hud.larger, hud.messages, this.#keyTarget);
     mount.append(root);
     this.#root = root;
     this.#canvas = canvas;
@@ -623,12 +682,12 @@ class CataclysmAdapter implements GameAdapter {
     this.#resizeObserver.observe(root);
   }
 
-  /** The part of the page the shell leaves free; a whole screen also starts below the shell's tools. */
+  /** The part of the page the shell leaves free; what is to be read also starts below the shell's tools. */
   #area(shown: Shown): Area {
     const root = this.#root!;
     const { insets, compact, topRightReserve } = this.#presentation;
     const { right, bottom, left } = compact ? insets : { right: 0, bottom: 0, left: 0 };
-    const top = (compact ? insets.top : 0) + (compact && topRightReserve && shown === 'all' ? TOOLS : 0);
+    const top = (compact ? insets.top : 0) + (compact && topRightReserve && shown !== 'map' ? TOOLS : 0);
     return {
       x: left,
       y: top,
@@ -637,11 +696,37 @@ class CataclysmAdapter implements GameAdapter {
     };
   }
 
-  /** Sizes the canvas for that area (at least the game's smallest terminal). */
+  /** The columns beside the map: the sidebar, or the overmap's legend. */
+  #beside(): Sidebar | null {
+    const { state } = this.debug;
+    if (!state?.cellW) return null;
+    if (state.context === 'OVERMAP') return { left: 0, right: legendColumns(state.termX), cell: state.cellW };
+    const [left, right] = state.sidebar ?? [0, 0];
+    return left + right > 0 ? { left, right, cell: state.cellW } : null;
+  }
+
+  /** Sizes the canvas for that area: the map's own on a phone, or at least the game's smallest terminal. */
   #layout(): void {
     const root = this.#root;
     if (!root) return;
-    this.#size = canvasSize(this.#area('all'), this.#size);
+    const { state } = this.debug;
+    this.#mapCanvas =
+      this.#started &&
+      this.#presentation.compact &&
+      this.#display === 'tiles' &&
+      this.#shown !== 'all' &&
+      !!state?.sidebar &&
+      !!state.cellW;
+    if (this.#mapCanvas) {
+      const [left, right] = state!.sidebar!;
+      this.#size = mapCanvasSize(
+        this.#area('map'),
+        root.clientHeight,
+        { left, right, cell: state!.cellW },
+        window.devicePixelRatio || 1,
+        this.#size,
+      );
+    } else this.#size = canvasSize(this.#area('all'), this.#size);
     root.style.setProperty('--cdda-width', `${this.#size.width}px`);
     root.style.setProperty('--cdda-height', `${this.#size.height}px`);
     if (this.#gestures) this.#gestures.hidden = !this.#presentation.compact;
@@ -653,26 +738,35 @@ class CataclysmAdapter implements GameAdapter {
     const canvas = this.#canvas;
     const size = this.#size;
     if (!canvas || !size || !this.#root) return;
-    const { sidebar, cellW } = this.debug.state ?? {};
     const shown = this.#started ? this.#shown : 'all';
     const area = this.#area(shown);
-    const at = place(
-      area,
-      size,
-      shown,
-      sidebar && cellW ? { left: sidebar[0], right: sidebar[1], cell: cellW } : null,
-      this.#zoom,
-      this.#pan,
-    );
+    const dpr = window.devicePixelRatio || 1;
+    const at = place(area, size, shown, this.#beside(), {
+      zoom: this.#zoom,
+      pan: this.#pan,
+      dpr,
+      tiles: this.#mapCanvas,
+    });
     this.#pan = at.pan;
+    this.#fit = at.fit;
     canvas.style.transform = this.#started
       ? `translate(${at.x}px, ${at.y}px) scale(${at.scale})`
       : `translate(${area.x}px, ${area.y}px)`;
+    // Letters drawn one and a half dots wide are easier to read blended than with some strokes doubled.
+    const dots = at.scale * dpr;
+    canvas.style.imageRendering = dots < 2 && dots % 1 > 0.01 ? 'auto' : '';
+    const { top, right, bottom, left } = at.cut;
+    canvas.style.clipPath =
+      this.#started && (top || right || bottom || left)
+        ? `inset(${top}px ${right}px ${bottom}px ${left}px)`
+        : '';
     const { compact, topRightReserve = 0 } = this.#presentation;
     if (this.#hud && compact) {
-      const { status, messages } = this.#hud;
-      status.style.left = messages.style.left = `${area.x + 8}px`;
-      status.style.top = `${area.y + 8}px`;
+      const { status, messages, larger } = this.#hud;
+      status.style.left = messages.style.left = larger.style.left = `${area.x + 8}px`;
+      // Beside the shell's tools.
+      status.style.top = larger.style.top = `${this.#area('map').y + 8}px`;
+      this.#hud.setLarger(this.#zoom > 1);
       status.style.maxWidth = `${Math.max(140, area.width - topRightReserve - 24)}px`;
       messages.style.width = `${area.width - 16}px`;
       messages.style.bottom = `${this.#root.clientHeight - area.y - area.height + 4}px`;
@@ -680,9 +774,42 @@ class CataclysmAdapter implements GameAdapter {
   }
 
   #resetView(): void {
-    this.#zoom = 1;
+    this.#zoom = this.#shown === 'map' ? this.#mapZoom : 1;
     this.#pan = { x: 0, y: 0 };
     this.#wheel = 0;
+  }
+
+  /**
+   * Two fingers: the picture larger, about its middle, and on the map in
+   * tiles past the smallest size the game's own zoom, which shows more of
+   * the world (never past its ends: there it starts again from the other).
+   */
+  #pinch(factor: number): void {
+    const tiles = this.#mapCanvas && this.#shown === 'map';
+    let zoom = Math.min(4, Math.max(tiles ? 0.5 : 1, this.#zoom * factor));
+    if (tiles) {
+      const map = this.debug.inputContext === 'OVERMAP' ? 'overmap' : 'map';
+      const level = this.#gameZoom[map];
+      const step =
+        zoom < 1 / GAME_ZOOM_AT && level > SMALLEST_TILES
+          ? 'zoom_out'
+          : zoom > GAME_ZOOM_AT && level < USUAL_TILES
+            ? 'zoom_in'
+            : null;
+      if (step && this.#act(step)) zoom = 1;
+    }
+    const ratio = Math.max(1, zoom) / Math.max(1, this.#zoom);
+    this.#pan = { x: this.#pan.x * ratio, y: this.#pan.y * ratio };
+    this.#zoom = zoom;
+    this.#place();
+  }
+
+  /** The game took its zoom in or out: levels double and halve, and go round. */
+  #zoomed(action: string): void {
+    const map = this.debug.inputContext === 'OVERMAP' ? 'overmap' : 'map';
+    const level = this.#gameZoom[map];
+    if (action === 'zoom_in') this.#gameZoom[map] = level >= 64 ? 4 : level * 2;
+    else if (action === 'zoom_out') this.#gameZoom[map] = level <= 4 ? 64 : level / 2;
   }
 
   /** A finger drags the canvas; where all of it is in view, it scrolls the game's list. */
@@ -718,24 +845,26 @@ class CataclysmAdapter implements GameAdapter {
 
   #scheduleResize(): void {
     cancelAnimationFrame(this.#resizeFrame);
-    this.#resizeFrame = requestAnimationFrame(() => {
-      this.#layout();
-      // SDL resizes the game's window (and terminal) when it is told: only
-      // when the size changed, since SDL also sets the canvas's size then,
-      // which clears it even when unchanged, and the game redraws only when
-      // its window size changes. It measures the canvas, so unscaled.
-      const canvas = this.#canvas;
-      const size = this.#size;
-      if (!this.#module || this.#stopped || !this.#started || !canvas || !size) return;
-      const sent = `${size.width}x${size.height}`;
-      if (sent === this.#sizeSent) return;
-      this.#sizeSent = sent;
-      const transform = canvas.style.transform;
-      canvas.style.transform = 'none';
-      this.#sdlResize?.(new Event('resize'));
-      canvas.style.transform = transform;
-      this.#module.raWake();
-    });
+    this.#resizeFrame = requestAnimationFrame(() => this.#resize());
+  }
+
+  #resize(): void {
+    this.#layout();
+    // SDL resizes the game's window (and terminal) when it is told: only
+    // when the size changed, since SDL also sets the canvas's size then,
+    // which clears it even when unchanged, and the game redraws only when
+    // its window size changes. It measures the canvas, so unscaled.
+    const canvas = this.#canvas;
+    const size = this.#size;
+    if (!this.#module || this.#stopped || !this.#started || !canvas || !size) return;
+    const sent = `${size.width}x${size.height}`;
+    if (sent === this.#sizeSent) return;
+    this.#sizeSent = sent;
+    const transform = canvas.style.transform;
+    canvas.style.transform = 'none';
+    this.#sdlResize?.(resizeEvent());
+    canvas.style.transform = transform;
+    this.#module.raWake();
   }
 
   setPresentation(presentation: Presentation): void {
@@ -813,9 +942,18 @@ class CataclysmAdapter implements GameAdapter {
   #act(action: string): boolean {
     const mod = this.#module;
     if (!mod || this.#stopped || this.#aborted) return false;
+    // By their keys, where the game takes nothing else (see PRESSED).
+    const pressed = PRESSED[action];
+    if (pressed && this.debug.waiting && pressed.in(this.debug.inputContext)) {
+      this.#press(pressed.key);
+      mod.raWake();
+      return true;
+    }
     const taken = !!mod.ccall('ra_answer_action', 'number', ['string'], [action]);
-    if (taken) mod.raWake();
-    return taken;
+    if (!taken) return false;
+    this.#zoomed(action);
+    mod.raWake();
+    return true;
   }
 
   /** Has the game take an entry of the screen it shows. */
@@ -943,13 +1081,13 @@ class CataclysmAdapter implements GameAdapter {
     this.debug.player = state.player ?? null;
     const mod = this.#module!;
     let context = detectContext(state);
-    if (context === 'busy') {
+    if (context === 'busy' || context === 'loading') {
       // Between two waits: what was there stays, unless it takes long.
       this.#busySince ||= performance.now();
       if (this.#context && performance.now() - this.#busySince < BUSY_MS) context = this.#context;
     } else this.#busySince = 0;
     const settled = state.waiting && !state.rawWait;
-    if (settled || context === 'busy') {
+    if (settled || context === 'busy' || context === 'loading') {
       const json = settled ? mod.UTF8ToString(mod._ra_ui()) : '';
       if (json !== this.#uiJson || this.#report) {
         this.#uiJson = json;
@@ -992,21 +1130,35 @@ class CataclysmAdapter implements GameAdapter {
     const hud = this.#hud;
     if (!hud) return;
     let shown = this.#shown;
-    if (state.waiting) shown = state.rawWait ? 'all' : shownFor(state.inGame, state.context);
+    // A sheet of the game's shows all there is to see: what is behind it stays.
+    if (state.waiting && !this.#sheetUp)
+      shown = state.rawWait ? 'all' : shownFor(state.inGame, state.context);
     if (shown === 'map' && this.#sidebar) shown = 'status';
+    const place = `${state.player?.absX},${state.player?.absY}`;
     if (shown !== this.#shown) {
       if (shown === 'all') this.#sidebar = false;
+      if (this.#shown === 'map') this.#mapZoom = Math.max(1, this.#zoom);
       this.#shown = this.debug.shown = shown;
       this.#resetView();
-    }
+      this.#resize();
+    } else if (shown === 'map' && place !== this.#playerAt) this.#pan = { x: 0, y: 0 };
+    this.#playerAt = place;
     this.#place();
+    const small = !!this.#size && this.#area(shown).width < this.#size.width;
+    hud.larger.hidden = !(
+      compact &&
+      small &&
+      shown === 'all' &&
+      !this.#sheetUp &&
+      (context === 'menu' || context === 'text' || context === 'key')
+    );
     // The status and the messages: only where the game's own are off the screen.
-    if (!compact || shown === 'all' || (this.#size && this.#area(shown).width >= this.#size.width)) {
+    if (!compact || shown === 'all' || !small) {
       hud.hide();
       return;
     }
     const mod = this.#module!;
-    if (context === 'busy') return;
+    if (context === 'busy' || context === 'loading') return;
     hud.setStatus(mod.UTF8ToString(mod._ra_hud()), shown === 'status');
     hud.setMessages(
       shown === 'status'
@@ -1019,24 +1171,28 @@ class CataclysmAdapter implements GameAdapter {
 
   /** What the game writes in the sidebar's place (what the cursor is on). */
   #sidebarText(state: CddaState): string[] {
-    const [left, right] = state.sidebar ?? [0, 0];
-    return describedText(
-      this.#screenText()
-        .split('\n')
-        .map((line) => {
-          const cells = [...line];
-          return (left > right ? cells.slice(0, left) : cells.slice(cells.length - right)).join('');
-        }),
-      state.context === 'TARGET',
-    );
+    const { left, right } = this.#beside() ?? { left: 0, right: 0 };
+    const rows = this.#screenText()
+      .split('\n')
+      .map((line) => {
+        const cells = [...line];
+        return (left > right ? cells.slice(0, left) : cells.slice(cells.length - right)).join('');
+      });
+    if (state.context === 'OVERMAP') return legendText(rows);
+    const names = (this.#ui?.actions ?? []).flatMap(({ name }) => (name ? [stripTags(name)] : []));
+    return describedText(rows, state.context === 'TARGET', names);
   }
 
   #showSheet(): void {
     let sheet: GameSheet | null = null;
     const tab = this.#ui?.screen?.tabs?.find(({ i }) => i === this.#own);
+    const own = wantsSheets(this.#menus, this.#presentation.compact)
+      ? (this.#report ?? sheetFor(this.#ui))
+      : null;
+    this.#sheetUp = !!own;
     if (this.#own === 'commands' && this.#ui) sheet = commandsSheet(this.#ui, OWN_SHEET);
     else if (tab) sheet = tabSheet(tab, OWN_SHEET);
-    else if (wantsSheets(this.#menus, this.#presentation.compact)) sheet = this.#report ?? sheetFor(this.#ui);
+    else sheet = own;
     const json = JSON.stringify(sheet);
     if (json === this.#sheetJson) return;
     this.#sheetJson = json;

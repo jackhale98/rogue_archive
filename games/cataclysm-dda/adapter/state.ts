@@ -59,7 +59,8 @@ export function parseState(json: string): CddaState | null {
 const TEXT_CONTEXTS = new Set(['STRING_INPUT', 'STRING_EDITOR']);
 
 export function detectContext(state: CddaState | null): CddaContext {
-  if (!state || (!state.waiting && !state.inGame && !state.mainMenu)) return 'loading';
+  // Not waiting outside a game: making a world, or loading one. There is nothing to stop.
+  if (!state || (!state.waiting && !state.inGame)) return 'loading';
   if (!state.waiting) return 'busy';
   if (TEXT_CONTEXTS.has(state.context)) return 'text';
   // The map and direction prompts ("Examine where?") share DEFAULTMODE.

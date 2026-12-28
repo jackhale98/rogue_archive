@@ -82,6 +82,20 @@ const PUNCTUATION: Record<string, number> = {
   '`': 192,
   '~': 192,
 };
+/** The DOM codes of those punctuation keys: SDL goes by the code, and hears no key without one. */
+const PUNCTUATION_CODES: Record<number, string> = {
+  186: 'Semicolon',
+  187: 'Equal',
+  188: 'Comma',
+  189: 'Minus',
+  190: 'Period',
+  191: 'Slash',
+  192: 'Backquote',
+  219: 'BracketLeft',
+  220: 'Backslash',
+  221: 'BracketRight',
+  222: 'Quote',
+};
 /** Legacy keyCodes of the numpad's other keys. */
 const NUMPAD_KEYCODES: Record<string, number> = {
   NumpadMultiply: 106,
@@ -102,8 +116,22 @@ const KEYPAD_OPERATORS: Record<string, [string, string]> = {
 const SHIFTED_DIGITS = ')!@#$%^&*(';
 const SHIFTED_PUNCTUATION = '><?_+:"{}|~';
 
+/** The DOM code of the US keyboard's key with this keyCode, for keys no keyboard sent. */
+function codeFor(key: string, keyCode: number): string {
+  if (key === ' ') return 'Space';
+  if (key in SPECIAL || /^F\d/.test(key)) return key;
+  if (keyCode >= 65 && keyCode <= 90) return `Key${String.fromCharCode(keyCode)}`;
+  if (keyCode >= 48 && keyCode <= 57) return `Digit${keyCode - 48}`;
+  return PUNCTUATION_CODES[keyCode] ?? '';
+}
+
 /** The keystroke for a DOM key (as the shell reports it), or null if SDL has no use for it. */
 export function strokeFor(key: string, code = '', shift = false, ctrl = false): KeyStroke | null {
+  const stroke = plainStroke(key, code, shift, ctrl);
+  return stroke && !stroke.code ? { ...stroke, code: codeFor(key, stroke.keyCode) } : stroke;
+}
+
+function plainStroke(key: string, code: string, shift: boolean, ctrl: boolean): KeyStroke | null {
   const numpad = /^Numpad(\d)$/.exec(code);
   if (numpad) {
     const digit = Number(numpad[1]);
@@ -421,6 +449,13 @@ export const MENU_PAD = {
   se: 'PAGE_DOWN',
 } as const;
 
+/** The pad in eight directions; its centre waits only where the game lets one wait (steering, not a cursor). */
+const eightWays = (ui: CddaUi | null) =>
+  ui?.actions?.some((action) => action.id === 'CONFIRM') &&
+  !ui.actions.some((action) => action.id === 'pause')
+    ? { ...PAD, center: 'CONFIRM' }
+    : PAD;
+
 const MORE: TouchAction = { command: SHELL_COMMAND.palette, label: 'More' };
 /** (The shell's tools have a button for the keyboard too: here only where typing is the point.) */
 const TYPE: TouchAction = { command: SHELL_COMMAND.keyboard, label: 'Keyboard' };
@@ -545,7 +580,7 @@ export function controlsFor(
       }
       const pad = ui ? padKind(ui) : 'menu';
       return {
-        ...(pad ? { directionPad: pad === 'eight' ? PAD : MENU_PAD } : {}),
+        ...(pad ? { directionPad: pad === 'eight' ? eightWays(ui) : MENU_PAD } : {}),
         actions: ui
           ? buttonsFor(ui)
           : [a('QUIT', { label: 'Back' }), a('CONFIRM', { label: 'OK', emphasis: 'primary' })],

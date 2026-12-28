@@ -13,7 +13,15 @@ import {
   stripTags,
   type CddaUi,
 } from '../adapter/ui.ts';
-import { canvasSize, describedText, place, shownFor } from '../adapter/view.ts';
+import {
+  canvasSize,
+  describedText,
+  legendText,
+  mapCanvasSize,
+  mapScale,
+  place,
+  shownFor,
+} from '../adapter/view.ts';
 
 describe('Cataclysm: DDA text', () => {
   it('turns colour tags into runs, nested ones too', () => {
@@ -228,25 +236,69 @@ describe('Cataclysm: DDA on a phone', () => {
     const size = canvasSize(phone);
     const at = place(phone, size, 'map', sidebar);
     expect(at.scale).toBeCloseTo(393 / 288);
-    expect(at.x).toBeCloseTo(0);
-    expect(at.y + (size.height / 2) * at.scale).toBeCloseTo(280);
+    expect(Math.abs(at.x)).toBe(0);
+    expect(Math.abs(at.y + (size.height / 2) * at.scale - 280)).toBeLessThanOrEqual(0.5);
+    // It goes on under the controls.
+    expect(at.cut).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
   });
   it('shows the sidebar from its top, and whole screens whole', () => {
     const size = canvasSize(phone);
-    const status = place(phone, size, 'status', sidebar);
-    expect(status.x + 288 * status.scale).toBeCloseTo(0);
+    const status = place(phone, size, 'status', sidebar, { dpr: 3 });
+    // A whole number of dots to a pixel, in the middle of the page, without the map beside it.
+    expect(status.scale).toBe(1);
+    expect(status.x + 288 + 176).toBeCloseTo(196.5, 0);
     expect(status.y).toBe(0);
+    expect(status.cut).toEqual({ top: 0, right: 0, bottom: 896 - 560, left: 288 });
     const all = place(phone, size, 'all', sidebar);
     expect(all.scale * 640).toBeLessThanOrEqual(393);
     expect(all.scale * size.height).toBeLessThanOrEqual(560.001);
   });
+  it('enlarges a whole screen by whole dots, and stops at the controls', () => {
+    const size = canvasSize(phone);
+    const { fit } = place(phone, size, 'all', sidebar, { dpr: 3 });
+    const at = place(phone, size, 'all', sidebar, {
+      zoom: 1 / fit,
+      pan: { x: Infinity, y: Infinity },
+      dpr: 3,
+    });
+    expect(at.scale).toBe(1);
+    expect([at.x, at.y]).toEqual([0, 0]);
+    expect(at.cut.bottom).toBe(896 - 560);
+    // Moved to its end, the last line is above them.
+    const end = place(phone, size, 'all', sidebar, { zoom: 1 / fit, pan: { x: 0, y: -Infinity }, dpr: 3 });
+    expect(end.y + 896).toBe(560);
+    expect(end.cut.bottom).toBe(0);
+  });
   it('drags no further than the edge of the screen', () => {
-    const at = place(phone, canvasSize(phone), 'map', sidebar, 1, { x: 5000, y: -5000 });
+    const at = place(phone, canvasSize(phone), 'map', sidebar, { pan: { x: 5000, y: -5000 }, dpr: 3 });
     expect(at.x).toBe(0);
-    expect(at.y + 896 * at.scale).toBeCloseTo(560);
+    expect(Math.abs(at.y + 896 * at.scale - 560)).toBeLessThan(0.34);
+  });
+  it('gives the map in tiles a larger canvas, at whole dots to a pixel', () => {
+    expect(mapScale(3)).toBeCloseTo(2 / 3);
+    expect(mapScale(2)).toBe(1);
+    expect(mapScale(1)).toBe(1);
+    const free = { x: 0, y: 0, width: 393, height: 480 };
+    const size = mapCanvasSize(free, 660, sidebar, 3);
+    // 18 tiles of 32 px across, where the smallest canvas has nine.
+    expect(size.width).toBe(352 + 592);
+    const at = place(free, size, 'map', sidebar, { dpr: 3, tiles: true });
+    expect(at.scale).toBeCloseTo(2 / 3);
+    // Over the whole page, also under the controls.
+    expect(at.x).toBeLessThanOrEqual(0);
+    expect(at.y).toBeLessThanOrEqual(0);
+    expect(at.y + size.height * at.scale).toBeGreaterThanOrEqual(660);
+    // A row of buttons more or less does not redraw everything.
+    expect(mapCanvasSize({ ...free, height: 520 }, 660, sidebar, 3, size)).toBe(size);
+    // Held sideways it is another one.
+    expect(mapCanvasSize({ x: 140, y: 0, width: 540, height: 330 }, 330, sidebar, 3, size)).toEqual({
+      width: 352 + 816,
+      height: 496,
+    });
   });
   it('knows the map from the game’s own screens', () => {
     expect(shownFor(true, 'DEFAULTMODE')).toBe('map');
+    expect(shownFor(true, 'OVERMAP')).toBe('map');
     expect(shownFor(true, 'CRAFTING')).toBe('all');
     expect(shownFor(false, 'DEFAULTMODE')).toBe('all');
   });
@@ -272,6 +324,31 @@ describe('what the game says of the place under the cursor', () => {
     expect(describedText(rows, true)).toEqual(['Range: 2/6', '[++|             ]']);
     // Nothing but keys: better those than nothing.
     expect(describedText(['┌──┐', '│a │', '└──┘'], true)).toEqual(['a']);
+  });
+
+  it('leaves out the keys of commands that are buttons', () => {
+    const rows = [
+      '┌───┐',
+      '│Floor │',
+      '│e - Show extended description │',
+      '│f - Toggle fast scroll │',
+      '└───┘',
+    ];
+    expect(describedText(rows, false, ['Show extended description', 'Toggle fast scroll'])).toEqual([
+      'Floor',
+    ]);
+  });
+
+  it('is the top of the overmap’s legend, and its last line', () => {
+    const rows = [
+      '│+ evac shelter A-23',
+      '│from Appleton',
+      ...Array<string>(12).fill('│'),
+      '│m - Keys',
+      '│LEVEL 0, 2',
+    ];
+    expect(legendText(rows)).toEqual(['+ evac shelter A-23', 'from Appleton', 'LEVEL 0, 2']);
+    expect(legendText(['│', '│'])).toEqual([]);
   });
 
   it('is everything there when there is no panel', () => {

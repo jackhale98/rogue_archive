@@ -5,6 +5,9 @@
  * there the page shows part of it: the map across the whole width, with the
  * sidebar beside it off the edge (drag to it, or press the status), or a
  * whole screen fitted to the width (pinch to read it).
+ *
+ * The map in tiles gets a larger canvas than the game's own screens: beside
+ * the sidebar the smallest one has room for nine tiles only.
  */
 export const MIN_WIDTH = 640;
 export const MIN_HEIGHT = 384;
@@ -35,6 +38,11 @@ export interface Placement {
   scale: number;
   x: number;
   y: number;
+  /** The scale without the fingers' zoom, and how far they moved it. */
+  fit: number;
+  pan: { x: number; y: number };
+  /** What is not to be seen of it (canvas pixels, as CSS's inset()): nothing of the map. */
+  cut: { top: number; right: number; bottom: number; left: number };
 }
 
 /** The tallest screen asked for (60 rows): more only costs the game drawing. */
@@ -62,6 +70,45 @@ export function canvasSize(
   return { width: MIN_WIDTH, height };
 }
 
+/** A pixel of the map's canvas is at least this large (CSS px): some 18 tiles of 32 px across a phone. */
+const SMALLEST_PIXEL = 0.6;
+/** The tallest canvas for the map: more only costs the game drawing. */
+const MAX_MAP_HEIGHT = 1440;
+/** Rows more than the map needs that are not worth a redraw of everything. */
+const SPARE_HEIGHT = 384;
+
+/**
+ * The size of a pixel of the map's canvas on the page (CSS px): a whole
+ * number of the screen's own dots, or some columns of a tile would be wider
+ * than others.
+ */
+export function mapScale(dpr: number): number {
+  return Math.max(1, Math.ceil(SMALLEST_PIXEL * dpr - 0.001)) / dpr;
+}
+
+/**
+ * The canvas for the map in tiles on a phone: the map as wide as the free
+ * area at that scale and the sidebar beside it; tall enough to go on under
+ * the controls (`height`: the whole page's) with the player in the middle of
+ * what is free. `before`: its size now, kept while it does.
+ */
+export function mapCanvasSize(
+  area: Area,
+  height: number,
+  sidebar: Sidebar,
+  dpr: number,
+  before?: { width: number; height: number },
+): { width: number; height: number } {
+  const scale = mapScale(dpr);
+  const columns = sidebar.left + sidebar.right + Math.ceil(area.width / scale / sidebar.cell - 0.001);
+  const width = Math.max(MIN_WIDTH, columns * sidebar.cell);
+  const middle = area.y + area.height / 2;
+  const reach = (2 * Math.max(middle, height - middle)) / scale;
+  const rows = Math.ceil(Math.min(MAX_MAP_HEIGHT, Math.max(MIN_HEIGHT, reach)) / 16) * 16;
+  if (before?.width === width && before.height >= rows && before.height <= rows + SPARE_HEIGHT) return before;
+  return { width, height: rows };
+}
+
 /** The columns of the canvas a view shows, in canvas pixels. */
 function region(shown: Shown, width: number, sidebar: Sidebar | null): { x: number; width: number } {
   const all = { x: 0, width };
@@ -73,54 +120,128 @@ function region(shown: Shown, width: number, sidebar: Sidebar | null): { x: numb
   return left > right ? { x: 0, width: left } : { x: width - right, width: right };
 }
 
+/** How the canvas was made and what the fingers did to it. */
+export interface Look {
+  zoom?: number;
+  pan?: { x: number; y: number };
+  /** Dots of the screen to a CSS pixel. */
+  dpr?: number;
+  /** The canvas was made for the map in tiles (mapCanvasSize): it has a scale of its own. */
+  tiles?: boolean;
+}
+
+/** The sidebar gives up this much of the width at most for letters whose strokes are all as wide. */
+const EVEN_ENOUGH = 0.85;
+
 /**
  * Places the canvas so that `shown` fills the area's width: the map with the
  * player (the middle of it) in the middle, the sidebar from its top, a whole
  * screen all of it. `zoom` enlarges it, and `pan` moves it, both by the
- * player's fingers; the canvas always covers the area where it can.
+ * player's fingers; the canvas always covers the area where it can. The map
+ * goes on under the controls; what is to be read stops at them, and can be
+ * moved out from under them.
  */
 export function place(
   area: Area,
   size: { width: number; height: number },
   shown: Shown,
   sidebar: Sidebar | null,
-  zoom = 1,
-  pan = { x: 0, y: 0 },
-): Placement & { pan: { x: number; y: number } } {
+  { zoom = 1, pan = { x: 0, y: 0 }, dpr = 1, tiles = false }: Look = {},
+): Placement {
   const { width, height } = size;
   if (width <= area.width && height <= area.height)
-    return { width, height, scale: 1, x: area.x, y: area.y, pan: { x: 0, y: 0 } };
+    return {
+      width,
+      height,
+      scale: 1,
+      x: area.x,
+      y: area.y,
+      fit: 1,
+      pan: { x: 0, y: 0 },
+      cut: { top: 0, right: 0, bottom: 0, left: 0 },
+    };
   const part = region(shown, width, sidebar);
   const fitWidth = area.width / part.width;
-  const scale = (shown === 'all' ? Math.min(fitWidth, area.height / height) : fitWidth) * zoom;
+  const even = Math.floor(fitWidth * dpr) / dpr;
+  const fit =
+    shown === 'all'
+      ? Math.min(fitWidth, area.height / height)
+      : shown === 'status' && even >= fitWidth * EVEN_ENOUGH
+        ? even
+        : // The map at its own scale may be a little wider than the area: its edges are off it.
+          shown === 'map' && tiles
+          ? Math.max(mapScale(dpr), fitWidth)
+          : fitWidth;
+  // Enlarged by whole dots, or some strokes would be wider than others.
+  const scale = zoom > 1 ? Math.max(fit, Math.round(fit * zoom * dpr) / dpr) : fit;
   const homeX = area.x + area.width / 2 - (part.x + part.width / 2) * scale;
   const homeY = shown === 'status' ? area.y : area.y + area.height / 2 - (height / 2) * scale;
   const clamp = (value: number, start: number, free: number, taken: number) =>
     taken <= free ? start + (free - taken) / 2 : Math.min(start, Math.max(start + free - taken, value));
-  const x = clamp(homeX + pan.x, area.x, area.width, width * scale);
-  const y = clamp(homeY + pan.y, area.y, area.height, height * scale);
-  return { width, height, scale, x, y, pan: { x: x - homeX, y: y - homeY } };
+  // The sidebar alone, or all of the canvas: from the map a finger can pull the sidebar in.
+  const own = shown === 'status' ? part : { x: 0, width };
+  const dot = (value: number) => Math.round(value * dpr) / dpr;
+  const movedX = clamp(homeX + pan.x + own.x * scale, area.x, area.width, own.width * scale) - own.x * scale;
+  const movedY = clamp(homeY + pan.y, area.y, area.height, height * scale);
+  const x = dot(movedX);
+  const y = dot(movedY);
+  const over = (value: number) => (shown === 'map' ? 0 : Math.max(0, value / scale));
+  return {
+    width,
+    height,
+    scale,
+    x,
+    y,
+    fit,
+    pan: { x: movedX - homeX, y: movedY - homeY },
+    cut: {
+      top: over(area.y - y),
+      right: width - own.x - own.width,
+      bottom: over(y + height * scale - area.y - area.height),
+      left: own.x,
+    },
+  };
 }
 
-/** Contexts drawn on the map, whose sidebar is as during play. */
-const ON_THE_MAP = new Set(['DEFAULTMODE', 'LOOK', 'TARGET']);
+/** Contexts drawn on the map, whose sidebar is as during play; the overmap has a legend there. */
+const ON_THE_MAP = new Set(['DEFAULTMODE', 'LOOK', 'TARGET', 'OVERMAP']);
 
 /** The game describes what the cursor is on in the sidebar, off a phone's screen. */
-export const DESCRIBED = new Set(['LOOK', 'TARGET']);
+export const DESCRIBED = new Set(['LOOK', 'TARGET', 'OVERMAP']);
+
+/** Columns of the overmap's legend (overmap_ui.cpp, OVERMAP_LEGEND_WIDTH). */
+export const legendColumns = (termX: number): number => Math.min(55, Math.max(28, Math.floor(termX / 5)));
 
 /** More of it than this covers the map. */
 const MOST_LINES = 12;
 
+/** The overmap's legend starts with what is under the cursor; its keys follow (draw_om_sidebar). */
+const LEGEND_LINES = 12;
+
+/** What the overmap's legend says of the place under the cursor, and where that is (its last line). */
+export function legendText(rows: readonly string[]): string[] {
+  const lines = rows.map((row) => row.replace(/│/g, ' ').trim());
+  const last = lines.findLastIndex((line) => line !== '');
+  return [...lines.slice(0, Math.min(LEGEND_LINES, last)), lines[last] ?? ''].filter((line) => line !== '');
+}
+
 /**
  * The text of the panel at the top of the sidebar, which the game draws over
  * it: `rows` are the sidebar's columns of the screen. `help`: the panel ends
- * with the keys it takes, which the page's buttons already are.
+ * with the keys it takes, which the page's buttons already are; `names`, the
+ * screen's commands: a line "e - Show extended description" is a button too.
  */
-export function describedText(rows: readonly string[], help: boolean): string[] {
+export function describedText(
+  rows: readonly string[],
+  help: boolean,
+  names: readonly string[] = [],
+): string[] {
   const top = rows.findIndex((row) => row.startsWith('┌'));
   const bottom = rows.findIndex((row, i) => i > top && row.startsWith('└'));
   const panel = top >= 0 && bottom > top ? rows.slice(top + 1, bottom) : rows;
-  const lines = panel.map((row) => row.replace(/[│─└┌┐┘├┴┤┬┼]/g, ' ').trim());
+  const lines = panel
+    .map((row) => row.replace(/[│─└┌┐┘├┴┤┬┼]/g, ' ').trim())
+    .filter((line) => !names.some((name) => line.endsWith(` - ${name}`)));
   const before = help ? lines.slice(0, Math.max(0, lines.lastIndexOf(''))) : [];
   return (before.some((line) => line !== '') ? before : lines)
     .filter((line) => line !== '')
