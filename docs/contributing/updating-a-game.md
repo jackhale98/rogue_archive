@@ -42,7 +42,7 @@ ROGUE_ARCHIVE_UPSTREAM_REF=latest-release pnpm canary:brogue   # or a tag, or ma
 | Copied code or values drift: `fontIndex`, screen geometry, tile-sheet layout and fit rules, hunger thresholds | `tests/conformance/upstream-drift.ts` names exactly what changed |
 | On-screen strings the context-aware controls look for (`--MORE--`, targeting prompt, Yes/No) | Drift check, plus mobile e2e tests |
 | New key commands | `key-coverage.ts` (every key code in `Rogue.h` must be reachable) |
-| Level generation or rules compile differently in WASM | Seed catalogs from the new version's own `test/seed_catalogs` must match exactly |
+| Level generation or rules compile differently in WASM | The new version's `test/seed_catalogs`, made by our engine and by native desktop Brogue, must be the same |
 | Fields read for the status bar renamed | Compile error in `port/rogue-archive-platform.c` |
 
 **Saves across versions.** Brogue loads saves from the same minor version (e.g. 1.15.1 → 1.15.2). Across minor versions (1.15 → 1.16) it refuses them with "This file is from version … and cannot be opened", so it doesn't crash, but players' unfinished runs can't continue. The conformance replay shows this: a fixture from the old version stops replaying in the new one, while native and WASM still agree with each other. When updating across a minor version:
@@ -50,4 +50,4 @@ ROGUE_ARCHIVE_UPSTREAM_REF=latest-release pnpm canary:brogue   # or a tag, or ma
 - regenerate the fixtures in `tests/recordings` with the new version (play, save, export);
 - choose between telling players in advance to finish their runs (the catalog's `notice`), or keeping the previous build playable alongside the new one for saves made in it (runtime builds are content-addressed, so two can coexist; this needs a small catalog/shell feature that doesn't exist yet).
 
-**Tried in practice:** in November 2026 the development branch (60 commits past 1.15.1) failed to link because it added cJSON for a new config file. That led to reading sources from upstream's Makefile. After that fix it built and passed seed catalogs, key coverage, the drift check and all 19 e2e tests. Only the 1.15.1 save fixture failed to replay, as expected for a new minor version.
+**Tried in practice:** in November 2026 the development branch (60 commits past 1.15.1) failed to link because it added cJSON for a new config file. That led to reading sources from upstream's Makefile. After that fix it built and passed seed catalogs, key coverage, the drift check and all 19 e2e tests. Only the 1.15.1 save fixture failed to replay, as expected for a new minor version. The update to 1.16 in December 2026 went the same way: new fixtures, `SAVE_VERSIONS` in `adapter/constants.ts`, and Brogue's new settings file kept out of the saves. Upstream's own seed catalogs were not quite up to date (native Brogue differs from them too), so the check compares our engine with the native one.

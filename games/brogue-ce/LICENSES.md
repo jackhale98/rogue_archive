@@ -8,7 +8,8 @@ This report covers every file the Brogue CE port distributes from the public sit
 
 | Component | Origin | Version | License | Shipped? | Notes |
 |---|---|---|---|---|---|
-| Game source code (`src/brogue`, `src/variants`, `src/platform/{main,platformdependent,null-platform}.c`) | https://github.com/tmewett/BrogueCE | `v1.15.1` @ `1ba4240b7a928ddf0ffb772717bf1d433cd63804` | AGPL-3.0-or-later (`LICENSE.txt`) | Yes, compiled into `brogue.wasm` / `brogue.mjs` | Unmodified; no patches are applied. |
+| Game source code (`src/brogue`, `src/variants`, `src/platform/{main,platformdependent,null-platform}.c`) | https://github.com/tmewett/BrogueCE | `v1.16` @ `66231522a04d5fc71f91e338582e295b1c680ab7` | AGPL-3.0-or-later (`LICENSE.txt`) | Yes, compiled into `brogue.wasm` / `brogue.mjs` | Unmodified; no patches are applied. |
+| cJSON 1.7.19 (`external/cJSON`), which reads and writes Brogue's settings file | Same (upstream vendors it) | Same | MIT, © 2009-2017 Dave Gamble and cJSON contributors | Yes, compiled in | Its license text is shipped as `licenses/cJSON-LICENSE.txt`. |
 | Game data / rules | Same (compiled into the source) | Same | AGPL-3.0-or-later | Yes (in the binary) | Brogue has no separate data files. |
 | Tile and font sheet (`bin/assets/tiles.png`) | Same | Same | **CC BY-SA 4.0** (`bin/assets/LICENSE.txt`): © Brogue: Community Edition maintainers; originally by Antony Boucher, based on Oryx Design Lab's "Brogue Tiles" distributed with the game under the AGPL | Yes, as `tiles.png` | Shipped unmodified with its license text. Attribution shown on the game page and the About page. |
 | `bin/assets/tiles.bin`, `icon.png`, `keymap.txt` | Same | Same | AGPL-3.0-or-later / repo license | **No** | Not needed by this port. |
@@ -25,9 +26,9 @@ This report covers every file the Brogue CE port distributes from the public sit
 
 - **AGPL-3.0 source availability:** the site links to this repository from the game page and the About page. The repository contains the exact build recipe, the pinned upstream revision (verified by commit hash at build time), the platform file and the adapter. The game page shows the pinned version, commit and build ID.
 - **AGPL network clause:** the game runs on the player's device; nothing is executed server-side. Source is offered regardless.
-- **License texts:** `licenses/BrogueCE-LICENSE.txt` and `licenses/tiles-LICENSE.txt` are shipped inside the runtime directory next to the binary.
+- **License texts:** `licenses/BrogueCE-LICENSE.txt`, `licenses/tiles-LICENSE.txt` and `licenses/cJSON-LICENSE.txt` are shipped inside the runtime directory next to the binary.
 - **CC BY-SA 4.0 attribution and share-alike:** attribution is on the game page and the About page; the sheet is unmodified; the derived cover image is offered under CC BY-SA 4.0.
 
 ## Contribution policy
 
-Brogue CE's `CONTRIBUTING.md` does not restrict how contributions are authored as of `v1.15.1`. This port needs **no** upstream changes, and none have been proposed upstream. Re-read the policy before proposing any.
+Brogue CE's `CONTRIBUTING.md` does not restrict how contributions are authored as of `v1.16`. This port needs **no** upstream changes, and none have been proposed upstream. Re-read the policy before proposing any.

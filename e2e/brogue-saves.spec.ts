@@ -139,9 +139,10 @@ test('hiding the page at a question, then answering No, changes nothing', async 
 test('a save cut in the middle of a turn by an earlier version loads completely', async ({ page }) => {
   await loadFixture(page, 'damaged/mid-turn.broguesave');
   await waitForScreenText(page, 'You feel weak with hunger');
+  // All 2000 turns of it, and one more.
   await page.keyboard.press('s');
   await hidePage(page);
-  expect(await storedTurns(page)).toBe(2000);
+  expect(await storedTurns(page)).toBe(2001);
   // Its new recording is whole again.
   await page.reload();
   await waitForScreenText(page, 'New Game');

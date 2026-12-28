@@ -154,7 +154,7 @@ describe('camera', () => {
   it('follows a line to type on left over the sidebar', () => {
     const cells = frame({
       15: [6, 'Save game as (<esc> to cancel):'],
-      16: [6, 'Saved CE 1.15.1 at depth 1'],
+      16: [6, 'Saved CE 1.16.0 at depth 1'],
     });
     expect(findTextOverlay(cells)!.x).toBeGreaterThan(20);
     expect(findTextOverlay(cells, undefined, 0)).toMatchObject({ x: 4, width: 35 });

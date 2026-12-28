@@ -232,9 +232,11 @@ static void present(void) {
 // The page may ask at any input wait or pause for the game to be made durable (it is
 // being hidden, or the player leaves). flushRecording() writes Brogue's own recording,
 // as Brogue does when its buffer fills or a level changes, up to the last finished turn.
+// Its settings file, which the desktop game writes when it is closed, goes with it.
 static void serviceHostRequests(void) {
     if (ra_take_flush_request()) {
         flushRecording();
+        writeSettingsToConfig();
         ra_sync_fs();
     }
 }
@@ -279,6 +281,7 @@ static void ra_gameLoop(void) {
     lastEvent.eventType = EVENT_ERROR;
     int statusCode = rogueMain();
     serviceHostRequests();
+    writeSettingsToConfig(); // main.c's atexit(), which a page never reaches
     ra_sync_fs();
     ra_game_exit(statusCode);
     exit(statusCode);
@@ -350,6 +353,7 @@ static void ra_nextKeyOrMouseEvent(rogueEvent *returnEvent, boolean textInput, b
 static int fontIndex(enum displayGlyph glyph) {
     if (glyph == G_UP_ARROW) return 0x90;
     if (glyph == G_DOWN_ARROW) return 0x91;
+    if (glyph == G_LEFT_TRIANGLE) return 0x8e;
 
     if (glyph < 128) {
         return glyph;

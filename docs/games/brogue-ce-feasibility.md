@@ -15,7 +15,7 @@ Status: **complete; port implemented** (catalog status `experimental`). Licensin
 | Item | Value |
 |---|---|
 | Repository | https://github.com/tmewett/BrogueCE |
-| Pinned release | `v1.15.1`, commit `1ba4240b7a928ddf0ffb772717bf1d433cd63804` |
+| Pinned release | `v1.16`, commit `66231522a04d5fc71f91e338582e295b1c680ab7` (the study was made with `v1.15.1`) |
 | Language / build | C99, GNU Make (`Makefile`, `config.mk`) |
 | Native dependencies | SDL2 + SDL2_image (graphical), or ncurses (terminal); neither is needed for our build |
 | Existing browser ports | Upstream's `web-platform.c` is a **server-side** bridge for the multi-user "Brogue Web" service: it talks over POSIX datagram sockets to a server process. It does not run in a browser and is not used. No maintained client-side WASM port was found to build on. |

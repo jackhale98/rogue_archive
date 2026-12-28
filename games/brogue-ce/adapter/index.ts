@@ -180,7 +180,7 @@ class BrogueAdapter implements GameAdapter {
     },
     SHEET_SETTING,
   ];
-  /** Brogue saves and recordings are plain files that desktop Brogue CE 1.15.1 opens directly. */
+  /** Brogue saves and recordings are plain files that desktop Brogue CE 1.16 opens directly. */
   readonly nativeSaveExtensions = ['.broguesave', '.broguerec'] as const;
   readonly resumeHint =
     'Brogue keeps your unfinished game as “LastGame”. Continue it from the title screen (in Brogue’s own menu: Play, Load Game).';

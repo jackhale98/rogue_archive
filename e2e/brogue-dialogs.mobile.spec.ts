@@ -232,7 +232,7 @@ test('Brogue phone: a save of another variant loads from any title screen', asyn
   await waitForScreenText(page, 'New Game');
   await title(page).getByRole('button', { name: 'Load saved game' }).tap();
   await expect(dialog(page)).toContainText('Rapid Brogue');
-  await answer(page, /RB 1\.7\.1/);
+  await answer(page, /RB 1\.8\.0/);
   await waitInGame(page);
   await waitForScreenText(page, 'from the 6th floor');
 });

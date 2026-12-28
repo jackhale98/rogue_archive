@@ -22,6 +22,8 @@ const NOT_SENT: Record<string, string> = {
   SHIFT_TAB_KEY:
     'Cocoa-only alias; Brogue treats it exactly like TAB_KEY, which we send with the shift flag (as SDL does).',
   UNKNOWN_KEY: 'Internal placeholder used by the recording format.',
+  SCREENSHOT_KEY:
+    'Print Screen on the desktop, which writes an image next to the saves. The port has no takeScreenshot, and the device takes its own.',
 };
 
 const DOM_CANDIDATES = [

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Screen geometry and key codes from upstream src/brogue/Rogue.h (Brogue CE 1.15.1).
+// Screen geometry and key codes from upstream src/brogue/Rogue.h (Brogue CE 1.16).
 
 export const COLS = 100;
 export const ROWS = 34;
@@ -80,3 +80,6 @@ export const TILE_PROCESSING = [
   'ffffssssffssffff',
   'ffffsfffffssssff',
 ] as const;
+
+/** The version of each variant whose saves this build opens (src/variants, *_PATCH_VERSION_PATTERN). */
+export const SAVE_VERSIONS: Record<string, string> = { CE: '1.16', RB: '1.8', BB: '1.3' };

@@ -6,11 +6,12 @@
 #     through our input mapping, and every touch/palette command sends the key
 #     upstream's executeKeystroke / executePlaybackInput binds to its action.
 #  2. Seed catalogs: the WASM engine (same object files as the browser build,
-#     linked for Node) must reproduce upstream's committed regression catalogs
-#     (test/seed_catalogs) for Brogue, Rapid Brogue and Bullet Brogue exactly:
-#     every item on every level of 25 seeds.
+#     linked for Node) and native desktop Brogue (built from the same commit)
+#     must list the same items on every level of 25 seeds, in Brogue, Rapid
+#     Brogue and Bullet Brogue. Where upstream's committed catalogs
+#     (test/seed_catalogs) say otherwise, that is told.
 #  3. Save/recording compatibility: every file in tests/recordings is replayed
-#     by both native desktop Brogue (built from the same commit) and the WASM
+#     by both native desktop Brogue and the WASM
 #     engine; their output must be identical and must reach the end of the file
 #     (no out-of-sync).
 set -euo pipefail
@@ -28,17 +29,30 @@ echo "== 1. Key coverage and upstream drift"
 node --experimental-strip-types "$GAME_DIR/tests/conformance/key-coverage.ts" "$SRC"
 node --experimental-strip-types "$GAME_DIR/tests/conformance/upstream-drift.ts" "$SRC"
 
-echo "== 2. Seed catalogs (WASM engine vs upstream regression catalogs)"
+# (Brogue keeps its settings file where it runs.)
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+if [ ! -x "$NATIVE_DIR/bin/brogue" ]; then
+  rm -rf "$NATIVE_DIR" && cp -r "$SRC" "$NATIVE_DIR"
+  make -C "$NATIVE_DIR" -j"$(nproc)" GRAPHICS=NO TERMINAL=NO RELEASE=YES > "$TMP/native-build.log" 2>&1 \
+    || { cat "$TMP/native-build.log"; exit 1; }
+fi
+
+echo "== 2. Seed catalogs (WASM engine vs native desktop Brogue)"
 run_catalog() { # name, depth, extra args...
   local name=$1 depth=$2; shift 2
-  node "$HARNESS" "$@" --print-seed-catalog 1 25 "$depth" > "$TMP/$name.txt" 2> /dev/null
-  if diff <(sed 1,4d "$SRC/test/seed_catalogs/seed_catalog_$name.txt") <(sed 1,4d "$TMP/$name.txt") > "$TMP/$name.diff"; then
-    echo "✓ $name: 25 seeds identical through depth $depth"
-  else
-    echo "✗ $name differs from upstream:"; head -40 "$TMP/$name.diff"; return 1
+  mkdir -p "$TMP/$name/wasm" "$TMP/$name/native"
+  (cd "$TMP/$name/wasm" && node "$HARNESS" "$@" --print-seed-catalog 1 25 "$depth" > catalog.txt 2> /dev/null) & local wasm=$!
+  (cd "$TMP/$name/native" && "$NATIVE_DIR/bin/brogue" "$@" --print-seed-catalog 1 25 "$depth" > catalog.txt 2> /dev/null)
+  wait "$wasm"
+  if ! diff "$TMP/$name/native/catalog.txt" "$TMP/$name/wasm/catalog.txt" > "$TMP/$name.diff" || [ ! -s "$TMP/$name/wasm/catalog.txt" ]; then
+    echo "✗ $name differs from desktop Brogue:"; head -40 "$TMP/$name.diff"; return 1
   fi
+  echo "✓ $name: 25 seeds identical through depth $depth"
+  # Upstream's committed catalogs are not always regenerated for a release (1.16's were not).
+  local committed="$SRC/test/seed_catalogs/seed_catalog_$name.txt" lines
+  lines="$(diff <(sed 1,4d "$committed") <(sed 1,4d "$TMP/$name/wasm/catalog.txt") | grep -c '^>' || true)"
+  [ "$lines" = 0 ] || echo "  ($lines lines differ from the catalog upstream committed, in the desktop game too)"
 }
 run_catalog brogue 40 & p1=$!
 run_catalog rapid_brogue 10 --variant rapid_brogue & p2=$!
@@ -48,11 +62,6 @@ for p in $p1 $p2 $p3; do wait "$p" || status=1; done
 [ "$status" = 0 ] || exit 1
 
 echo "== 3. Saves and recordings: native desktop Brogue vs WASM engine"
-if [ ! -x "$NATIVE_DIR/bin/brogue" ]; then
-  rm -rf "$NATIVE_DIR" && cp -r "$SRC" "$NATIVE_DIR"
-  make -C "$NATIVE_DIR" -j"$(nproc)" GRAPHICS=NO TERMINAL=NO RELEASE=YES > "$TMP/native-build.log" 2>&1 \
-    || { cat "$TMP/native-build.log"; exit 1; }
-fi
 shopt -s nullglob
 count=0
 for file in "$GAME_DIR"/tests/recordings/*.broguesave "$GAME_DIR"/tests/recordings/*.broguerec; do

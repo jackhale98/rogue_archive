@@ -44,7 +44,7 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] Saves with crash recovery; export/import
 - [x] Automated e2e coverage in desktop Chromium and mobile emulation
 - [x] Engine conformance in CI: upstream seed catalogs (3 variants) reproduced exactly; native-vs-WASM replay of saves; source-driven key coverage
-- [x] Saves interchangeable with desktop Brogue CE 1.15.1 (download/import plain `.broguesave`)
+- [x] Saves interchangeable with desktop Brogue CE 1.16 (download/import plain `.broguesave`)
 - [x] Content-aware zoom (keeps descriptions, menus and dialogs in view) and a pinned message strip
 - [x] Phone layout: full-bleed map with pinch zoom and pan, status band (health, hunger, depth, messages), menus as sheets, descriptions as peek cards, sidebar drawer, immersive shell (see docs/design/mobile-play.md)
 - [x] Context-aware dock (exploring, targeting, --MORE--, yes/no, menus, busy) with long-press fans; floating thumb pad; optional vibration
@@ -63,7 +63,7 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [ ] Tune default map size, dock contents and fan timing from real-phone feedback (continuing)
 - [ ] iPhone: one-time "Add to Home Screen" hint for full screen
 - [x] Update safety: build reads upstream's Makefile; drift check; weekly canary against latest release and development branch
-- [ ] Before the next minor Brogue release: decide whether to keep the previous build playable for unfinished saves
+- [x] Brogue 1.16 (from 1.15.1), which does not open 1.15's games in progress: announced with a notice first; older saves are kept and marked in the list
 - [x] Played on a physical iPhone (iOS Safari); compatibility table updated
 - [ ] Test on Android Chrome
 - [ ] Test Firefox and desktop Safari

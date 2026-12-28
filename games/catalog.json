@@ -10,7 +10,6 @@
         "Brian Walker released Brogue in 2009 and developed it up to version 1.7.5. Brogue: Community Edition carries the game on, with the stated aims of fixing bugs, adding quality-of-life features and keeping the gameplay exciting. The goal is the fabled Amulet of Yendor on the 26th level of the Dungeons of Doom, past monsters and trap-ridden terrain, with weapons, potions and artifacts to find on the way. As the README puts it: “You will make sacrifices, narrow escapes, and maybe even some friends along the way.”",
         "This port compiles the official Brogue CE source to WebAssembly without changing any game code. The screen is drawn from Brogue's own tile sheet in text, tiles or hybrid mode, and the keyboard and mouse controls are the desktop game's."
       ],
-      "notice": "Brogue 1.16 is on its way here. It can't open games in progress from 1.15.1, so finish yours before it arrives.",
       "status": "playable",
       "priority": 0,
       "effort": "medium",
@@ -21,8 +20,8 @@
         "name": "Brogue: Community Edition",
         "repository": "https://github.com/tmewett/BrogueCE"
       },
-      "version": "1.15.1",
-      "sourceRevision": "1ba4240b7a928ddf0ffb772717bf1d433cd63804",
+      "version": "1.16",
+      "sourceRevision": "66231522a04d5fc71f91e338582e295b1c680ab7",
       "license": {
         "code": "AGPL-3.0-or-later",
         "assets": "Tile sheet: CC BY-SA 4.0 (Brogue CE maintainers, based on Oryx Design Lab tiles distributed with Brogue under the AGPL)",
@@ -93,7 +92,7 @@
         },
         {
           "keys": "Menu → Save files for desktop",
-          "action": "Download a save as a .broguesave that desktop Brogue CE 1.15.1 opens; desktop saves can be imported too"
+          "action": "Download a save as a .broguesave that desktop Brogue CE 1.16 opens; desktop saves can be imported too"
         }
       ],
       "knownLimitations": [

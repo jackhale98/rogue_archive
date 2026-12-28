@@ -9,6 +9,7 @@ import {
   COLS,
   MESSAGE_LINES,
   ROWS,
+  SAVE_VERSIONS,
   SHEET,
   STAT_BAR_WIDTH,
   TILE_PROCESSING,
@@ -40,6 +41,18 @@ check(
   /\(31 \+ MESSAGE_LINES\)/.test(define('ROWS') ?? '') && ROWS === 34,
   `ROWS changed to ${define('ROWS')}`,
 );
+for (const [variant, file, name] of [
+  ['CE', 'src/brogue/Rogue.h', 'BROGUE'],
+  ['RB', 'src/variants/GlobalsRapidBrogue.c', 'RAPID_BROGUE'],
+  ['BB', 'src/variants/GlobalsBulletBrogue.c', 'BULLET_BROGUE'],
+] as const) {
+  const part = (which: string) => new RegExp(`#define ${name}_${which} (\\d+)`).exec(read(file))?.[1];
+  const found = `${part('MAJOR')}.${part('MINOR')}`;
+  check(
+    found === SAVE_VERSIONS[variant],
+    `${variant} is ${found}, constants.ts SAVE_VERSIONS has ${SAVE_VERSIONS[variant]}: older saves do not open`,
+  );
+}
 check(define('STOMACH_SIZE') === '2150', 'STOMACH_SIZE changed: review hungerLabel() in adapter/state.ts');
 check(
   define('HUNGER_THRESHOLD') === '(STOMACH_SIZE - 1800)',

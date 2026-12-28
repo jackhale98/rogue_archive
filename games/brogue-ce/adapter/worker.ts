@@ -321,9 +321,35 @@ async function init(message: Extract<ToWorker, { type: 'init' }>): Promise<void>
   post({ type: 'ready' });
 }
 
+/** Brogue's own settings file (Config.c), kept with the saves but not one of them. */
+const CONFIG_NAME = 'brogue_config.json';
+const CONFIG = `${SAVE_DIR}/${CONFIG_NAME}`;
+
+/**
+ * Brogue remembers its settings between visits, the display among them. The
+ * page has that one as a setting of its own, which is the one that counts:
+ * main.c has arguments for tiles and for the mix, but none for plain text.
+ */
+function rememberDisplay(args: string[]): void {
+  if (!mod?.FS.analyzePath(CONFIG).exists) return;
+  try {
+    const config = JSON.parse(new TextDecoder().decode(mod.FS.readFile(CONFIG))) as Record<string, unknown>;
+    const graphicsMode = args.includes('--graphics')
+      ? 'tiles'
+      : args.includes('--hybrid')
+        ? 'hybrid'
+        : 'text';
+    if (config.graphicsMode === graphicsMode) return;
+    mod.FS.writeFile(CONFIG, new TextEncoder().encode(JSON.stringify({ ...config, graphicsMode })));
+  } catch {
+    // Brogue puts a file it cannot read aside and starts with its defaults.
+  }
+}
+
 function start(args: string[]): void {
   if (!mod || running || exited) return;
   running = true;
+  rememberDisplay(args);
   post({ type: 'status', status: { stage: 'running' } });
   try {
     // With Asyncify, callMain returns as soon as the game first waits for input.
@@ -354,7 +380,7 @@ function listSaveFiles(): SaveFile[] {
   const { FS } = mod;
   const files: SaveFile[] = [];
   for (const name of FS.readdir(SAVE_DIR)) {
-    if (name === '.' || name === '..') continue;
+    if (name === '.' || name === '..' || name === CONFIG_NAME) continue;
     const path = `${SAVE_DIR}/${name}`;
     const stat = FS.stat(path);
     if (!FS.isFile(stat.mode)) continue;

@@ -9,7 +9,7 @@
  * Brogue decides what follows.
  */
 import type { GameSheet, GameSheetAction, GameSheetAnswer, GameSheetItem } from '@rogue-archive/game-api';
-import { EventType, Key } from './constants.ts';
+import { EventType, Key, SAVE_VERSIONS } from './constants.ts';
 import { BROGUE_COMMANDS, click } from './input.ts';
 import type { BrogueEventTuple } from './protocol.ts';
 
@@ -147,6 +147,10 @@ export interface SavedGame {
   inProgress: boolean;
   modifiedAt: number;
   variant: string | null;
+  /** The version it was made with ("1.16.0"). */
+  version: string;
+  /** Brogue opens saves of its own minor version only. */
+  opens: boolean;
   mode: 'normal' | 'wizard' | 'easy';
   seed: string;
   turns: number;
@@ -167,12 +171,15 @@ export function readSavedGame(path: string, header: Uint8Array, modifiedAt: numb
   const name = path.replace(/\.brogue(save|rec)$/, '');
   const version = String.fromCharCode(...header.subarray(0, 15)).replace(/\0.*$/s, '');
   const whole = header.length >= HEADER_BYTES;
+  const ours = SAVE_VERSIONS[version.slice(0, 2)];
   return {
     path,
     name,
     inProgress: path.endsWith('.broguesave') && /^LastGame( \d+)?$/.test(name),
     modifiedAt,
     variant: whole ? (VARIANTS[version.slice(0, 2)] ?? null) : null,
+    version: version.slice(3),
+    opens: !whole || !ours || version.slice(3).startsWith(`${ours}.`),
     mode: MODES[header[15] ?? 0] ?? 'normal',
     seed: number(16, 8).toString(),
     turns: Number(number(24, 4)),
@@ -196,6 +203,7 @@ export function describeSavedGame(game: SavedGame): string {
     ...(game.variant && game.variant !== 'Brogue' ? [game.variant] : []),
     ...(game.mode !== 'normal' ? [game.mode === 'easy' ? 'Easy' : 'Wizard'] : []),
     date,
+    ...(game.opens ? [] : [`made with ${game.version}, which this version can't open`]),
   ].join(' · ');
 }
 
@@ -203,9 +211,9 @@ export function describeSavedGame(game: SavedGame): string {
 export const savedGames = (files: readonly SavedGame[], suffix: string): SavedGame[] =>
   files.filter((file) => file.path.endsWith(suffix)).sort((a, b) => b.modifiedAt - a.modifiedAt);
 
-/** The game to go on with: the one saved last, by the player or by Brogue. */
+/** The game to go on with: the one saved last, by the player or by Brogue, that this version opens. */
 export const gameToContinue = (files: readonly SavedGame[]): SavedGame | null =>
-  savedGames(files, '.broguesave').find((file) => file.turns > 0) ?? null;
+  savedGames(files, '.broguesave').find((file) => file.turns > 0 && file.opens) ?? null;
 
 /** A dialog's own state while Brogue keeps asking the same thing: the next item is to be looked at, not chosen. */
 export interface SheetView {

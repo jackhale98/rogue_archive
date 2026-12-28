@@ -144,6 +144,7 @@ cp "$SRC/bin/assets/tiles.png" "$OUT/tiles.png"
 mkdir -p "$OUT/licenses"
 cp "$SRC/LICENSE.txt" "$OUT/licenses/BrogueCE-LICENSE.txt"
 cp "$SRC/bin/assets/LICENSE.txt" "$OUT/licenses/tiles-LICENSE.txt"
+cp "$SRC/external/cJSON/LICENSE" "$OUT/licenses/cJSON-LICENSE.txt"
 
 node "$ROOT/tools/write-runtime-manifest.mjs" \
   --dir "$OUT" \

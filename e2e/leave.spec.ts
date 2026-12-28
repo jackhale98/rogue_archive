@@ -52,7 +52,7 @@ test('Save and leave (Brogue): a named save on the title screen', async ({ page 
   await page.keyboard.press('p');
   await page.keyboard.press('l');
   await waitForScreenText(page, 'Open saved game:');
-  expect(await screenText(page)).toContain('Saved CE 1.15.1');
+  expect(await screenText(page)).toContain('Saved CE 1.16.0');
 });
 
 test('Leaving DCSS asks nothing: the character is kept as it is and continues', async ({ page }) => {

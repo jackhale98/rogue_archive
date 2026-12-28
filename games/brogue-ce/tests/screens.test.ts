@@ -245,7 +245,7 @@ function header(version: string, { mode = 0, seed = 7n, turns = 0, deepest = 1 }
 
 describe('saved games', () => {
   const at = Date.parse('2026-01-02T10:00:00Z');
-  const last = readSavedGame('LastGame.broguesave', header('RB 1.7.1', { turns: 1204, deepest: 3 }), at);
+  const last = readSavedGame('LastGame.broguesave', header('RB 1.8.0', { turns: 1204, deepest: 3 }), at);
 
   it('reads the variant, mode, seed, turns and depth from a save', () => {
     expect(last).toMatchObject({
@@ -256,7 +256,7 @@ describe('saved games', () => {
       deepest: 3,
     });
     expect(describeSavedGame(last)).toMatch(/^Depth 3 · 1,204 turns · Rapid Brogue · Jan /);
-    const easy = readSavedGame('My game.broguesave', header('CE 1.15.1', { mode: 2, turns: 1 }), at);
+    const easy = readSavedGame('My game.broguesave', header('CE 1.16.0', { mode: 2, turns: 1 }), at);
     expect(easy).toMatchObject({ inProgress: false, variant: 'Brogue', name: 'My game' });
     expect(describeSavedGame(easy)).toMatch(/^Depth 1 · 1 turn · Easy · /);
     // A file cut short still lists.
@@ -264,11 +264,21 @@ describe('saved games', () => {
   });
 
   it('continues the newest game that was played', () => {
-    const older = readSavedGame('Old.broguesave', header('CE 1.15.1', { turns: 50 }), at - 1000);
-    const empty = readSavedGame('LastGame 2.broguesave', header('CE 1.15.1'), at + 1000);
-    const recording = readSavedGame('R.broguerec', header('CE 1.15.1', { turns: 9 }), at + 2000);
+    const older = readSavedGame('Old.broguesave', header('CE 1.16.0', { turns: 50 }), at - 1000);
+    const empty = readSavedGame('LastGame 2.broguesave', header('CE 1.16.0'), at + 1000);
+    const recording = readSavedGame('R.broguerec', header('CE 1.16.0', { turns: 9 }), at + 2000);
     expect(gameToContinue([older, empty, recording, last])?.path).toBe('LastGame.broguesave');
     expect(gameToContinue([empty, recording])).toBeNull();
+  });
+
+  it('says which saves an earlier version made, and does not offer to continue them', () => {
+    const old = readSavedGame('LastGame.broguesave', header('CE 1.15.1', { turns: 900 }), at + 5000);
+    expect(old).toMatchObject({ version: '1.15.1', opens: false });
+    expect(describeSavedGame(old)).toMatch(/ · made with 1\.15\.1, which this version can't open$/);
+    expect(gameToContinue([old, last])).toBe(last);
+    expect(gameToContinue([old])).toBeNull();
+    expect(readSavedGame('B.broguesave', header('BB 1.3.0', { turns: 5 }), at).opens).toBe(true);
+    expect(readSavedGame('R.broguesave', header('RB 1.7.1', { turns: 5 }), at).opens).toBe(false);
   });
 
   it('lists them newest first and hands the chosen file to Brogue', () => {
@@ -278,7 +288,7 @@ describe('saved games', () => {
       prompt: 'Load saved game:',
       suffix: '.broguesave',
     };
-    const older = readSavedGame('Old.broguesave', header('CE 1.15.1', { turns: 50 }), at - 1000);
+    const older = readSavedGame('Old.broguesave', header('CE 1.16.0', { turns: 50 }), at - 1000);
     const sheet = sheetFor(screen, null, [older, last])!;
     expect(sheet.title).toBe('Saved games');
     expect(sheet.items!.map((row) => row.label)).toEqual(['Game in progress', 'Old']);

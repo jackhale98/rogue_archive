@@ -43,8 +43,8 @@ static boolean isRecording(void) {
 }
 
 static void markSafePoint(void) {
-    safePoint.buffered = locationInRecordingBuffer;
-    safePoint.fileLength = lengthOfPlaybackFile;
+    safePoint.buffered = recordingBufferIdx;
+    safePoint.fileLength = saveFileLength;
     safePoint.turn = rogue.playerTurnNumber;
     safePoint.deepestLevel = rogue.deepestLevel;
 }
@@ -71,7 +71,7 @@ boolean __wrap_moveCursor(boolean *targetConfirmed, boolean *canceled, boolean *
 void flushRecording(void) {
     if (!isRecording()) return;
     if (atCommandPrompt) markSafePoint();
-    if (safePoint.fileLength != lengthOfPlaybackFile || safePoint.buffered > locationInRecordingBuffer) {
+    if (safePoint.fileLength != saveFileLength || safePoint.buffered > recordingBufferIdx) {
         // Brogue wrote the file itself since the last safe point (a new level, the
         // end of the game): what it wrote is complete, and there is nothing to add yet.
         return;
@@ -80,20 +80,20 @@ void flushRecording(void) {
         // Write up to the safe point; keep what was recorded after it in the buffer, where
         // Brogue still expects it (it may take the last keystroke back).
         static unsigned char unfinished[INPUT_RECORD_BUFFER_MAX_SIZE];
-        const short unfinishedLength = locationInRecordingBuffer - safePoint.buffered;
+        const short unfinishedLength = recordingBufferIdx - safePoint.buffered;
         const unsigned long turn = rogue.playerTurnNumber;
         const short deepestLevel = rogue.deepestLevel;
-        memcpy(unfinished, inputRecordBuffer + safePoint.buffered, unfinishedLength);
-        locationInRecordingBuffer = safePoint.buffered;
+        memcpy(unfinished, recordingBuffer + safePoint.buffered, unfinishedLength);
+        recordingBufferIdx = safePoint.buffered;
         rogue.playerTurnNumber = safePoint.turn;
         rogue.deepestLevel = safePoint.deepestLevel;
         flushBufferToFile();
         rogue.playerTurnNumber = turn;
         rogue.deepestLevel = deepestLevel;
-        memcpy(inputRecordBuffer, unfinished, unfinishedLength);
-        locationInRecordingBuffer = unfinishedLength;
+        memcpy(recordingBuffer, unfinished, unfinishedLength);
+        recordingBufferIdx = unfinishedLength;
         safePoint.buffered = 0;
-        safePoint.fileLength = lengthOfPlaybackFile;
+        safePoint.fileLength = saveFileLength;
     }
     lastFlushTurn = safePoint.turn;
 }
@@ -102,8 +102,8 @@ void flushRecording(void) {
 boolean recordingFlushDue(int idleMs) {
     if (!isRecording()) return false;
     if (atCommandPrompt) markSafePoint();
-    if (safePoint.buffered <= 0 || safePoint.fileLength != lengthOfPlaybackFile
-        || safePoint.buffered > locationInRecordingBuffer) {
+    if (safePoint.buffered <= 0 || safePoint.fileLength != saveFileLength
+        || safePoint.buffered > recordingBufferIdx) {
         return false;
     }
     if (safePoint.turn < lastFlushTurn) lastFlushTurn = 0; // a new game
@@ -112,12 +112,13 @@ boolean recordingFlushDue(int idleMs) {
 
 // ---- Loading ----
 
-// Earlier versions of this port could write the file in the middle of a turn, which
-// left a save that lacks only the last turn's checksum. Brogue then declared the
-// whole game out of sync. Such a file is complete in every other way, so while a
-// save loads, a check at the very end of the file with nothing left to compare
-// passes, and its value is added to the new recording that Brogue makes of a loaded
-// game. (If loading fails, Brogue leaves the save as it was.)
+// Brogue writes the file itself on a new level, before the turn that led there is
+// over. A tab that vanishes at that moment leaves a save that lacks only that turn's
+// checksum, and Brogue would declare the whole game out of sync. Such a file is
+// complete in every other way, so while a save loads, a check at the very end of the
+// file with nothing left to compare passes, and its value is added to the new
+// recording that Brogue makes of a loaded game. (If loading fails, Brogue leaves the
+// save as it was.)
 static boolean loadingSave = false;
 static unsigned long loadedFileSize = 0;
 #define MAX_MISSING_CHECKS 8
@@ -127,7 +128,7 @@ static short missingCheckCount = 0;
 void __real_RNGCheck(void);
 void __wrap_RNGCheck(void) {
     if (loadingSave && rogue.playbackMode
-        && (recordingLocation >= lengthOfPlaybackFile || recordingLocation >= loadedFileSize)
+        && (recordingLocation >= saveFileLength || recordingLocation >= loadedFileSize)
         && missingCheckCount < MAX_MISSING_CHECKS) {
 
         // The same random number RNGCheck() draws, so the game goes on exactly as it would have.
@@ -151,18 +152,14 @@ boolean __wrap_loadSavedGame(void) {
     const boolean loaded = __real_loadSavedGame();
     loadingSave = false;
     if (portActive && loaded && isRecording()) {
-        // The new recording is a copy of what was played back: say so in its header, which
-        // still has the loaded file's length (longer, if the file ended in an unfinished command).
-        lengthOfPlaybackFile = recordingLocation - locationInRecordingBuffer;
-        // Put the checks the file lacked before the "saved game loaded" mark Brogue just recorded.
-        const short added = 2 * missingCheckCount;
-        memmove(inputRecordBuffer + added, inputRecordBuffer, locationInRecordingBuffer);
+        // The new recording is a copy of what was played back: say so in its header.
+        saveFileLength = recordingLocation;
+        // Then come the checks the file lacked.
         for (short i = 0; i < missingCheckCount; i++) {
-            inputRecordBuffer[2 * i] = RNG_CHECK;
-            inputRecordBuffer[2 * i + 1] = missingChecks[i];
+            recordingBuffer[recordingBufferIdx++] = RNG_CHECK;
+            recordingBuffer[recordingBufferIdx++] = missingChecks[i];
         }
-        locationInRecordingBuffer += added;
-        recordingLocation += added;
+        recordingLocation += 2 * missingCheckCount;
         lastFlushTurn = 0;
     }
     return loaded;

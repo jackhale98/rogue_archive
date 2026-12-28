@@ -81,7 +81,7 @@ test.describe('Brogue CE', () => {
     await page.keyboard.press('p');
     await page.keyboard.press('l');
     await waitForScreenText(page, 'Open saved game:');
-    expect(await screenText(page)).toContain('Saved CE 1.15.1');
+    expect(await screenText(page)).toContain('Saved CE 1.16.0');
     await page.keyboard.press('a');
     await waitInGame(page);
     await expect.poll(() => player(page)).toMatchObject({ x: before.x, y: before.y });

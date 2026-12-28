@@ -39,7 +39,7 @@ A UTF-8 JSON document:
   "format": "rogue-archive-saves",
   "formatVersion": 1,
   "gameId": "brogue-ce",
-  "gameVersion": "1.15.1",
+  "gameVersion": "1.16",
   "sourceRevision": "<upstream commit>",
   "portBuildId": "<runtime buildId>",
   "exportedAt": "2026-11-13T03:00:00.000Z",
