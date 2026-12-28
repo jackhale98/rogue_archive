@@ -34,6 +34,8 @@ export interface CddaState {
     name: string;
     dead: boolean;
   };
+  /** Whether the world has a save of this character (not before its first one). */
+  kept?: boolean;
   turn?: number;
   /** Columns the sidebar takes left and right of the map. */
   sidebar?: [number, number];

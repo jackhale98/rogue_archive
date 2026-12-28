@@ -231,6 +231,28 @@ static bool can_save()
            g->uquit == QUIT_NO && !get_avatar().is_dead_state();
 }
 
+/** Whether the world has a save of the character being played. */
+static bool character_kept()
+{
+    return world_generator && world_generator->active_world &&
+           world_generator->active_world->save_exists( save_t::from_save_id(
+                       get_avatar().get_save_id() ) );
+}
+
+/**
+ * Upstream's quicksave() returns at once if the player took no action since
+ * the last save. A character just made, or a night's sleep, has none either:
+ * those are saved too.
+ */
+static void save_now()
+{
+    if( g->get_moves_since_last_save() > 0 ) {
+        g->quicksave();
+    } else if( !character_kept() || EM_ASM_INT( { return window.game_unsaved ? 1 : 0; } ) ) {
+        g->save();
+    }
+}
+
 // --- Link-time wrappers ------------------------------------------------------
 
 // The wrappers have the C++ functions' mangled names (C linkage, so the names
@@ -276,7 +298,7 @@ static const std::string &wait_in( input_context *self, int timeout, bool with_t
             if( woken && save_due ) {
                 woken = save_due = false;
                 if( can_save() ) {
-                    g->quicksave();
+                    save_now();
                 }
                 if( !ra_has_answer() ) {
                     continue;
@@ -591,6 +613,8 @@ EMSCRIPTEN_KEEPALIVE const char *ra_state()
         result += ",\"dead\":";
         result += u.is_dead_state() ? "true" : "false";
         result += "}";
+        result += ",\"kept\":";
+        result += character_kept() ? "true" : "false";
         result += ",\"turn\":" + std::to_string( to_turn<int>( calendar::turn ) );
         result += ",\"quit\":" + std::to_string( static_cast<int>( g->uquit ) );
     }

@@ -39,6 +39,7 @@ import {
   SHEET_SETTING,
   wantsSheets,
 } from '@rogue-archive/game-api';
+import { HeldAnswers } from './held-answers.ts';
 import { Hud } from './hud.ts';
 import {
   ALSO,
@@ -346,6 +347,11 @@ class CataclysmAdapter implements GameAdapter {
   /** Since when the game has not waited for the player. */
   #busySince = 0;
   #saved: (() => void) | null = null;
+  /** Answers given while the game redraws, until it waits again. */
+  readonly #answers = new HeldAnswers(() => {
+    const mod = this.#module;
+    return !mod || this.#stopped || this.#aborted ? '' : mod.UTF8ToString(mod._ra_ui());
+  });
   #presentation: Presentation = { compact: false, insets: { top: 0, right: 0, bottom: 0, left: 0 } };
   #resizeObserver: ResizeObserver | null = null;
   #resizeFrame = 0;
@@ -778,7 +784,7 @@ class CataclysmAdapter implements GameAdapter {
       return;
     }
     if (input.commandId.startsWith(DO)) {
-      this.#act(input.commandId.slice(DO.length));
+      this.#answerAction(input.commandId.slice(DO.length));
       return;
     }
     const command = findCommand(input.commandId);
@@ -789,6 +795,11 @@ class CataclysmAdapter implements GameAdapter {
     if (names.some((action) => this.#act(action))) return;
     for (const stroke of command.keys) this.#press(stroke);
     this.#module.raWake();
+  }
+
+  /** Has the game take one of its actions, now or as soon as it has redrawn the screen. */
+  #answerAction(action: string): void {
+    this.#answers.give(this.#ui, () => this.#act(action));
   }
 
   /** Has the game take one of its actions, as if its key were pressed. False: not now. */
@@ -802,10 +813,18 @@ class CataclysmAdapter implements GameAdapter {
 
   /** Has the game take an entry of the screen it shows. */
   #choose(index: number): void {
-    const mod = this.#module;
     const screen = this.#ui?.screen;
-    if (!mod || !screen || this.#stopped || this.#aborted) return;
-    if (mod._ra_answer_choice(screen.id, index)) mod.raWake();
+    if (screen) this.#give((mod) => mod._ra_answer_choice(screen.id, index));
+  }
+
+  /** Has the game take an answer, now or as soon as it has redrawn the screen. */
+  #give(call: (mod: CddaModule) => unknown): void {
+    this.#answers.give(this.#ui, () => {
+      const mod = this.#module;
+      if (!mod || !call(mod)) return false;
+      mod.raWake();
+      return true;
+    });
   }
 
   #answer(sheetId: string, answer: GameSheetAnswer): void {
@@ -815,7 +834,7 @@ class CataclysmAdapter implements GameAdapter {
       this.#own = null;
       if (answer.type === 'item') {
         if (answer.id.startsWith(CHOOSE)) this.#choose(Number(answer.id.slice(CHOOSE.length)));
-        else this.#act(answer.id);
+        else this.#answerAction(answer.id);
       }
       this.#showSheet();
       return;
@@ -831,19 +850,19 @@ class CataclysmAdapter implements GameAdapter {
     if (!call) return;
     switch (call.call) {
       case 'action':
-        this.#act(call.action);
+        this.#answerAction(call.action);
         return;
       case 'choice':
         this.#choose(call.index);
         return;
       case 'count':
-        mod._ra_answer_count(call.screen, call.index, call.count);
-        break;
+        this.#give((mod) => mod._ra_answer_count(call.screen, call.index, call.count));
+        return;
       case 'text':
-        mod.ccall('ra_answer_text', 'number', ['number', 'string'], [call.screen, call.text]);
-        break;
+        this.#give((mod) =>
+          mod.ccall('ra_answer_text', 'number', ['number', 'string'], [call.screen, call.text]),
+        );
     }
-    mod.raWake();
   }
 
   /** One key press as a browser would send it: keydown, keypress (characters), keyup. */
@@ -888,6 +907,7 @@ class CataclysmAdapter implements GameAdapter {
       if (this.#module) this.#module.raHurry = false;
       this.#saved();
     }
+    this.#answers.deliver();
     if (this.#look !== undefined) return;
     const since = performance.now() - this.#looked;
     this.#look = setTimeout(
@@ -1071,8 +1091,7 @@ class CataclysmAdapter implements GameAdapter {
   exitPrompt(): GameExitPrompt | null {
     const state = this.debug.state;
     if (!this.#module || this.#stopped || !state || !state.inGame || state.player?.dead) return null;
-    const unsaved = (window as unknown as UpstreamWindow).game_unsaved !== false;
-    if (!unsaved) return null;
+    if (!this.#unsaved()) return null;
     return {
       message:
         'Cataclysm keeps a game from its last save. Save and leave saves this one (as Save and quit, S); leaving without saving goes back to the last save.',
@@ -1086,14 +1105,18 @@ class CataclysmAdapter implements GameAdapter {
   /**
    * Save and leave: the game saves where it is, as its own quicksave and
    * autosave do (every save of Cataclysm's is the whole game, and Save and
-   * quit writes the same one).
+   * quit writes the same one), also before the first move.
    */
   async exitWith(optionId: string): Promise<void> {
     if (optionId !== 'save') return;
     if (!(await this.#save(120_000)))
       throw new Error('Cataclysm cannot save here. Go back to the map first.');
-    if ((window as unknown as UpstreamWindow).game_unsaved)
-      throw new Error('Cataclysm could not write its save.');
+    if (this.#unsaved()) throw new Error('Cataclysm could not write its save.');
+  }
+
+  /** Time has passed since the last save, or the character is new and has none. */
+  #unsaved(): boolean {
+    return !!(window as unknown as UpstreamWindow).game_unsaved || this.debug.state?.kept === false;
   }
 
   /** Has the game save now, and stores the files. False if it cannot at this moment. */
@@ -1239,6 +1262,7 @@ class CataclysmAdapter implements GameAdapter {
     // Anything of the module's kept here would keep all of its memory.
     this.#sdlResize = null;
     this.#saved = null;
+    this.#answers.clear();
   }
 }
 

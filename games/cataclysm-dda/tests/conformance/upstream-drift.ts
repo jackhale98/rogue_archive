@@ -68,6 +68,12 @@ const WATCHED: Watched[] = [
     sha256: '7dd205efbd3c5b12927193f9ae3e749e8a549c844160afed1ab13b429050d138',
   },
   {
+    name: 'game::quicksave',
+    text: () => between('src/game.cpp', /^void game::quicksave\(\)/, /^\}/),
+    why: 'port/rogue-archive-web.cpp save_now calls it, and game::save where it does nothing (no moves since the last save)',
+    sha256: 'ea348e6bdfb23c2b27b153c3e92b9852b4db5fe3c66edc40bfdf2602241469c0',
+  },
+  {
     name: 'input_context: handle_input and category',
     text: () =>
       [

@@ -135,4 +135,13 @@ test('Cataclysm: DDA phone: the Display setting plays in text (less memory)', as
   await playNowByTouch(page);
   // In text mode the map is drawn as characters (curses text): the player is an @.
   await expect.poll(async () => (await cddaDebug(page))?.screen ?? '').toContain('@');
+
+  // A character who has not moved yet is kept too.
+  const { name } = await player(page);
+  await page.getByRole('link', { name: 'Back to library' }).tap();
+  await sheet(page).getByRole('button', { name: 'Save and leave' }).tap();
+  await expect(page).toHaveURL(/#\/(games\/cataclysm-dda)?$/, { timeout: 60_000 });
+  await openCataclysm(page);
+  await dock(page).getByRole('button', { name: /^Load/ }).tap();
+  await expect(sheet(page).getByRole('button', { name: new RegExp(name) })).toBeVisible();
 });
