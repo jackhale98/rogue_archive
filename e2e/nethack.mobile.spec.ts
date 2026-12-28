@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { lineAt, nethack, startNetHack, toMap, waitForContext } from './nethack-helpers.ts';
+import { gameSheet, menusAsDrawn, tapInSheet } from './sheet-helpers.ts';
 
-test.describe.configure({ timeout: 240_000 });
+test.describe.configure({ timeout: 120_000 });
 
-test('NetHack phone: creation by taps, the status band, menus as sheets, the dock, travel by tap, tiles', async ({
+test('NetHack phone, menus as the game draws them: creation by taps, the status band, the dock, travel by tap, tiles', async ({
   page,
 }) => {
+  await menusAsDrawn(page, '?debug=1#/play/nethack');
   await startNetHack(page, 'Thumbs');
   await waitForContext(page, 'yn');
   const dock = page.getByRole('group', { name: 'Actions' });
@@ -15,7 +17,7 @@ test('NetHack phone: creation by taps, the status band, menus as sheets, the doc
     await expect(dock.getByRole('button', { name })).toBeVisible();
   await dock.getByRole('button', { name: 'Let me choose' }).tap();
   await waitForContext(page, 'menu');
-  // Menus are a large sheet whose lines can be tapped.
+  // Menus are a large text page whose lines can be tapped.
   expect((await nethack(page))?.views).toEqual(['sheet']);
   const tapLine = async (pattern: RegExp) => {
     await expect.poll(() => lineAt(page, pattern).then((at) => at !== null)).toBe(true);
@@ -83,20 +85,16 @@ test('NetHack phone: the game’s own context menus, item lists at once, travel 
   await startNetHack(page, 'Context');
   await waitForContext(page, 'yn');
   const dock = page.getByRole('group', { name: 'Actions' });
-  await dock.getByRole('button', { name: 'Let me choose' }).tap();
-  const tapLine = async (pattern: RegExp) => {
-    await expect.poll(() => lineAt(page, pattern).then((at) => at !== null)).toBe(true);
-    const at = (await lineAt(page, pattern))!;
-    await page.touchscreen.tap(at.x, at.y);
-    await page.waitForTimeout(300);
-  };
-  await tapLine(/a Valkyrie/);
-  await tapLine(/dwarf/);
-  await tapLine(/Yes; start game/);
+  // Its questions, lists and texts are the site's own dialogs.
+  await expect(gameSheet(page)).toContainText('Shall I pick');
+  await tapInSheet(page, 'Let me choose');
+  await tapInSheet(page, /a Valkyrie/);
+  await tapInSheet(page, /dwarf/);
+  await tapInSheet(page, /Yes; start game/);
   await toMap(
     page,
-    () => page.touchscreen.tap(200, 400),
-    () => tapLine(/No, just start play/),
+    () => tapInSheet(page, 'Close'),
+    () => tapInSheet(page, /No, just start play/),
   );
   const cellOf = (dx: number, dy: number) =>
     page.evaluate(
@@ -118,11 +116,12 @@ test('NetHack phone: the game’s own context menus, item lists at once, travel 
       [dx, dy],
     );
 
-  // The hero starts on the up staircase: the dock leads with it.
+  // The hero starts on the up staircase; on level 1 it leads out of the game, so the dock does not lead with it.
   // (A hostile monster in view turns the dock to fighting; the command list has the rest.)
   const start = (await nethack(page))!.state!;
   if (start.adjacent.length === 0 && !start.target)
-    await expect(dock.getByRole('button', { name: /^Up </ })).toBeVisible();
+    await expect(dock.getByRole('button', { name: /^Search/ })).toBeVisible();
+  await expect(dock.getByRole('button', { name: /^Up </ })).toHaveCount(0);
   const travel = async () => {
     const button = dock.getByRole('button', { name: /^Travel/ });
     if (await button.isVisible()) await button.tap();
@@ -141,7 +140,8 @@ test('NetHack phone: the game’s own context menus, item lists at once, travel 
   await waitForContext(page, 'menu');
   expect((await nethack(page))?.menu?.title).toMatch(/What do you want to do/);
   expect((await nethack(page))?.menu?.items.some((item) => /Go up the stairs/.test(item.text))).toBe(true);
-  await dock.getByRole('button', { name: /^Cancel/ }).tap();
+  await expect(gameSheet(page).getByRole('heading')).toHaveText(/What do you want to do/);
+  await tapInSheet(page, 'Cancel');
   await waitForContext(page, 'map');
 
   /** A floor square ('.') two to five squares from the hero, in client coordinates. */
@@ -188,7 +188,7 @@ test('NetHack phone: the game’s own context menus, item lists at once, travel 
   const closeTip = async () => {
     const now = await nethack(page);
     if (now?.context === 'menu' && /Tip:/.test(now.menu?.items[0]?.text ?? ''))
-      await dock.getByRole('button', { name: /^Close/ }).tap();
+      await tapInSheet(page, 'Close');
   };
 
   // A long press next to the hero: NetHack's own menu of what can be done there (#therecmdmenu),
@@ -221,7 +221,7 @@ test('NetHack phone: the game’s own context menus, item lists at once, travel 
     expect((await nethack(page))?.menu?.items.some((item) => /Search for secret doors/.test(item.text))).toBe(
       true,
     );
-    await dock.getByRole('button', { name: /^Cancel/ }).tap();
+    await tapInSheet(page, 'Cancel');
     await waitForContext(page, 'map');
   }
 
@@ -241,10 +241,10 @@ test('NetHack phone: the game’s own context menus, item lists at once, travel 
   // A command that asks for an item shows the suitable items at once.
   await page.getByRole('button', { name: 'More', exact: true }).tap();
   await page.getByRole('dialog').getByRole('button', { name: /^Eat/ }).tap();
-  // A Valkyrie has one food ration: the game names it on the message line, and it is a button.
-  await waitForContext(page, 'item');
-  await expect(dock.getByRole('button', { name: /food ration/ })).toBeVisible();
-  await dock.getByRole('button', { name: /^Cancel/ }).tap();
+  // (A Valkyrie has one food ration.)
+  await expect(gameSheet(page)).toContainText('What do you want to eat?');
+  await expect(gameSheet(page).getByRole('button', { name: /food ration/ })).toBeVisible();
+  await tapInSheet(page, 'Cancel');
   await waitForContext(page, 'map');
 
   // Travel: choosing the place by tapping it.
@@ -304,9 +304,10 @@ test('NetHack phone: the game’s own context menus, item lists at once, travel 
   await expect(page.getByRole('dialog')).toContainText(/You read: "\S{8}"/);
 });
 
-test('NetHack phone: an item prompt from the keyboard opens its list, whose lines answer it', async ({
+test('NetHack phone, menus as the game draws them: an item prompt from the keyboard opens its list, whose lines answer it', async ({
   page,
 }) => {
+  await menusAsDrawn(page, '?debug=1#/play/nethack');
   await startNetHack(page, 'Wielder');
   await waitForContext(page, 'yn');
   const dock = page.getByRole('group', { name: 'Actions' });
@@ -347,12 +348,12 @@ test('NetHack phone: a new game and its end by touch alone: questions, "Goodbye"
   await start.getByRole('button', { name: 'Start' }).tap();
   await waitForContext(page, 'yn');
   const dock = page.getByRole('group', { name: 'Actions' });
-  await dock.getByRole('button', { name: 'Pick for me' }).tap();
-  await dock.getByRole('button', { name: /^Yes; start game/ }).tap();
+  await tapInSheet(page, 'Pick for me');
+  await tapInSheet(page, /^Yes; start game/);
   await toMap(
     page,
-    () => dock.locator('.dock-button--primary').first().tap(),
-    () => dock.getByRole('button', { name: /^No, just start play/ }).tap(),
+    () => tapInSheet(page, 'Close'),
+    () => tapInSheet(page, /^No, just start play/),
   );
 
   // Quit from the command list, then NetHack's questions about the game, as buttons.
@@ -363,23 +364,23 @@ test('NetHack phone: a new game and its end by touch alone: questions, "Goodbye"
     .getByRole('button', { name: /^Quit without saving/ })
     .tap();
   await waitForContext(page, 'yn');
-  await dock.getByRole('button', { name: /^Yes/ }).tap();
+  await expect(gameSheet(page)).toContainText('Really quit without saving?');
+  await tapInSheet(page, /^Yes/);
   // "Do you want your possessions identified?" (and the rest): q skips to the end.
   await expect.poll(async () => (await nethack(page))?.prompt ?? '').toMatch(/possessions identified/);
-  await expect(dock.getByRole('button', { name: 'Skip to the end' })).toBeVisible();
-  await dock.getByRole('button', { name: 'Yes', exact: true }).tap();
+  await expect(gameSheet(page).getByRole('button', { name: 'Skip to the end' })).toBeVisible();
+  await tapInSheet(page, 'Yes');
   // The possessions list: only to read.
   await waitForContext(page, 'menu');
-  await dock.getByRole('button', { name: /^Continue/ }).tap();
+  await tapInSheet(page, /^Continue/);
   for (let i = 0; i < 12 && (await nethack(page))?.context === 'yn'; i++) {
-    await dock.getByRole('button', { name: 'No', exact: true }).tap();
-    await page.waitForTimeout(300);
+    await tapInSheet(page, 'No');
   }
   // "Goodbye …" (worded by role: "Sayonara" for a Samurai, "Farvel" for a
   // Valkyrie...): the game's summary, then the scores on the start screen.
   await waitForContext(page, 'text');
-  await expect.poll(async () => (await nethack(page))?.text ?? '').toMatch(/You quit in /);
-  await dock.getByRole('button', { name: /^Continue/ }).tap();
+  await expect(gameSheet(page)).toContainText(/You quit in /);
+  await tapInSheet(page, /^Continue/);
   await expect(start).toBeVisible();
   await expect(start.getByRole('status')).toContainText('game is over');
   await expect(start.getByLabel('Scores')).toContainText('Points');

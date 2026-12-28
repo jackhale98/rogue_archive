@@ -87,6 +87,13 @@ The glue (`port/rogue-archive-glue.c`) grows a snapshot of what the player can s
 
 Never: monsters or traps the hero hasn't seen, prayer timeout, Luck, or any other hidden value.
 
+## Later changes (after an audit, December 2026)
+
+- **Menus, questions, typed answers and texts** are the site's own dialogs on phones (setting *Menus*). They take whole lists from the window port rather than tty's pages, so several items, counts and long lists need no paging.
+- **Every command** NetHack lists for `#` that works here has a button in the command list (`tests/conformance/play.ts` checks it), except `|` (the permanent inventory window, which is off) and `#toggle` (only for key bindings).
+- **Travel to stairs** goes to stairs the hero has seen, by NetHack's own click on them; with none seen it asks for a place. It used to send `_ <` blind.
+- **Leaving or closing the page keeps the game** (see "Saves" in [PORTING.md](../../games/nethack/PORTING.md)), so there is no "save and leave" question any more.
+
 ## Implementation phases
 
 1. **Glue and gestures:** the snapshot above; a configuration file (`BIND=mouse1:mouseaction`, `BIND=mouse2:therecmdmenu`); tap, tap-the-hero and long-press as above; check it plays the same with the keyboard.

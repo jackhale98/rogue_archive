@@ -133,13 +133,6 @@ describe('NetHack questions as dialogs', () => {
   });
 
   it('flows prose to the screen and keeps tables as they are', () => {
-    const prose = [
-      'It is written in the Book of The Lady:',
-      '',
-      '    After the Creation, the cruel god Moloch rebelled',
-      '    against the authority of Marduk the Creator.',
-    ];
-    expect(textBody(prose).preformatted).toBe(true);
     expect(
       textBody([
         'You are now in a "farlook" mode - the movement keys move the cursor,',
@@ -154,6 +147,29 @@ describe('NetHack questions as dialogs', () => {
       ],
     });
     expect(textBody(['  a    foo', '  bb   bar']).text).toEqual(['a    foo', 'bb   bar']);
+    // The introduction (quest.lua "legacy"): one paragraph set in.
+    const legacy = [
+      '    After the Creation, the cruel god Moloch rebelled',
+      '    against the authority of Marduk the Creator.',
+      '    Moloch stole from Marduk the most powerful of all',
+      '    the artifacts of the gods, the Amulet of Yendor,',
+      '    and he hid it in the dark cavities of Gehennom, the',
+      '    Under World, where he now lurks, and bides his time.',
+      '',
+      'Your goddess Amaterasu Omikami seeks to possess the Amulet, and with it',
+      'to gain deserved ascendance over the other gods.',
+    ];
+    expect(textBody(legacy)).toMatchObject({
+      text: [
+        /^After the Creation, .*Creator\. Moloch stole .* time\.$/,
+        /the Amulet, and with it to gain/,
+      ].map((pattern) => expect.stringMatching(pattern) as string),
+    });
+    expect(textBody(legacy).preformatted).toBeUndefined();
+    // Verse keeps its lines.
+    expect(
+      textBody(['Double, double toil and trouble;', 'Fire burn, and cauldron bubble.']).preformatted,
+    ).toBe(true);
     const here = sheetFor(
       source({
         context: 'text',

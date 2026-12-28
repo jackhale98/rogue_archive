@@ -229,7 +229,7 @@ A small hint above the dock says which mode is on, and shows the Orb of Safety's
 
 NetHack's interface is its window port (`games/nethack/adapter/windowport.ts`), drawn as tty draws it on an 80×24 screen (see [games/nethack/PORTING.md](../../games/nethack/PORTING.md)).
 
-- **Layout on phones:** a band with NetHack's two status lines (hit points as a bar) and the message line (tap for the message log); the map at a readable size following the hero (pinch to zoom, drag to look around), in text or NetHack's own tiles; menus and text windows (the inventory, character creation, help, "Things that are here") lifted into a large sheet over the map, drawn without them, whose "a - item" lines can be tapped.
+- **Layout on phones:** a band with NetHack's two status lines (hit points as a bar) and the message line (tap for the message log); the map at a readable size following the hero (pinch to zoom, drag to look around), in text or NetHack's own tiles; menus, questions, typed answers and texts (the inventory, character creation, help, "Things that are here") as the site's own dialogs, built from the whole menu or text NetHack passes its window port. With Settings → *Menus* → as the game draws them, NetHack's own screen of it is lifted into a large sheet over the map, whose "a - item" lines can be tapped.
 - **Taps and presses** (the design: [nethack-controls.md](nethack-controls.md)):
   - a menu line chooses it (its key, as tty); a text window, a menu only to read or `--More--` continues on a tap anywhere;
   - a map cell: NetHack's own click action (`mouseaction`): far away travels there, next to the hero moves, attacks or opens;
@@ -243,7 +243,7 @@ NetHack's interface is its window port (`games/nethack/adapter/windowport.ts`), 
 |---|---|
 | Exploring | A lead when the place or moment calls for it (Up/Down on stairs, Pick up or Loot, Offer on an altar with a corpse, Drink at a fountain or sink, Sit on a throne, Eat when hungry, Pay in a shop, Drop several when burdened, Enhance after "You feel more confident") · Search (fan: rest, ×10, ×20, here menu) · Travel (fan: to the stairs, stairs, run, jump) · Pack (fan: eat, quaff, read, wear, wield…) · Look (fan: look here, discoveries, equipment, overview…) · More |
 | Fighting (a hostile monster next to the hero or lined up) | Fight ↖x (one tap, at the monster) · Fire →x (quiver loaded, monster lined up) or Throw · Cast or Zap · Quaff · Elbereth · More |
-| In trouble (stoned, slimed, strangled, ill, weak from hunger, low hit points) | Pray · Quaff · Elbereth · Fight ↖x or Flee ▴ (travel to the up stairs) · Pack · More |
+| In trouble (stoned, slimed, strangled, ill, weak from hunger, low hit points) | Pray · Quaff · Elbereth · Fight ↖x or Flee ▴ (NetHack's own travel to up stairs the hero has seen) · Pack · More |
 | Question ("[ynq]") | Its answers as buttons (Yes, No, Quit, All; other letters as themselves), Cancel |
 | Item prompt ("What do you want to eat? [fg or ?*]") | On a phone the suitable items open at once (`?`), whatever asked (a button, the game's own menus, the keyboard), once per question; on desktop for touch commands; up to three items are buttons of their own (letter and name); Choose, All items (`*`), Hands (`-`) when offered, Cancel |
 | Direction | The pad (Self in the centre), At ↖x (the monster), Down `>`, Up `<`, Cancel; or tap towards a cell |

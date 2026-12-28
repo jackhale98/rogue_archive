@@ -10,17 +10,18 @@
  * on a desktop install.
  *
  * Files: the game data is embedded at the root. /save (NetHack's save files,
- * save/<uid><name>) is an IDBFS mount with autoPersist; the score files
- * (record, logfile, xlogfile, livelog) are kept in /scores (IDBFS) and copied
- * to the root before a game and back after it.
+ * save/<uid><name>) is an IDBFS mount, stored with the checkpoints below; the
+ * score files (record, logfile, xlogfile, livelog) are kept in /scores (IDBFS)
+ * and copied to the root before a game and back after it.
  *
  * A page can be closed, or stopped by the browser, at any moment, so the game
  * in progress is kept too, the way NetHack itself keeps it for a terminal that
  * died: its checkpoint files (config.h INSURANCE, "<uid><name>.<level>"),
  * written on entering a level and, here, while it waits for a command. They
- * are copied to /locks (IDBFS), which is stored when the page is hidden and
- * every minute. Starting that character again is NetHack's own "Old game in
- * progress ... Recover". They go when the game does: saved, won, lost or quit.
+ * are copied to /locks (IDBFS), which is stored at the first command, when the
+ * page is hidden and every minute. Starting that character again is NetHack's
+ * own "Old game in progress ... Recover". They go when the game does: saved,
+ * won, lost or quit.
  */
 import type { RuntimeFile, SaveFile } from '@rogue-archive/game-api';
 import type { FromWorker, SavedGame, ToWorker, VerifiedFile } from './protocol.ts';
@@ -33,6 +34,8 @@ const LOCKS_DIR = '/locks';
 const LOCK_FILE = /^(\d.*)\.\d+$/;
 /** While you play: how often the checkpoint is renewed (it takes a few ms) and stored. */
 const CHECKPOINT_MS = 3000;
+/** The player stopped to think: the checkpoint is brought up to date, whatever comes next. */
+const PAUSE_MS = 400;
 const STORE_MS = 60_000;
 /** state fields (port/rogue-archive-glue.c). */
 const RA_MOVES = 8;
@@ -226,8 +229,11 @@ function refreshCheckpoint(): void {
   takeCheckpoint();
 }
 
+let pause: ReturnType<typeof setTimeout> | undefined;
+
 /** After each screen: keeps the checkpoint fresh, and drops it when the game ends. */
 function watch(frame: NhFrame): void {
+  clearTimeout(pause);
   if (frame.state[RA_OVER] === 1) {
     if (over) return;
     over = true;
@@ -239,6 +245,14 @@ function watch(frame: NhFrame): void {
   began = true;
   checkpoint.now = frame.state[RA_MOVES] ?? 0;
   refreshCheckpoint();
+  if (checkpoint.now !== checkpoint.moves)
+    pause = setTimeout(() => {
+      try {
+        takeCheckpoint();
+      } catch (error) {
+        reportFatal(error);
+      }
+    }, PAUSE_MS);
   const now = Date.now();
   if (now - checkpoint.stored < STORE_MS) return;
   checkpoint.stored = now;
@@ -344,7 +358,9 @@ async function instantiate(): Promise<void> {
   const { FS, IDBFS } = mod;
   for (const dir of [SAVE_DIR, SCORES_DIR, LOCKS_DIR]) {
     if (!FS.analyzePath(dir).exists) FS.mkdir(dir);
-    FS.mount(IDBFS, { autoPersist: dir !== LOCKS_DIR }, dir);
+    // (Saves and checkpoints are stored together, by syncFs: NetHack deletes a
+    // save as it restores it, which must not be stored before the game's checkpoint.)
+    FS.mount(IDBFS, { autoPersist: dir === SCORES_DIR }, dir);
   }
   try {
     await syncFs(true);
@@ -406,7 +422,8 @@ async function start(name: string): Promise<void> {
   running = true;
   over = false;
   began = false;
-  checkpoint = { at: 0, moves: -1, stored: Date.now(), now: -1 };
+  // (Never stored: it is at the first command.)
+  checkpoint = { at: 0, moves: -1, stored: 0, now: -1 };
   mine.clear();
   current = name;
   post({ type: 'status', status: { stage: 'running' } });
@@ -493,7 +510,7 @@ async function exited(scores = ''): Promise<void> {
   try {
     await syncFs();
   } catch {
-    // autoPersist has already written each file as it closed.
+    // Tried again when the page is hidden or left.
   }
   const saved = !!mod?.FS.analyzePath(`${SAVE_DIR}/${SAVE_PREFIX}${current}`).exists;
   try {
@@ -585,6 +602,7 @@ scope.onmessage = (event: MessageEvent<ToWorker>) => {
       if (!input) break;
       // (Before the command starts: it may lead to a question, where no checkpoint is possible.)
       if (wake) refreshCheckpoint();
+      clearTimeout(pause);
       const resolve = wake;
       if (resolve) {
         wake = null;

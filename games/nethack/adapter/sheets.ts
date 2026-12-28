@@ -146,6 +146,9 @@ export function labelled(text: string, columns: readonly string[] = []): { label
   const parts = fields(text);
   if (parts.length < 2) return { label: text.trim() };
   const [label, ...rest] = parts;
+  // An option that is on or off ("autopickup   [X]").
+  const state = /^\[(.)\]$/.exec(rest.join(' '))?.[1];
+  if (state === 'X' || state === ' ') return { label: label!, detail: state === 'X' ? 'On' : 'Off' };
   const names = columns.length === parts.length ? columns.slice(1) : null;
   return { label: label!, detail: rest.map((part, i) => (names ? `${names[i]} ${part}` : part)).join(' · ') };
 }
@@ -155,12 +158,16 @@ const CLASS_HEADING =
   /^(Amulets|Weapons|Armor|Rings|Coins|Comestibles|Scrolls|Spellbooks|Potions|Tools|Wands|Gems|Boulders|Iron balls|Chains|Venoms)/;
 
 function menuTitle(list: NonNullable<NhFrame['list']>): { title: string; rest: MenuItemView[] } {
-  const title = list.title.trim();
+  // ("Is this ok? [ynq]": the keys are the menu's own rows.)
+  const title = list.title
+    .replace(/\s*\[[a-z]{2,5}\]\s*$/, '')
+    .replace(/:\s*$/, '')
+    .trim();
   if (title) return { title, rest: list.items };
   const [first, second] = list.items;
   // The menu's first line is its title when more headings (or a blank line) follow it.
   if (first?.heading && !CLASS_HEADING.test(first.text) && (!second || second.heading) && first.text.trim())
-    return { title: first.text.trim(), rest: list.items.slice(1) };
+    return { title: first.text.trim().replace(/:$/, ''), rest: list.items.slice(1) };
   if (list.items.some((item) => item.title && CLASS_HEADING.test(item.text)))
     return { title: 'Inventory', rest: list.items };
   return { title: 'NetHack', rest: list.items };
@@ -185,7 +192,8 @@ function menuSheet(source: SheetSource, options: SheetOptions): GameSheet {
   const { title, rest } = menuTitle(list);
   const id = `menu-${source.dialog}`;
   const reading = list.how === PICK_NONE || rest.every((item) => item.heading);
-  const cancel = options.ending ? 'Continue' : reading ? 'Close' : 'Cancel';
+  const browsing = reading || /^(Inventory|Options|Select one item)$/.test(title);
+  const cancel = options.ending ? 'Continue' : browsing ? 'Close' : 'Cancel';
   if (reading && !rest.some((item) => item.title)) {
     return { id, title, ...textBody(rest.map((item) => item.text)), cancel };
   }
@@ -240,11 +248,19 @@ export function textBody(lines: readonly string[]): { text: string[]; preformatt
     else if (blocks.at(-1)!.length) blocks.push([]);
   const full = blocks.filter((block) => block.length > 0);
   const spaced = (line: string) => /\S {3,}\S/.test(line) || line.includes('\t');
-  const flows = (block: string[]) =>
-    !block.some(spaced) &&
-    (block.length === 1
-      ? !/^ {4,}/.test(block[0]!)
-      : block.slice(0, -1).every((line) => line.length >= 50) && !/^ {4,}/.test(block[1]!));
+  const indentOf = (line: string) => line.length - line.trimStart().length;
+  // (Verse and lists have short lines; prose fills them, up to the last.)
+  const flows = (block: string[]) => {
+    if (block.some(spaced)) return false;
+    if (block.length === 1) return indentOf(block[0]!) < 4;
+    const lengths = block.slice(0, -1).map((line) => line.length);
+    return (
+      Math.min(...lengths) >= 44 &&
+      lengths.reduce((sum, length) => sum + length, 0) / lengths.length >= 50 &&
+      block.slice(1).every((line) => indentOf(line) === indentOf(block[1]!)) &&
+      indentOf(block[0]!) <= Math.max(indentOf(block[1]!), 3)
+    );
+  };
   if (full.length > 0 && full.every(flows))
     return { text: full.map((block) => block.map((line) => line.trim()).join(' ')) };
   while (lines.length > 0 && !lines[0]!.trim()) lines = lines.slice(1);
@@ -362,7 +378,10 @@ function keySheet(source: SheetSource): GameSheet {
 
 function commandSheet(source: SheetSource): GameSheet {
   const typed = (source.line?.text ?? '').toLowerCase();
-  const commands = source.commands!.filter((command) => command.name.startsWith(typed));
+  // ("#" itself is among them: this list is what it opens.)
+  const commands = source.commands!.filter(
+    (command) => command.name !== '#' && command.name.startsWith(typed),
+  );
   return {
     id: `commands-${source.dialog}`,
     title: 'Extended commands',
