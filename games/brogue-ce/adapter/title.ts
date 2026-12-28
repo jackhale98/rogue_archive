@@ -149,6 +149,9 @@ export class BrogueTitlePanel {
 
   hide(): void {
     this.#signature = '';
+    // The button just tapped gives up the focus at once: while it has it, keys are not the game's.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && this.#root.contains(focused)) focused.blur();
     this.#root.hidden = true;
   }
 

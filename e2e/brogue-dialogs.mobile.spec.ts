@@ -285,3 +285,21 @@ test('Brogue phone: dying shows how, the pack, the scores and the recording to k
   await expect(dialog(page)).toContainText('Games played');
   await answer(page, 'Close');
 });
+
+test('Brogue phone: a key typed the moment the title menu closes is the game’s', async ({ page }) => {
+  await openBrogue(page);
+  await page.evaluate(() => {
+    const w = window as unknown as Hook & { focusAtClose?: string };
+    const menu = document.querySelector<HTMLElement>('.brogue-title')!;
+    // Runs right after the menu is hidden, before the browser itself moves the focus.
+    new MutationObserver(() => {
+      if (menu.hidden) w.focusAtClose ??= document.activeElement?.tagName;
+    }).observe(menu, { attributes: true, attributeFilter: ['hidden'] });
+  });
+  await title(page).getByRole('button', { name: 'New game', exact: true }).tap();
+  await waitInGame(page);
+  // On a button, the shell would take the key for the button's.
+  expect(await page.evaluate(() => (window as unknown as { focusAtClose?: string }).focusAtClose)).toBe(
+    'BODY',
+  );
+});
