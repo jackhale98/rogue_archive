@@ -350,6 +350,9 @@ export function detectContext(grid: Grid, state: AngbandState, ask: Ask | null =
   if (/by typing the '@' sign/.test(top)) return 'verify';
   const asked = ask && askContext(ask);
   if (asked) return asked;
+  // Identify symbol goes on with keys of its own, outside the game's prompt functions.
+  if (/Recall details\? \(y\/k\/n\)/.test(top)) return 'recall?';
+  if (/\[\(r\)ecall, ESC\]/.test(top + rowText(grid, 1))) return 'recall';
   if (isTargeting(top)) return 'targeting';
   if (/-more-/.test(top)) return 'more';
   if (/\[y\/n\]/i.test(top)) return 'yesno';

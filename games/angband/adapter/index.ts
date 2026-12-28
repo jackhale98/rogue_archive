@@ -892,6 +892,7 @@ class AngbandAdapter implements GameAdapter {
         run: this.#run,
         menuKeys: this.#ask?.keys,
         options: this.#ask?.options,
+        symbols: this.#ask?.symbols,
         quantity: this.#ask?.kind === 'quantity',
         aiming: this.#ask?.kind === 'look' && this.#ask.depth > 1,
         prompt: top,

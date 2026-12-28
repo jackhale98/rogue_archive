@@ -70,7 +70,7 @@ Second audit (December 2026), done. The site took a prompt or a screen from its 
 Second audit (December 2026), done: the engine says when it waits for a map command and what it asks (`port/ask.c`), so its menus, questions and texts open as sheets, with whole lists.
 
 - **Buttons that did nothing useful:** Cast while blind, confused or in the dark; Quaff and Read with nothing to drink or read; Throw with nothing made for throwing.
-- **Buttons that were missing:** Eat when hungry; Study with a spell to learn; Open chest; Disarm and Tunnel for what is next to the player; Steal; travel from look mode (Go there, the stairs); All in amounts; the letters a question names; pages to close.
+- **Buttons that were missing:** Eat when hungry; Study with a spell to learn; Open chest; Disarm and Tunnel for what is next to the player; Steal; travel from look mode (Go there, the stairs); All in amounts; the letters a question names; the monsters in view where a symbol is asked for (identify, banish), then Details, Next and Previous for that symbol; pages to close.
 - **Settings:** Angband's own auto-explore and auto-more options, off as Angband has them.
 
 ## HyperRogue

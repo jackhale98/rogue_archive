@@ -75,6 +75,8 @@ export interface Ask {
   purse?: number;
   /** A question's letters ("yrn"). */
   options?: string;
+  /** For a question answered with one key: the monsters in view by letter. */
+  symbols?: [symbol: string, name: string][];
   /** Typed answers: what is there now, and the longest allowed (a quantity's: the most). */
   value?: string;
   max?: number;

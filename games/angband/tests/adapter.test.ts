@@ -436,6 +436,21 @@ describe('docks', () => {
     ).toMatchObject({ command: 'yes', label: 'Buy' });
     expect(ids(controlsFor('read', base))[0]).toBe('cancel');
     expect(ids(controlsFor('key', base))).toEqual(['shell:keyboard', 'cancel']);
+    const symbols = [
+      ['k', 'kobold'],
+      ['C', 'dog'],
+    ] as const;
+    const banish = { ...base, symbols, prompt: 'Choose a monster race (by symbol) to banish: ' };
+    expect(actions(controlsFor('key', banish)).map(({ command, label }) => [command, label])).toEqual([
+      [`${CHOOSE}k`, 'k kobold'],
+      [`${CHOOSE}C`, 'C dog'],
+      ['shell:keyboard', 'Other'],
+      ['cancel', 'Cancel'],
+    ]);
+    expect(ids(controlsFor('key', { ...base, symbols, prompt: 'Command: ' }))).toEqual([
+      'shell:keyboard',
+      'cancel',
+    ]);
     expect(controlsFor('locate', base).directionPad).toBeDefined();
     expect(ids(controlsFor('text', { ...base, quantity: true }))).toContain('all');
   });
@@ -546,6 +561,18 @@ describe('the start and end of a game by touch', () => {
     const screen = grid([top], { x: top.length, y: 0, visible: true });
     expect(detectContext(screen, asking)).toBe('verify');
     expect(ids(controlsFor('verify', base))).toEqual([`${CHOOSE}@`, 'cancel']);
+  });
+
+  it('goes through the monsters of an identified symbol with buttons', () => {
+    const question = 't - Townsfolk.                          Recall details? (y/k/n): ';
+    const first = grid([question], { x: question.length, y: 0, visible: true });
+    expect(detectContext(first, asking)).toBe('recall?');
+    expect(ids(controlsFor('recall?', base))).toEqual([`${CHOOSE}y`, `${CHOOSE}k`, 'cancel']);
+    const shown = grid(["The Scruffy little dog ('C') [(r)ecall, ESC]"]);
+    expect(detectContext(shown, asking)).toBe('recall');
+    expect(ids(controlsFor('recall', base))).toEqual([`${CHOOSE}r`, `${CHOOSE} `, `${CHOOSE}-`, 'cancel']);
+    // Its details are a text of the game's own.
+    expect(detectContext(shown, asking, { kind: 'text', id: 4, depth: 1 })).toBe('read');
   });
 
   it('offers a random name, and names the last step of creation for what its keys do', () => {

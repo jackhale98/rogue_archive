@@ -339,6 +339,10 @@ export type AngbandContext =
   | 'choice'
   /** One key ("Enter character to be identified"). */
   | 'key'
+  /** After a symbol is identified: "Recall details? (y/k/n)" (ui-knowledge.c). */
+  | 'recall?'
+  /** The monsters of that symbol, one at a time ("[(r)ecall, ESC]"). */
+  | 'recall'
   /** Moving the map view around (Locate). */
   | 'locate'
   /** A shop's "[ESC, any other key to accept]". */
@@ -395,6 +399,8 @@ export interface DockState {
   menuKeys?: string;
   /** The letters a question takes ("yrn"). */
   options?: string;
+  /** The monsters in view by letter, for a question answered with one key. */
+  symbols?: readonly (readonly [symbol: string, name: string])[];
   /** The cursor chooses a target for a shot, a throw or a spell. */
   aiming?: boolean;
   /** The typed answer is a number, of which all can be asked. */
@@ -699,14 +705,25 @@ export function controlsFor(
         reading: true,
         palette: PALETTE,
       };
-    case 'key':
+    case 'key': {
+      // "Enter character to be identified", "Choose a monster race (by symbol)
+      // to banish": the monsters in view, or any other letter.
+      const symbols = /\bby symbol\b|character to be identified/i.test(prompt) ? (state.symbols ?? []) : [];
       return {
         actions: [
-          a(SHELL_COMMAND.keyboard, { label: 'Type', emphasis: 'primary' }),
+          ...symbols
+            .slice(0, 6)
+            .map(([symbol, name]) => a(`${CHOOSE}${symbol}`, { label: `${symbol} ${name}`.trim() })),
+          a(
+            SHELL_COMMAND.keyboard,
+            symbols.length ? { label: 'Other' } : { label: 'Type', emphasis: 'primary' },
+          ),
           a('cancel', { label: 'Cancel' }),
         ],
+        reading: symbols.length > 0,
         palette: PALETTE,
       };
+    }
     case 'locate':
       return {
         directionPad: DIRECTION_PAD,
@@ -745,6 +762,27 @@ export function controlsFor(
         palette: [],
       };
     }
+    case 'recall?':
+      return {
+        actions: [
+          a(`${CHOOSE}y`, { label: 'Look through', emphasis: 'primary' }),
+          a(`${CHOOSE}k`, { label: 'By kills' }),
+          a('cancel', { label: 'No' }),
+        ],
+        reading: true,
+        palette: PALETTE,
+      };
+    case 'recall':
+      return {
+        actions: [
+          a(`${CHOOSE}r`, { label: 'Details', emphasis: 'primary' }),
+          a(`${CHOOSE} `, { label: 'Next' }),
+          a(`${CHOOSE}-`, { label: 'Previous' }),
+          a('cancel', { label: 'Close' }),
+        ],
+        reading: true,
+        palette: PALETTE,
+      };
     case 'verify':
       return {
         actions: [

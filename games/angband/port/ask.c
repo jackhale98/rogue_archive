@@ -22,7 +22,11 @@
  */
 #include "angband.h"
 #include "game-input.h"
+#include "game-world.h"
+#include "mon-predicate.h"
+#include "monster.h"
 #include "player-calcs.h"
+#include "player-timed.h"
 #include "store.h"
 #include "ui-death.h"
 #include "ui-game.h"
@@ -728,6 +732,36 @@ static void put_text(textblock *tb)
 	mem_free(lengths);
 }
 
+/* The monsters in view by letter, for questions answered with one (identify a
+ * symbol, banish by symbol): [["k", "kobold"], ...], a letter once. Only what
+ * the player can see, as it looks; nothing while hallucinating. */
+static void put_symbols(void)
+{
+	wchar_t seen[24];
+	size_t n = 0;
+
+	if (!character_dungeon || !cave || player->timed[TMD_IMAGE])
+		return;
+	for (int i = 1; i < cave_monster_max(cave) && n < N_ELEMENTS(seen); i++) {
+		const struct monster *mon = cave_monster(cave, i);
+		size_t k = 0;
+		if (!mon || !mon->race || !monster_is_obvious(mon))
+			continue;
+		while (k < n && seen[k] != mon->race->d_char)
+			k++;
+		if (k < n)
+			continue;
+		seen[n] = mon->race->d_char;
+		put(n++ ? ",[\"" : ",\"symbols\":[[\"");
+		put_char((uint32_t)mon->race->d_char);
+		put("\",");
+		put_string(mon->race->base->text ? mon->race->base->text : "");
+		put("]");
+	}
+	if (n)
+		put("]");
+}
+
 const char *ask_json(void)
 {
 	struct ask *ask = ask_top();
@@ -765,6 +799,8 @@ const char *ask_json(void)
 			put_number("max", ask->max);
 		if (ask->text)
 			put_text(ask->text);
+		if (ask->kind == ASK_KEY)
+			put_symbols();
 	}
 	put("}");
 	return json;
