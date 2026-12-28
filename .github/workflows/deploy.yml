@@ -59,7 +59,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: games/rogue/dist
-          key: runtime-rogue-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/rogue/upstream.env', 'games/rogue/scripts/**', 'games/rogue/port/**', 'games/rogue/patches/**', 'games/rogue/tiles/**', 'games/rogue/tests/conformance/**', 'games/rogue/adapter/input.ts', '!games/rogue/**/*.md') }}
+          key: runtime-rogue-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/rogue/upstream.env', 'games/rogue/scripts/**', 'games/rogue/port/**', 'games/rogue/patches/**', 'games/rogue/tiles/**', 'games/rogue/tests/conformance/**', 'games/rogue/adapter/input.ts', 'games/rogue/adapter/screens.ts', '!games/rogue/**/*.md') }}
       - name: Restore HyperRogue runtime
         id: hyperrogue
         uses: actions/cache/restore@v4
