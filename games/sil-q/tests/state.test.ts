@@ -536,13 +536,18 @@ describe('Sil-Q situational docks', () => {
     });
     expect(mapLead({ ...base, food: 1500 })).toBeNull();
     expect(mapLead({ ...base, food: 3000, foodCarried: 2 })).toBeNull();
-    // Chests and skeletons: what Sil's alternate action does with them; an open chest is left alone.
+    // Chests and skeletons: what Sil's alternate action does with them; an open chest
+    // and searched bones are left alone.
     const container = (underContainer: DockState['underContainer']) =>
       mapLead({ ...base, underObject: 'object', underContainer });
     expect(container('chest')).toMatchObject({ command: 'underfoot', label: 'Open chest' });
     expect(container('trapped-chest')).toMatchObject({ command: 'underfoot', label: 'Disarm chest' });
     expect(container('skeleton')).toMatchObject({ command: 'underfoot', label: 'Search bones' });
-    expect(container('empty-chest')).toBeNull();
+    expect(container('done')).toBeNull();
+    // Not while someone is watching.
+    expect(
+      mapLead({ ...base, underObject: 'object', underContainer: 'skeleton', monstersInView: 1 }),
+    ).toBeNull();
   });
 
   it('changes the map dock with the situation', () => {

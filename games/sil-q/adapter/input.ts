@@ -667,7 +667,7 @@ export interface DockState {
   potions?: number;
   foodCarried?: number;
   throwing?: boolean;
-  underContainer?: 'none' | 'chest' | 'trapped-chest' | 'skeleton' | 'empty-chest';
+  underContainer?: 'none' | 'chest' | 'trapped-chest' | 'skeleton' | 'done';
   /** The price of a point in the cheapest trained skill (0: none). */
   skillCost?: number;
   /** Below 2000 the player is hungry. */
@@ -755,14 +755,16 @@ export function mapLead(state: DockState): TouchAction | null {
     return a('upstairs', { ...(under === 'up' ? primary : {}), alternates: ['downstairs'] });
   if (under === 'down') return a('downstairs', { ...primary, alternates: ['upstairs'] });
   if (under === 'up') return a('upstairs', { ...primary, alternates: ['downstairs'] });
+  // What takes a while waits until nobody is watching.
+  const quiet = !(state.monstersInView ?? 0);
   const container = state.underContainer ?? 'none';
-  if (container !== 'none' && container !== 'empty-chest')
+  if (quiet && container !== 'none' && container !== 'done')
     return a('underfoot', { label: CONTAINER_LABELS[container], ...primary, alternates: ['pickup'] });
-  // (An open chest is not worth carrying.)
+  // (An open chest and searched bones are not worth carrying.)
   if (state.underObject === 'object' && container === 'none') return a('pickup', primary);
+  if (!quiet) return null;
   if (under === 'forge') return a('smithing', { label: 'Smith', ...primary });
   if ((state.food ?? HUNGRY) < HUNGRY && (state.foodCarried ?? 0) > 0) return a('eat', primary);
-  if ((state.monstersInView ?? 0) > 0) return null;
   const cost = state.abilityCost ?? -1;
   const exp = state.newExp ?? 0;
   if (cost >= 0 && exp >= cost)

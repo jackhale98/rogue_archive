@@ -133,7 +133,7 @@ enum
     ST_FOOD_CARRIED,
     ST_THROWING,
     /* What the alternate action (/) does underfoot: 1 opens a chest, 2 disarms
-     * its known trap, 3 searches a skeleton; 4 an open chest, nothing left to do. */
+     * its known trap, 3 searches a skeleton; 4 an open chest or searched bones, nothing left to do. */
     ST_UNDER_CONTAINER,
     /* The price of a point in the cheapest skill the player has trained. */
     ST_SKILL_COST,
@@ -407,7 +407,7 @@ static void read_context(void)
             state[ST_UNDER_CONTAINER] = !o_ptr->pval ? 4
                 : (o_ptr->pval > 0 && chest_traps[o_ptr->pval] && object_known_p(o_ptr)) ? 2 : 1;
         else if (o_ptr->tval == TV_SKELETON)
-            state[ST_UNDER_CONTAINER] = 3;
+            state[ST_UNDER_CONTAINER] = o_ptr->pval ? 3 : 4;
     }
     for (int i = 1; i < mon_max; i++)
     {

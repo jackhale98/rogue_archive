@@ -100,7 +100,7 @@ export function songName(song: number): string | null {
 
 const UNDER_FEATURE = ['none', 'down', 'up', 'forge'] as const;
 const UNDER_OBJECT = ['none', 'object', 'crown'] as const;
-const UNDER_CONTAINER = ['none', 'chest', 'trapped-chest', 'skeleton', 'empty-chest'] as const;
+const UNDER_CONTAINER = ['none', 'chest', 'trapped-chest', 'skeleton', 'done'] as const;
 
 /** Mirrors the ST_* order in port/main-web.c. */
 export function parseState(raw: Int32Array): SilState {
