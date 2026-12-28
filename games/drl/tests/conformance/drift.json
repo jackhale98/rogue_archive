@@ -1,38 +1,38 @@
 {
   "fpcvalkyrie/src/vcursesio.pas": {
-    "sha256": "5914cac76e81f7080edfe28863a11c4caba7565daccb41dc42ac9f074c26dfda",
+    "sha256": "56f64eb3cab4da3fb3e8a2ecc26807fcc56c8119c124549ef51264689d88421a",
     "review": "the curses calls port/ncurses.pas implements (initscr, nodelay, wgetch, ungetch...), and CursesToKeyCode, which adapter/input.ts and key-coverage.ts follow"
   },
   "fpcvalkyrie/src/vcursesconsole.pas": {
-    "sha256": "d25d7c99d25f1619eaac46cde78072f981f3afbcc35e30d9f123816361c48c68",
+    "sha256": "5b39de9087cc0e7f5af28e3a870781a29cbfb544c6245eb4201d84bec5246141",
     "review": "how the console is drawn through curses (init_pair numbering, A_BOLD, the alternate character set for line drawing): port/ncurses.pas, adapter/host.ts present(), adapter/state.ts glyph() and the palette"
   },
   "fpcvalkyrie/src/viorl.pas": {
-    "sha256": "91bf7a09a66c9f11371d45fec99c16afd434dc1c8e2c3e3b91713989b89a5004",
-    "review": "CreateTerminalDriver: the curses driver for Unix builds (-dUNIX), 80x25"
+    "sha256": "b67b70c105d55453258c24967efa2a5b06c84abdffd5b3404a65c02a388f40f8",
+    "review": "CreateTerminalDriver and CreateTerminalRenderer: the curses driver and console for Unix builds (-dUNIX), 80x25"
   },
   "fpcvalkyrie/src/vio.pas": {
-    "sha256": "efca421d61c1d4af7f9af1a109e3a32d2d81e53249f04bbe8ffcf2f4d8d299d4",
-    "review": "the frame loop (WaitForLayer, Delay: Sleep and FullUpdate), which the worker's idle sleeps follow"
+    "sha256": "9b239fd8d32e61c8bf333eb97a44f67cbe0756b168af4817783a0831b1558691",
+    "review": "the frame loop (WaitForLayer, Delay: Sleep and FullUpdate), which the worker's idle sleeps follow; the window's settings (window_width, window_height, fullscreen): adapter/tiles-state.ts settingsForWindow"
   },
   "fpcvalkyrie/src/vlibrary.pas": {
-    "sha256": "28c9b11e49b07951c5abc59f9c647e0fbac7b02e39203263ca68af0cdc1003dd",
-    "review": "the Unix units it uses (unix, dl, dynlibs): port/wasm/"
+    "sha256": "66c35f7f42667e4bdcaedfa23d5589a6d100e3b94eec51fc91b9afb0298cf162",
+    "review": "the Unix units it uses (unix, dl, dynlibs): port/wasm/; library names and the exception for a missing symbol: port/libraries.c"
   },
   "fpcvalkyrie/src/vlog.pas": {
-    "sha256": "585804b11ba15ea73acb3b37855fbd8f3d3facf326a9961eb3f994902ffd76f4",
-    "review": "the Unix units it uses (BaseUnix/Unix FpFsync): port/wasm/"
+    "sha256": "1df982b64ec006a898c450e43269966d1470cc458a9ccaa3a123e91c3b73579a",
+    "review": "the Unix unit it uses (FpFsync): port/wasm/unix.pas"
   },
   "fpcvalkyrie/libs/vsdl3library.pas": {
-    "sha256": "99820bdb55289c2b26a9c92cfc6614a4dbee560453e82b0ed4db33c498cc9be5",
+    "sha256": "1d0cd2223f84c5f0078fcac11af060cdde38dfa8ae217955fd0426b6aff9dfbb",
     "review": "the SDL 3 functions Valkyrie loads by name and their Pascal signatures: scripts/libraries.mjs builds port/libraries.c's table from it (a signature that differs from SDL 3.4's traps when called)"
   },
   "fpcvalkyrie/libs/vsdl3mixerlibrary.pas": {
-    "sha256": "37a2259e51341dc5567851ce436d6b09f7aeb7f29f0018853eb1fcefed5bfc89",
-    "review": "the Unix units its uses clause lists: port/wasm/"
+    "sha256": "7d4392b536e4fc20ce31b244a0fbd98a535c4dbd155da3f21eae606aa1789304",
+    "review": "the Unix unit its uses clause lists: port/wasm/unix.pas (the library itself is not linked: no sound)"
   },
   "fpcvalkyrie/libs/vlualibrary.pas": {
-    "sha256": "794bea75f21755836d38c47745a74c27491d0807ab9a89f761d46795bff817b7",
+    "sha256": "a3b34f3ee73d701689f124889ecdbccc277c10afa5c73e6ce5af2b860cc65a8d",
     "review": "Lua linked statically on Unix, and the varargs functions (luaL_error, lua_pushfstring) the compiler patch makes callable"
   },
   "fpcvalkyrie/libs/vluatypes.inc": {
@@ -44,11 +44,11 @@
     "review": "patches/fpcvalkyrie (TAnsiStringArray)"
   },
   "fpcvalkyrie/src/vapp.pas": {
-    "sha256": "a7358898df32fa270d7350517dfc2176468876bdd0f9de94e4dc80be39118cd3",
+    "sha256": "6791d8956f8c060324cdd2fc504b65dc6f0ed339a07f42d742eecac78ee69ddc",
     "review": "paths and options (--config, --data-path, --write-path; config.lua, settings.lua and the log relative to the working directory or the write path): adapter/host.ts"
   },
   "fpcvalkyrie/src/vioevent.pas": {
-    "sha256": "359c20f8473e150fdf468872adcee7c827d95c1021a44d5896b984b94f949f78",
+    "sha256": "28546a4b7557e335d5f679d30588fce42db8e2990e1df57fdfb769ad51ef48be",
     "review": "PrintableToIOEvent, Unshift, VKEY_SCANSET, the modifier masks: key-coverage.ts"
   },
   "drl/build.lua": {
@@ -56,7 +56,7 @@
     "review": "the WAD manifest port/wad-manifest.lua filters (sounds and music left out; images too for the console mode)"
   },
   "drl/makefile.lua": {
-    "sha256": "3a1234f0ff48a1e01158c1895f76e5b6df431aecb94343862350b41941ea1534",
+    "sha256": "7ccd991b3d2579312459db930e00a07c7f96f4fe4fd25582629d95d8e40a2182",
     "review": "source_files (drl.pas, drlwad.pas) and the unit paths and options scripts/build.sh uses"
   },
   "drl/bin/config.lua": {
@@ -64,11 +64,11 @@
     "review": "shipped as the game's config.lua"
   },
   "drl/src/drlapplication.pas": {
-    "sha256": "eed1d3e33106d40d72ef077345ec984c3efdde8bb03484c46fda88661ed38118",
+    "sha256": "0b61ca1f56c2ee753412d9f0f3044afe5a284126637062ad066e5e99873b65cd",
     "review": "options (--console, --no-sound), the module and user paths (user/<module>/), settings: adapter/host.ts"
   },
   "drl/src/drlbase.pas": {
-    "sha256": "d2e59434335d2ff2c3e65daae88181bd7e9e8483f16d366411968f5c7e9659c9",
+    "sha256": "031e121d4d6337851ac557cc58052a17ab4b15e0e0c35552f792b43c3b442582",
     "review": "mouse on the map (left: walk/travel/use, right: fire/reload): adapter/tiles.ts taps and long-presses; the session's states and Save & Quit: port/rahost.pas. The recorded file is the one patched by patches/drl/0001 (the save kept while playing)."
   },
   "drl/src/drlkeybindings.pas": {
@@ -76,11 +76,11 @@
     "review": "default key bindings: adapter/input.ts commands, key-coverage.ts"
   },
   "drl/src/drlio.pas": {
-    "sha256": "52a81656bee43371d6be5a8f632d07f2303c0d257ec5d01dd605adf2346f0695",
+    "sha256": "43f0ff14aa27de42324c3ec4d2bc0dd856fc8a9ea0e9bfb5f83f33562235c678",
     "review": "the console HUD (DrawHud: rows, labels) and the message rows: adapter/state.ts parseHud, messageLines"
   },
   "drl/src/drlhudviews.pas": {
-    "sha256": "8dafd85768cd897f647e5f63b66bafee4ab80ee1d46efafd7942088d72ebaf26",
+    "sha256": "e519b973d1b12bb3dad64d2e94e0c902e6fe12182569029e30791a9acfcc122a",
     "review": "prompts and modes ([more], choose direction, LOOK MODE, targeting's action): port/rahost.pas and adapter/input.ts contextOf; their words on row 2: adapter/state.ts promptText"
   },
   "drl/src/drlingamemenuview.pas": {
@@ -88,15 +88,11 @@
     "review": "the game menu's entries and order, and what Save & Quit does: adapter/sheets.ts GAME_MENU, port/rahost.pas ra_drl_leave"
   },
   "drl/src/drlmainmenuview.pas": {
-    "sha256": "d0eed6e743ab25b9d1405f36d9b3ec22d250ce23e6a8f6c5ca2d1bfa0fe663f1",
+    "sha256": "c019370a28a6eaed040794fdbf6b3992822bbc6a9577d540a3a443490f54ce6f",
     "review": "the main menu (its entries, screens and window names; Continue game removes the save), drl.prc: port/rahost.pas, adapter/sheets.ts mainMenuEntries, adapter/host.ts KEPT, e2e tests"
   },
-  "fpcvalkyrie/libs/vsdl3imagelibrary.pas": {
-    "sha256": "8874d925c06e65a411a716877146a1c293b6f299b8aff20b40777443d9088820",
-    "review": "the SDL3_image functions loaded by name: scripts/libraries.mjs"
-  },
   "fpcvalkyrie/libs/vgl3library.pas": {
-    "sha256": "e44d025a3bcc85dda69f831f36c066e50c77dbe6644fb467ebaf65876ab893a4",
+    "sha256": "450bad742090dd730fc2a017eea8bb45d55d264a42bd6bdbbe8c77fe50d81ce4",
     "review": "how GL is loaded (libGL, glXGetProcAddress, GetSymbol vs GetSymbolExt): port/libraries.c"
   },
   "fpcvalkyrie/libs/vgl15vars.inc": {
@@ -112,15 +108,27 @@
     "review": "GL declarations scripts/libraries.mjs reads (the stand-ins' signatures)"
   },
   "fpcvalkyrie/src/vsdlio.pas": {
-    "sha256": "d83cad8548386385f86425928f524ade96f0d9268f19a606525bda8661f62cc7",
-    "review": "SDL window, GL context attributes, swap, sleeps, events and mouse: port/webgl.js, adapter/tiles.ts (keys and mouse events, canvas size)"
+    "sha256": "82c8ac09f75a16b493a90125a65e57d06c0ff23cf9588e52f978946e27b9a94f",
+    "review": "SDL window (CreateWindow, PlaceWindow, the display's size and usable part, full screen and gamescope), GL context attributes, swap, sleeps, events and mouse: port/webgl.js, port/libraries.c sdl_port, adapter/host.ts, adapter/tiles.ts (keys and mouse events, canvas size)"
+  },
+  "fpcvalkyrie/src/viotypes.pas": {
+    "sha256": "9bd138dc6d7030202abccb6595b8c57adb484f0424d0cbefcde354d496602c5f",
+    "review": "the window's setup and launch options (--graphics, --console, --windowed: TIOLaunchOptions), and the interface events' numbers (VTIG_IE_): adapter/host.ts, adapter/sheets.ts EVENT"
+  },
+  "fpcvalkyrie/src/vconfiguration.pas": {
+    "sha256": "3ae63ae5b9d5af213640ff96055c27866ebd2feaea6d79ab5f3dfcc185db9e8d",
+    "review": "the form of settings.lua, and what it does with keys it does not know (an older version's): adapter/tiles-state.ts settingsForWindow"
+  },
+  "fpcvalkyrie/src/vglimage.pas": {
+    "sha256": "4d70dab714b998bbfcc03cb0c8ba275200aca12e77ca45e26c382f6221c9c2ed",
+    "review": "how images are read (SDL's own PNG loader): port/libraries.c links SDL 3 only"
   },
   "fpcvalkyrie/src/vglconsole.pas": {
-    "sha256": "dec4a5e48c3a45bc019dc6780dfd962b7cbdb345fc96e2bfbd4d1b5a4627e707",
+    "sha256": "50d4f6f628d3ffdaf3336b2f11b15ff0a79e02d1ad29c007113777d3c5e26b4f",
     "review": "the GL console: its shaders (port/webgl.js raShaders: usamplerBuffer, the int-to-float fixes) and its texture buffer of cells (RGBA32UI, four values a cell), which port/webgl.js emulates and adapter/tiles.ts reads as the screen's text"
   },
   "fpcvalkyrie/src/vspriteengine.pas": {
-    "sha256": "f307e2eb221ec528ffca377f11b04ebf0c5049618ba6e2c7ca62545a3791d199",
+    "sha256": "9bcf2701b94369e3360fb5dcbbae712aeeaaa5a30a13d97f4ff0966527b087e7",
     "review": "sprite shaders (vertex-input arrays, the int-to-float fixes in port/webgl.js) and per-buffer blending (glEnablei)"
   },
   "fpcvalkyrie/src/vglquadrenderer.pas": {
@@ -140,8 +148,16 @@
     "review": "DRL's post-processing and blur shaders (GLSL 3.30 -> ES 3.00 in port/webgl.js)"
   },
   "drl/src/drlgfxio.pas": {
-    "sha256": "8474c333eefd828327a161c7ea4e39e51400b8ad77c543abcce174f0fe9d7ebe",
-    "review": "the graphical IO: window size and font/tile multipliers from settings (adapter/tiles.ts writes screen_width/height), the GL console's position (cellToClient), glEnable(GL_TEXTURE_2D)"
+    "sha256": "bc0b37e49418adbaf26ff970723f800223ce67ab35e724cdece39c551975821b",
+    "review": "the graphical IO: font, tile and minimap scales from the display's size (adapter/tiles-state.ts consoleCell; port/webgl.js makes it the window's), the GL console's position (cellToClient), glEnable(GL_TEXTURE_2D). The recorded file is the one patched by patches/drl/0001 (the decals of a kept save)."
+  },
+  "drl/src/drlspritemap.pas": {
+    "sha256": "fe12a45d5346b1f4558deb83c128a44096386de3458cd8af398cf3082c7f9617",
+    "review": "patches/drl/0001 adds WriteDecals: the decals as SynchronizeDecals leaves them, saved from a copy; the recorded file is the patched one."
+  },
+  "drl/src/drlconfiguration.pas": {
+    "sha256": "bfacb14c4890bb9e6c0aadd254dfe2f242215cab2029c3d2e48ac1a7a62b4ea2",
+    "review": "the settings' names (font_multiplier, tile_multi): adapter/tiles-state.ts consoleCell; the settings DRL's Settings screens offer"
   },
   "drl/bin/data/drl/fonts/default": {
     "sha256": "ea707941871260661905184baeb7b0f738a457166fea9e1b3a91f61bc326a423",
@@ -152,15 +168,15 @@
     "review": "the sprites' licence (CC BY-SA 4.0), shipped with the tiles mode: LICENSES.md"
   },
   "drl/src/dflevel.pas": {
-    "sha256": "c370597ab8a1afbb82231bbc28edb8eb366307243533d081eb0bd668a6f438e1",
+    "sha256": "f4b1fccfa4e22fc175026ecee0eb82e6bc54538e498dd129abfa7e7dff986262",
     "review": "patches/drl/0001 adds RestoreActiveBeing (whose turn it is, after a kept save); the recorded file is the patched one."
   },
   "drl/src/drl.pas": {
-    "sha256": "62d8a1af462163e71be746501f2c9817b85583eedf4752817826ddddedf909ca",
-    "review": "patches/drl/0001 adds the unit rahost for the port; the recorded file is the patched one."
+    "sha256": "982618901d093bc53691bf89f10c19980c93e3ad143ed12c84db9f99c2919f45",
+    "review": "patches/drl/0001: with -dRAHOST, the unit rahost, which has the program's variable Application; the recorded file is the patched one."
   },
   "drl/src/drlplayerview.pas": {
-    "sha256": "3bce2b6e9d27140393caf0204dc67f4970fe3233b9cead410d6e424ed88ccbfe",
+    "sha256": "1d3e97e4f33238b4213b3ff77d1a00d19a6844a6ed72d5615f263afc8e3254a3",
     "review": "port/rahost.pas reads the inventory, equipment, character and traits from it, and adapter/sheets.ts acts in its windows (inventory, equipment, traits)."
   },
   "drl/src/drlchoiceview.pas": {

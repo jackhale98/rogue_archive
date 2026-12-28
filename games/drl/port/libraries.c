@@ -2,12 +2,13 @@
 /*
  * The libraries of the graphical (tiles) build, for Valkyrie's run-time
  * loaders (TLibrary: dlopen and dlsym, through port/wasm/dl.pas and
- * dynlibs.pas). On a desktop they load libSDL3, libSDL3_image and libGL and
- * look each function up by name; here those are linked into the module
- * (Emscripten's SDL 3 port, SDL3_image built from source, Emscripten's WebGL
- * 2 library) and found by name in tables written from Valkyrie's own
- * loaders (scripts/libraries.mjs). Other libraries (SDL3_mixer, FMOD, Steam)
- * are not found, as on a desktop without them.
+ * dynlibs.pas). On a desktop they load libSDL3 and libGL and look each
+ * function up by name; here those are linked into the module (Emscripten's
+ * SDL 3 port and WebGL 2 library) and found by name in tables written from
+ * Valkyrie's own loaders (scripts/libraries.mjs). Other libraries
+ * (SDL3_mixer, FMOD, Steam) are not found, as on a desktop without them.
+ *
+ * SDL 3: the port's functions, but for two about the window (sdl_port below).
  *
  * GL: Valkyrie asks libGL for glXGetProcAddress and then for each function
  * of OpenGL 3.3 core. The answer is, in order: one of the port's own
@@ -16,6 +17,7 @@
  * WebGL 2's function of that name, or a stand-in that reports the name once
  * and does nothing (desktop functions WebGL 2 lacks).
  */
+#include <SDL3/SDL.h>
 #include <emscripten/emscripten.h>
 #include <emscripten/html5_webgl.h>
 #include <stdint.h>
@@ -28,7 +30,6 @@ typedef struct {
 } ra_symbol;
 
 extern const ra_symbol ra_sdl3_symbols[];
-extern const ra_symbol ra_sdl3_image_symbols[];
 extern const ra_symbol ra_gl_absent_symbols[];
 
 /* port/webgl.js */
@@ -69,6 +70,32 @@ static const ra_symbol gl_port[] = {
     {NULL, NULL},
 };
 
+/*
+ * DRL's window is the canvas the page gives it, at the size the page says
+ * (adapter/host.ts); SDL's display is of that size too (port/webgl.js
+ * emscripten_get_screen_size).
+ */
+
+/* Valkyrie keeps the window within the usable part of the display. SDL's is
+ * the browser window in CSS pixels, but on a phone DRL's window has more
+ * pixels than that (its 80x25 text needs them; the canvas is shown smaller). */
+static bool ra_SDL_GetDisplayUsableBounds(SDL_DisplayID display, SDL_Rect *rect) {
+  return SDL_GetDisplayBounds(display, rect);
+}
+
+/* SDL would make the canvas alone fill the screen, without the page's own
+ * controls and dialogs. The site has its own full screen. */
+static bool ra_SDL_SetWindowFullscreen(SDL_Window *window, bool fullscreen) {
+  (void)window;
+  return fullscreen ? SDL_SetError("the page has its own full screen") : true;
+}
+
+static const ra_symbol sdl_port[] = {
+    {"SDL_GetDisplayUsableBounds", (void *)ra_SDL_GetDisplayUsableBounds},
+    {"SDL_SetWindowFullscreen", (void *)ra_SDL_SetWindowFullscreen},
+    {NULL, NULL},
+};
+
 static void *find(const ra_symbol *table, const char *name) {
   for (; table->name; table++)
     if (!strcmp(table->name, name)) return table->address;
@@ -94,7 +121,7 @@ static void *gl_proc_address(const char *name) {
 /* libGL's glXGetProcAddress, which Valkyrie's GL loader asks for first. */
 static void *ra_glXGetProcAddress(const char *name) { return gl_proc_address(name); }
 
-enum { LIB_SDL3 = 1, LIB_SDL3_IMAGE, LIB_GL };
+enum { LIB_SDL3 = 1, LIB_GL };
 
 static int has_prefix(const char *name, const char *prefix) {
   return !strncmp(name, prefix, strlen(prefix));
@@ -103,17 +130,16 @@ static int has_prefix(const char *name, const char *prefix) {
 void *ra_library_open(const char *name) {
   /* The names Valkyrie's loaders open on Linux (SDL3DefaultPath...). */
   if (has_prefix(name, "libSDL3.so")) return (void *)LIB_SDL3;
-  if (has_prefix(name, "libSDL3_image.so")) return (void *)LIB_SDL3_IMAGE;
   if (has_prefix(name, "libGL.so")) return (void *)LIB_GL;
   return NULL;
 }
 
 void *ra_library_symbol(void *library, const char *name) {
+  void *address;
   switch ((intptr_t)library) {
     case LIB_SDL3:
-      return find(ra_sdl3_symbols, name);
-    case LIB_SDL3_IMAGE:
-      return find(ra_sdl3_image_symbols, name);
+      address = find(sdl_port, name);
+      return address ? address : find(ra_sdl3_symbols, name);
     case LIB_GL:
       if (!strcmp(name, "glXGetProcAddress")) return (void *)ra_glXGetProcAddress;
       return gl_proc_address(name);

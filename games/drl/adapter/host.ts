@@ -112,6 +112,8 @@ export interface TilesPage {
   readonly canvasSelector: string;
   /** The window size for DRL (canvas pixels), when it starts. */
   windowSize(): { width: number; height: number };
+  /** The size windowSize gave last: DRL's window for this run. */
+  readonly window: { width: number; height: number };
   /**
    * Calls around a module instance, to track and remove what SDL adds to the
    * page: before it starts, once it draws (SDL is set up), and when it ends.
@@ -469,7 +471,7 @@ export function createHost({ post, tiles }: HostOptions): {
     postSaves();
   }
 
-  /** The graphical mode: DRL's window as large as the page shows it (settings.lua's screen size). */
+  /** The graphical mode: DRL's window as large as the page shows it (settings.lua's window size). */
   function prepareSettings(): void {
     if (!mod || !tiles) return;
     const path = `${HOME}/settings.lua`;
@@ -512,6 +514,7 @@ export function createHost({ post, tiles }: HostOptions): {
             canvas: surface.canvas,
             preinitializedWebGLContext: surface.gl,
             raConsole: presentConsole,
+            raWindow: () => tiles!.window,
             preRun: [
               (m: DrlModule) => {
                 // SDL's hints, from the environment: its canvas (SDL finds it by
@@ -519,6 +522,11 @@ export function createHost({ post, tiles }: HostOptions): {
                 if (!m.ENV) return;
                 m.ENV.SDL_EMSCRIPTEN_CANVAS_SELECTOR = tiles!.canvasSelector;
                 m.ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = tiles!.keyboardSelector;
+                // One window that DRL cannot change, as on a Steam Deck (Valkyrie's
+                // vsdlio.pas RunningUnderGamescope): its Fullscreen setting is not
+                // offered, as the canvas alone would leave the page's controls and
+                // dialogs behind; the site has its own full screen.
+                m.ENV.XDG_CURRENT_DESKTOP = 'gamescope';
               },
             ],
           }

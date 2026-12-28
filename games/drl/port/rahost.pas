@@ -5,10 +5,11 @@
   saving from any screen, keeping a save when the page goes away, and
   answering one of DRL's menus by the entry instead of by moving a cursor.
 
-  Added to the program with -Farahost, like port/wasm/ramalloc.pas: DRL's
-  own sources do not know it. Everything here is read through DRL's classes
-  (the views' fields are protected: the Peek classes below open them), and
-  written only through what DRL's own menus call.
+  Added to the program with -dRAHOST (patches/drl/0001: drl.pas names this
+  unit then, and sets its Application); DRL's other sources do not know it.
+  Everything here is read through DRL's classes (the views' fields are
+  protected: the Peek classes below open them), and written only through
+  what DRL's own menus call.
 
   The page calls these while DRL sleeps (Asyncify), between two of its
   frames; none of them waits. ra_drl_state returns JSON in ASCII: text keeps
@@ -19,6 +20,13 @@ unit rahost;
 {$mode objfpc}{$H+}
 
 interface
+
+uses drlapplication;
+
+var
+  { DRL's own, which its program declares when this unit is not in it: set
+    from the program's first line to its last. }
+  Application: TDRLApplication = nil;
 
 { The engine's state as JSON (adapter/engine.ts has its type). The text is
   the unit's: valid until the next call. }
@@ -65,9 +73,9 @@ implementation
 
 uses
   SysUtils,
-  vapp, vrlapp, vio, viotypes, vioevent, vtig, vtigio, vutil, vmath, vrltools,
+  vrlapp, vio, viotypes, vioevent, vtig, vtigio, vutil, vmath, vrltools,
   dfdata, dfitem, dfbeing, dfplayer, dflevel, dfthing, dfhof,
-  drlhooks, drlperk, drlbase, drlio, drlapplication, drlcommand, drlkeybindings,
+  drlhooks, drlperk, drlbase, drlio, drlcommand, drlkeybindings,
   drlplayerview, drlchoiceview, drlconfirmview, drlmoreview, drlmessagesview,
   drlassemblyview, drlhelpview, drlhelp, drlpagedview, drlrankupview,
   drlplotview, drlmainmenuview, drlhudviews, drlingamemenuview,
@@ -177,7 +185,7 @@ end;
 function CurrentRuntime: TDRLRuntime;
 begin
   Result := nil;
-  if (Application = nil) or not (Application is TRLApplication) then Exit;
+  if Application = nil then Exit;
   if PeekApplication(Application).Runtime is TDRLRuntime then
     Result := TDRLRuntime(PeekApplication(Application).Runtime);
 end;
@@ -284,6 +292,7 @@ begin
       AddText('name', iEntry.Name);
       AddText('quote', iEntry.Quote);
       AddText('desc', iEntry.Desc);
+      if iEntry.Tags <> '' then AddText('tags', iEntry.Tags);
       if iEntry.Requires <> '' then AddText('requires', iEntry.Requires);
       if iEntry.Blocks <> '' then AddText('blocks', iEntry.Blocks);
       AddNumber('level', iEntry.Value);

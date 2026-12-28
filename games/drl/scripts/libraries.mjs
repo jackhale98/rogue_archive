@@ -3,25 +3,24 @@
  * Writes the symbol tables of the graphical build's libraries (a C file
  * linked with port/libraries.c) from FPC Valkyrie's own library loaders:
  *
- * - SDL 3 and SDL3_image: every name `libs/vsdl3library.pas` and
- *   `libs/vsdl3imagelibrary.pas` load (`GetSymbol('...')`), as the address of
- *   the function the module is linked with (Emscripten's SDL 3 port, our
- *   SDL3_image build). A name the library does not export (its own `.sym`
- *   list) is an error: the loader would stop on it.
+ * - SDL 3: every name `libs/vsdl3library.pas` loads (`GetSymbol('...')`), as
+ *   the address of the function the module is linked with (Emscripten's SDL 3
+ *   port). A name SDL does not export (its own `.sym` list) is an error: the
+ *   loader would stop on it.
  * - GL: for each function `libs/vgl*vars.inc` declares, a stand-in with the
  *   same WebAssembly signature, used only when WebGL 2 has no such function
  *   (desktop GL's glPolygonMode, glTexImage1D...): it reports the name once
  *   and does nothing. A call through a pointer with another signature would
  *   trap, so the signature is the Pascal declaration's.
  *
- *   node libraries.mjs <fpcvalkyrie> <SDL source> <SDL_image source> <output.c>
+ *   node libraries.mjs <fpcvalkyrie> <SDL source> <output.c>
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const [valkyrie, sdl, sdlImage, output] = process.argv.slice(2);
+const [valkyrie, sdl, output] = process.argv.slice(2);
 if (!output) {
-  console.error('usage: libraries.mjs <fpcvalkyrie> <SDL source> <SDL_image source> <output.c>');
+  console.error('usage: libraries.mjs <fpcvalkyrie> <SDL source> <output.c>');
   process.exit(2);
 }
 
@@ -48,9 +47,8 @@ function table(name, symbols, exports, library) {
 }
 
 const sdlSymbols = loaded('vsdl3library.pas');
-const imageSymbols = loaded('vsdl3imagelibrary.pas');
-if (sdlSymbols.length < 100 || imageSymbols.length < 5) {
-  console.error('error: found too few names in the SDL loaders');
+if (sdlSymbols.length < 100) {
+  console.error('error: found too few names in the SDL loader');
   process.exit(1);
 }
 
@@ -86,19 +84,11 @@ const lines = [
   '#include <stddef.h>',
   '#include <stdint.h>',
   '#include <SDL3/SDL.h>',
-  '#include <SDL3_image/SDL_image.h>',
   '',
   'typedef struct { const char *name; void *address; } ra_symbol;',
   'void ra_gl_absent(const char *name);',
   '',
   ...table('ra_sdl3_symbols', sdlSymbols, exported(join(sdl, 'src/dynapi/SDL_dynapi.sym')), 'SDL 3'),
-  '',
-  ...table(
-    'ra_sdl3_image_symbols',
-    imageSymbols,
-    exported(join(sdlImage, 'src/SDL_image.sym')),
-    'SDL3_image',
-  ),
   '',
 ];
 for (const f of gl) {
@@ -110,6 +100,4 @@ lines.push('', 'const ra_symbol ra_gl_absent_symbols[] = {');
 for (const f of gl) lines.push(`  {"${f.name}", (void *)absent_${f.name}},`);
 lines.push('  {NULL, NULL},', '};', '');
 writeFileSync(output, lines.join('\n'));
-console.log(
-  `libraries: ${sdlSymbols.length} SDL 3, ${imageSymbols.length} SDL3_image, ${gl.length} GL declarations`,
-);
+console.log(`libraries: ${sdlSymbols.length} SDL 3, ${gl.length} GL declarations`);

@@ -896,7 +896,6 @@
       "title": "DRL",
       "subtitle": "Formerly DoomRL",
       "description": "A 90s shooter turned into a turn-based roguelike, with shotguns, chainsaws and demons from the moons of Mars down to Hell. A run fits in a coffee break.",
-      "notice": "DRL 0.10.13 is on its way here. It can't open games in progress from 0.10.12, so finish yours before it arrives.",
       "status": "experimental",
       "priority": 7,
       "effort": "medium-high",
@@ -908,7 +907,7 @@
         "repository": "https://github.com/chaosforgeorg/drl"
       },
       "license": {
-        "code": "GPL-2.0 (DRL); MIT (FPC Valkyrie, Lua 5.1); FreePascal's run-time library (LGPL with a static-linking exception); Tiles display only: zlib (SDL 3, SDL3_image)",
+        "code": "GPL-2.0 (DRL); MIT (FPC Valkyrie, Lua 5.1); FreePascal's run-time library (LGPL with a static-linking exception); Tiles display only: zlib (SDL 3)",
         "assets": "The game data from upstream's repository (Lua scripts, help, ASCII art; GPL-2.0). The Tiles display ships upstream's sprites, title art and bitmap font, CC BY-SA 4.0 (art by Derek Yu, modified and extended by Łukasz Śliwiński), unmodified, with attribution and the licence text; the Text display does not download them. Music and sounds are not in upstream's repository and are not shipped.",
         "report": "games/drl/LICENSES.md"
       },
@@ -920,8 +919,8 @@
       },
       "tags": ["Action", "Turn-based"],
       "glyph": "D",
-      "version": "0.10.12c",
-      "sourceRevision": "501db3060829e89610f5880079e0d5791df6999a",
+      "version": "0.10.13b",
+      "sourceRevision": "432ec28f9f282811f50dc58635a4c4fde7fc5b83",
       "renderMode": "terminal-fit",
       "saves": {
         "local": true,
@@ -932,7 +931,7 @@
       "runtimeManifest": "runtime/drl/runtime-manifest.json",
       "about": [
         "Kornel Kisielewicz of ChaosForge began DoomRL in 2002 as a turn-based fan game of the 1993 shooter, written in FreePascal. It was renamed DRL in 2016 and its source released under the GPL. ChaosForge went on to make Jupiter Hell, a 3D spiritual successor, and has since returned to DRL itself; the game stays free. Its own feature list starts with “corner-shooting, shotgun-scouting, gift-dropping, weapon unloading and of course, DIAGONAL MOVEMENT”.",
-        "This port compiles DRL 0.10.12c and ChaosForge's FPC Valkyrie library from their source to WebAssembly with FreePascal's development compiler, and Lua 5.1 with Emscripten. DRL's own code has one small change, which lets it save while the game goes on. It plays DRL's console mode, as in a terminal (\"drl --console\"), or, with the Tiles display (the game's settings), DRL's own graphical mode: its sprites, lighting and mouse, drawn with WebGL 2 through Emscripten's SDL 3. No sound. It runs entirely in your browser: no server and no account."
+        "This port compiles DRL 0.10.13b and ChaosForge's FPC Valkyrie library from their source to WebAssembly with FreePascal's development compiler, and Lua 5.1 with Emscripten. DRL's own code has one small change, which lets it save while the game goes on. It plays DRL's console mode, as in a terminal (\"drl --console\"), or, with the Tiles display (the game's settings), DRL's own graphical mode: its sprites, lighting and mouse, drawn with WebGL 2 through Emscripten's SDL 3. No sound. It runs entirely in your browser: no server and no account."
       ],
       "controlsSummary": [
         {
@@ -986,9 +985,9 @@
       ],
       "knownLimitations": [
         "No music or sound (upstream does not publish them in its repository). Tiles: DRL's graphical mode runs on the page's main thread with WebGL 2 (needed: browsers without it can use Text); its window is sized when DRL starts, so after turning a phone or resizing, the picture is fitted with bars until DRL is started again; on an upright phone its 80-column text is small (the status band and dock repeat the essentials); no pinch zoom (DRL's own Settings change its tile and font scales).",
-        "The Display setting applies the next time DRL starts. Playing downloads only the display you chose: Tiles about 9 MB (4 MB compressed), Text about 5 MB (1.5 MB compressed), which also needs less memory. The size on this page, and a download for offline play, cover both.",
+        "The Display setting applies the next time DRL starts. Playing downloads only the display you chose: Tiles about 9 MB (4 MB compressed), Text about 5 MB (1.6 MB compressed), which also needs less memory. The size on this page, and a download for offline play, cover both.",
         "As in a terminal, the console reads no Shift or Ctrl with the arrow keys: Shift+direction (run) and Ctrl+direction (move the target) do nothing, as in upstream's Linux console; use , then a direction to run, and targeting mode to aim. DRL's console has no mouse (its graphical mode, the Tiles display, has).",
-        "Saved games do not move to or from desktop DRL: DRL's save format records word-sized values, which differ between 64-bit desktops and WebAssembly (32-bit). The DRL folder can be exported and imported back here.",
+        "Games in progress from DRL 0.10.12 do not open in 0.10.13 (upstream's save format changed): Continue game says so, and offers to delete the old save or keep it. Scores, statistics and settings carry over. Saved games do not move to or from desktop DRL: DRL's save format records word-sized values, which differ between 64-bit desktops and WebAssembly (32-bit). The DRL folder can be exported and imported back here.",
         "Built with FreePascal's development branch (its WebAssembly target is not in a release yet), with one compiler fix of ours (patches/fpc).",
         "DRL cannot save while a trait waits to be chosen or a question to be answered: leaving, or a page the browser closes, then goes back to its last save (at the latest the start of the level)."
       ],

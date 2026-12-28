@@ -41,6 +41,8 @@ export interface EngineTrait {
   name: string;
   quote: string;
   desc: string;
+  /** What kind of trait it is: "[{!Tag}, {!Tag}]". */
+  tags?: string;
   requires?: string;
   blocks?: string;
   /** Levels taken. */

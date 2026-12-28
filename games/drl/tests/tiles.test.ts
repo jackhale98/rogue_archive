@@ -121,19 +121,21 @@ describe("DRL's window", () => {
       width: 20,
       height: 42,
     });
+    // 1600x900: DRL wants it doubled there, but 25 rows of 38 pixels are 950.
+    expect(consoleCell({ width: 1600, height: 900 }, 0, 0)).toEqual({ x: 400, y: 0, width: 10, height: 36 });
   });
 
   it("sets the window in DRL's settings and keeps the rest", () => {
     const settings =
-      '-- this file is auto-generated, edit at own risk\nconfiguration = {\n  config_version = 0,\n  screen_width = 0,\n  screen_height = 0,\n  fullscreen = true,\n  glow_fx = true,\n}\n';
+      '-- this file is auto-generated, edit at own risk\nconfiguration = {\n  config_version = 0,\n  window_width = 0,\n  window_height = 0,\n  fullscreen = true,\n  glow_fx = true,\n}\n';
     const out = settingsForWindow(settings, { width: 1280, height: 756 });
-    expect(out).toContain('  screen_width = 1280,');
-    expect(out).toContain('  screen_height = 756,');
-    expect(out).toContain('  fullscreen = false,');
+    expect(out).toContain('  window_width = 1280,');
+    expect(out).toContain('  window_height = 756,');
+    expect(out).toContain('  fullscreen = true,');
     expect(out).toContain('  glow_fx = true,');
     expect(out.startsWith('-- this file is auto-generated')).toBe(true);
     expect(settingsForWindow(null, { width: 820, height: 1670 })).toBe(
-      'configuration = {\n  screen_width = 820,\n  screen_height = 1670,\n  fullscreen = false,\n}\n',
+      'configuration = {\n  window_width = 820,\n  window_height = 1670,\n}\n',
     );
   });
 });

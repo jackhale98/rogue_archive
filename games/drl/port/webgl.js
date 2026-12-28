@@ -43,6 +43,17 @@ addToLibrary({
   // host picks the canvas's resolution and its CSS size (adapter/tiles.ts).
   emscripten_get_device_pixel_ratio: () => 1,
 
+  // The display DRL's window is on, from which DRL picks its automatic font,
+  // tile and minimap scales (drlgfxio.pas RecalculateScaling): as large as
+  // the window the host gives it (adapter/host.ts), so that the scales suit
+  // the window. The screen itself says nothing about the area the game has
+  // on the page, nor about the canvas's pixels.
+  emscripten_get_screen_size: (width, height) => {
+    const size = Module['raWindow']();
+    HEAP32[width >> 2] = size.width;
+    HEAP32[height >> 2] = size.height;
+  },
+
   // SDL_Delay, Valkyrie's pace between frames (TSDLIODriver.Sleep), goes
   // through the host like FreePascal's own sleeps (poll_oneoff in
   // port/wasi-emscripten.js): there it reads DRL's state and lets it save.

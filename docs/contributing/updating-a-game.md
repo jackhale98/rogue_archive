@@ -19,7 +19,7 @@ Never update automatically because upstream has new commits. An update is one re
 | HyperRogue | One format since 2011; scores and games kept with an Orb of Safety by 13.1p open in 13.1s (`e2e/hyperrogue.spec.ts`) |
 | DCSS | Same `TAG_MAJOR_VERSION` (34 in 0.34 and 0.35): older saves are converted when they are opened, and cannot go back |
 | Brogue CE | Only the same minor version (see below) |
-| DRL | Only the same `VERSION_ENGINE_SAVE` and `VERSION_MODULE_SAVE` (`bin/data/*/main.lua`): 0.10.13 refuses 0.10.12's |
+| DRL | Only the same `VERSION_ENGINE_SAVE` and `VERSION_MODULE_SAVE` (`bin/data/*/main.lua`): 0.10.13 refuses 0.10.12's (Continue game then offers to delete the save or keep it; checked) |
 
 ## Brogue CE specifically
 

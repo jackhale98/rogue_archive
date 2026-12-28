@@ -105,15 +105,14 @@ export function consoleGrid(raw: Uint32Array, cols = CONSOLE_COLS): Grid | null 
 
 /**
  * settings.lua (Valkyrie's configuration, `key = value,` lines) with DRL's
- * window set to the size the page gives it, windowed: DRL sizes its window
- * once, from these, when it starts (drlgfxio.pas). The rest of the player's
- * settings stay as they are; without the file, DRL's defaults apply to them.
+ * window set to the size the page gives it: DRL sizes its window from these
+ * when it starts (vsdlio.pas CreateWindow). The rest of the player's settings
+ * stay as they are; without the file, DRL's defaults apply to them.
  */
 export function settingsForWindow(text: string | null, size: { width: number; height: number }): string {
   const values: Record<string, string> = {
-    screen_width: String(Math.round(size.width)),
-    screen_height: String(Math.round(size.height)),
-    fullscreen: 'false',
+    window_width: String(Math.round(size.width)),
+    window_height: String(Math.round(size.height)),
   };
   if (!text || !/configuration\s*=\s*\{/.test(text))
     return `configuration = {\n${Object.entries(values)
@@ -132,7 +131,8 @@ export function settingsForWindow(text: string | null, size: { width: number; he
 /**
  * The window (canvas pixels) for a page area (CSS pixels): one pixel a CSS
  * pixel, as DRL picks its own tile and font scales from the window size
- * (drlgfxio.pas RecalculateScaling: larger on large windows); more where the
+ * (drlgfxio.pas RecalculateScaling: larger on large displays, and the
+ * display is the window here, port/webgl.js); more where the
  * area is smaller than DRL's 80x25 interface, which then fits it; the canvas
  * is shown at the area's size (sharp-edged, the art is pixel art).
  */
@@ -153,15 +153,16 @@ export function windowFor(area: { width: number; height: number }): {
  * column; its rows are spaced to fill the window's height
  * (drlgfxio.pas CalculateConsoleParams: line space = (height - 25 x 19 x
  * multiplier) div 25 div multiplier); the multiplier is 2 on windows of at
- * least 1600x900, else 1 (RecalculateScaling, font_multiplier 0: DRL's
- * default).
+ * least 1600x900 where the doubled text fits, else 1 (RecalculateScaling,
+ * font_multiplier 0: DRL's default).
  */
 export function consoleCell(
   window: { width: number; height: number },
   x: number,
   y: number,
 ): { x: number; y: number; width: number; height: number } {
-  const multiplier = window.width >= 1600 && window.height >= 900 ? 2 : 1;
+  const fits = window.height >= 2 * CONSOLE_ROWS * FONT_HEIGHT;
+  const multiplier = window.width >= 1600 && window.height >= 900 && fits ? 2 : 1;
   const width = FONT_WIDTH * multiplier;
   const left = Math.trunc((window.width - CONSOLE_COLS * width) / 2);
   const lineSpace = Math.max(

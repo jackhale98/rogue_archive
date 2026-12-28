@@ -468,7 +468,10 @@ function mainSheet(top: EngineMainMenu): Omit<GameSheet, 'id'> | null {
     case 'savecompat':
       return {
         title: 'The saved game does not fit',
-        text: ['It was saved by another version of DRL, or with other mods, and cannot be continued here.'],
+        text: [
+          'It was saved by another version of DRL, or with other mods, and cannot be continued here.',
+          'Delete it to start a new game: your scores, statistics and settings stay.',
+        ],
         actions: [{ id: '1', label: 'Delete it', destructive: true }],
         cancel: 'Keep it',
         size: 'question',
@@ -734,9 +737,13 @@ function quickCard(item: EngineItem, state: EngineState): Omit<GameSheet, 'id'> 
 }
 
 function traitCard(trait: EngineTrait, choose: boolean | undefined): Omit<GameSheet, 'id'> {
+  // DRL's own form for the tags: "[health]".
+  const subtitle = [trait.level > 0 ? `Level ${trait.level}` : '', plainText(trait.tags ?? '')]
+    .filter(Boolean)
+    .join(' ');
   return {
     title: plainText(trait.name),
-    ...(trait.level > 0 ? { subtitle: `Level ${trait.level}` } : {}),
+    ...(subtitle ? { subtitle } : {}),
     text: [
       ...(trait.quote ? [parseTags(`{Y${trait.quote}}`), ''] : []),
       ...textLines(trait.desc),
