@@ -349,6 +349,8 @@ class BrogueAdapter implements GameAdapter {
         { id: 'save', label: 'Save and leave', primary: true },
         { id: 'leave', label: 'Leave (kept as LastGame)' },
       ],
+      // persist() and exports write the game up to now into LastGame.
+      saved: true,
     };
   }
 
