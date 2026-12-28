@@ -353,6 +353,8 @@ export interface GameSettingDescriptor {
   default: string | number;
   /** When the change takes effect. */
   appliesOn: 'immediately' | 'next-launch';
+  /** The option that needs the least memory: the shell offers it after the browser closed the game. */
+  lowMemory?: string | number;
 }
 
 export interface GameCapabilities {
@@ -391,6 +393,12 @@ export interface GameExitPrompt {
   /** How saving works for this game, now: a sentence or two. */
   message: string;
   options: readonly GameExitOption[];
+  /**
+   * The game in progress is already kept: `persist()` writes it and
+   * `exportSaves()` includes it. Without this the shell warns that an export,
+   * or closing the page, leaves it out.
+   */
+  saved?: boolean;
 }
 
 /** Implemented by every game package. */
@@ -441,6 +449,12 @@ export interface GameAdapter {
   cycleView?(): string;
   exportSaves?(): Promise<SaveFile[]>;
   importSaves?(files: SaveFile[]): Promise<void>;
+  /**
+   * Whether importing a file replaces the one of the same path here (true), or
+   * keeps both, the imported one under a new name (false, the default). The
+   * shell asks before anything is replaced.
+   */
+  replacesOnImport?(path: string): boolean;
   shutdown(): Promise<void>;
 }
 
