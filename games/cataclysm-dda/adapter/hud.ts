@@ -28,8 +28,8 @@ display:flex;flex-wrap:wrap;gap:0 .75rem;min-height:2.75rem;align-content:center
 .cdda-messages{position:absolute;box-sizing:border-box;margin:0;padding:.25rem .5rem;pointer-events:none;
 border-radius:.5rem;background:rgb(0 0 0/.6);color:#d8d8d8;font:.8125rem/1.35 ui-monospace,Menlo,monospace}
 .cdda-messages p{margin:0;white-space:pre-wrap}
-.cdda-messages:not([data-now]) p:not(:last-child){opacity:.8}
-@media(max-height:430px){.cdda-messages[data-now]{column-count:2;column-gap:1rem}}`;
+.cdda-messages[data-kind=log] p:not(:last-child){opacity:.8}
+@media(max-height:430px){.cdda-messages[data-kind=prose]{column-count:2;column-gap:1rem}}`;
 
 /** The game's dark blue and dark grey are hard to read this small, on black. */
 const LIGHTER: Record<string, string> = {
@@ -113,12 +113,15 @@ export class Hud {
     );
   }
 
-  /** The latest messages, oldest first, with the game's colour tags; or (`now`) what the game says here. */
-  setMessages(texts: readonly string[], now = false): void {
-    const key = `${now}${texts.join('\n')}`;
+  /**
+   * The latest messages, oldest first, with the game's colour tags; or what the game says here: `now`,
+   * or `prose`, which may stand in columns (a panel with bars may not).
+   */
+  setMessages(texts: readonly string[], kind: 'log' | 'now' | 'prose' = 'log'): void {
+    const key = `${kind}${texts.join('\n')}`;
     if (key === this.#messages) return;
     this.#messages = key;
-    this.messages.toggleAttribute('data-now', now);
+    this.messages.dataset.kind = kind;
     this.messages.hidden = texts.length === 0;
     this.messages.replaceChildren(
       ...texts.map((text) => {

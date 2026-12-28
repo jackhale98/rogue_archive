@@ -414,7 +414,7 @@ Cataclysm has more commands and more screens than any other game here, so its ph
 - **Sideways** the controls stand left and right of the game, and its screens are large enough to read as they are; what a long description says of a place is in two columns.
 - The game's **Display** setting (Tiles, or Text for less memory) is in its menu (the gear); it sets the game's own Use tiles options at the next start.
 
-Seen in Chromium with touch emulation (393×660 and 852×330). **Known limits:** the game's note of what goes on while time passes ("Waiting…") is partly under the page's tools; the sidebar's text is small when it is opened; the screen is black for a moment when one of the game's own screens opens or closes, because the game's window changes its size.
+Seen in Chromium with touch emulation (393×660 and 852×330). **Known limits:** the game's note of what goes on while time passes ("Waiting…") is partly under the page's tools; while aiming a strip of the game's own panel covers the right edge of the map; the sidebar's text is small when it is opened; the screen is black for a moment when one of the game's own screens opens or closes, because the game's window changes its size.
 
 ## Shared touch components (`apps/web/src/features/game-shell/TouchControls.tsx`)
 

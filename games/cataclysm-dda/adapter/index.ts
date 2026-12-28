@@ -1255,7 +1255,8 @@ class CataclysmAdapter implements GameAdapter {
         ? directionPrompt(this.#screenText().split('\n'))
         : null;
     if (shown === 'status') hud.setMessages([]);
-    else hud.setMessages(now ?? this.#recentMessages(HUD_MESSAGES).map(([, text]) => text), !!now);
+    else if (now) hud.setMessages(now, state.context === 'LOOK' ? 'prose' : 'now');
+    else hud.setMessages(this.#recentMessages(HUD_MESSAGES).map(([, text]) => text));
   }
 
   /** What the game writes in the sidebar's place (what the cursor is on). */
