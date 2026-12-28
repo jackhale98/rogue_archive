@@ -107,11 +107,14 @@ describe('NetHack questions as dialogs', () => {
         item(0, '<role> <race> <gender> <alignment>', { key: 0, heading: true }),
         item(1, '', { key: 0, heading: true }),
         item(2, 'an Archeologist'),
+        item(3, 'Random', { key: 42, selected: true }),
       ],
     };
     const sheet = sheetFor(source({ context: 'menu', list }))!;
+    // (It opens at the first role, though NetHack's default is Random.)
+    expect(sheet.items?.some((line) => line.current)).toBe(false);
     expect(sheet.text).toEqual(['<role> <race> <gender> <alignment>']);
-    expect(sheet.items?.map((line) => line.label)).toEqual(['an Archeologist']);
+    expect(sheet.items?.map((line) => line.label)).toEqual(['an Archeologist', 'Random']);
   });
 
   it('marks several, counts stacks, and confirms with the menu’s own verb', () => {

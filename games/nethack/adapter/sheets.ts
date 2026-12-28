@@ -184,6 +184,8 @@ export function confirmLabel(title: string): string {
   return 'Done';
 }
 
+const RANDOM = '*'.charCodeAt(0);
+
 const keyName = (key: number): string | undefined =>
   key > 32 && key < 127 ? String.fromCharCode(key) : undefined;
 
@@ -226,7 +228,8 @@ function menuSheet(source: SheetSource, options: SheetOptions): GameSheet {
               ? { max: item.max, count: !item.selected ? 0 : item.count < 0 ? item.max : item.count }
               : {}),
           }
-        : list.how === PICK_ONE && item.selected
+        : // (Not "Random", the default of the creation menus: the list would open at its end.)
+          list.how === PICK_ONE && item.selected && item.key !== RANDOM
           ? { current: true }
           : {}),
       // (A line to read among the choices.)
