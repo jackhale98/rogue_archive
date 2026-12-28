@@ -235,7 +235,7 @@ describe('DCSS lists as dialogs', () => {
     tag: 'inventory',
     flags: 2360140,
     title: {
-      text: `<white>Drop what? (Left/Right to switch category) 5/52 gear slots (_ for help)${chosen && ' 1 item'}`,
+      text: `<white>Drop what? (Left/Right/Tab to switch category) 5/52 gear slots (_ for help)${chosen && ' 1 item'}`,
     },
     more: `<lightgrey>[<white>Up<lightgrey>|<white>Down<lightgrey>] select  [<white>Esc<lightgrey>] exit\n<lightgrey>Letters toggle    [<white>.<lightgrey>|<white>Space<lightgrey>] toggle selected    ${chosen && '[<white>Enter<lightgrey>] accept (1 chosen)'}<lightgrey>  <lightgrey>[<white>XXX<lightgrey>]<lightgrey>`,
     items: [

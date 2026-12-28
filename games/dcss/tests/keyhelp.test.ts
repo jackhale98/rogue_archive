@@ -60,7 +60,7 @@ describe("DCSS's own key help as buttons", () => {
       title: 'Quiver which action?',
       keys: [{ key: '-', label: 'Clear' }],
     });
-    expect(parseTitle('<white>Gear: 1/52 gear slots    (Left/Right to switch category)').title).toBe(
+    expect(parseTitle('<white>Gear: 1/52 gear slots    (Left/Right/Tab to switch category)').title).toBe(
       'Gear: 1/52 gear slots',
     );
   });

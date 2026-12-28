@@ -83,11 +83,16 @@ const DIGITS = /\(0-9/;
 const QUANTITY = /\bhow many\b/i;
 /** Lines that say how to leave, or that nothing else counts. */
 const LEAVING = /^\s*(?:Anything else - Cancel|Press any other key)/i;
+/** DCSS puts short messages on one line: " t - Shout! Anything else - Cancel." */
+const JOINED = /\s+(?=Anything else - Cancel)/;
 const ASKS = /\?\s*(?:\([^()]*(?:\([^()]*\)[^()]*)*\))?\s*$/;
 
 /** Reads the lines printed since the player's last key; null when they ask nothing. */
 export function readPrompt(printed: readonly string[]): Prompt | null {
-  const lines = printed.map((line) => line.trimEnd()).filter((line) => line.trim());
+  const lines = printed
+    .flatMap((line) => line.split(JOINED))
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim());
   if (!lines.length) return null;
   const choices: PromptChoice[] = [];
   const add = (found: PromptChoice[]) => {

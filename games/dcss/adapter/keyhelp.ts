@@ -122,7 +122,7 @@ export function parseTitle(title: string): { title: string; keys: KeyHint[] } {
       },
     )
     // (Said by buttons, and by a row of the list.)
-    .replace(/\s*\((?:Left\/Right to switch category|_ for help|- for none)\)/g, '')
+    .replace(/\s*\((?:Left\/Right(?:\/Tab)? to switch category|_ for help|- for none)\)/g, '')
     .trim();
   return { title: rest, keys };
 }

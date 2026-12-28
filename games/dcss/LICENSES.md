@@ -8,7 +8,7 @@ This report covers every file the DCSS port distributes from the public site. It
 
 | Component | Origin | Version | License | Shipped? | Notes |
 |---|---|---|---|---|---|
-| Game source code (`crawl-ref/source`) | https://github.com/crawl/crawl | `0.34.1` @ `1eebc1a2892e1c89776a0d7a10691f8dac8d9796` | GPL-2.0-or-later (`LICENSE`), with the exceptions upstream lists: BSD (`MSVC/stdint.h`; contributions by Steve Noonan and Jesse Luehrs), public domain / CC0 (`perlin.cc/h`, most tiles), MIT (`json.cc/h`, `worley.cc/h`) | Yes, compiled into `crawl.wasm.gzip` / `crawl.mjs` | Unmodified; no patches. Built by upstream's own Makefile. |
+| Game source code (`crawl-ref/source`) | https://github.com/crawl/crawl | `0.35.0` @ `c5371359e89cfeca8e81a352f17019da98ac79e1` | GPL-2.0-or-later (`LICENSE`), with the exceptions upstream lists: BSD (`MSVC/stdint.h`; contributions by Steve Noonan and Jesse Luehrs), public domain / CC0 (`perlin.cc/h`, most tiles), MIT (`json.cc/h`, `worley.cc/h`) | Yes, compiled into `crawl.wasm.gzip` / `crawl.mjs` | Unmodified; no patches. Built by upstream's own Makefile. |
 | Game data (`dat/`, `docs/`, `settings/`, laid out by upstream's `install-data`) | Same | Same | GPL-2.0-or-later | Yes, as `crawl-data.data.gzip` | Unmodified. |
 | Lua 5.1 (`contrib/lua`, submodule) | https://github.com/crawl/crawl-lua | pinned by upstream | MIT (`docs/license/lualicense.txt`) | Yes (in the binary) | |
 | SQLite (`contrib/sqlite`) | https://github.com/crawl/crawl-sqlite | pinned by upstream | Public domain | Yes (in the binary) | |
@@ -41,4 +41,4 @@ The upstream WebTiles client is designed to render only what the game sends it. 
 
 ## Contribution policy
 
-DCSS's `crawl-ref/docs/develop/contribution-process.md` does not address how contributions are authored as of `0.34.1`. This port needs **no** upstream changes, and none have been proposed upstream. Re-read the policy before proposing any.
+DCSS's `crawl-ref/docs/develop/contribution-process.md` does not address how contributions are authored as of `0.35.0`. This port needs **no** upstream changes, and none have been proposed upstream. Re-read the policy before proposing any.

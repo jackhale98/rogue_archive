@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import {
   backToMap,
@@ -5,6 +6,7 @@ import {
   createByTaps,
   dcssContext,
   dcssEngine,
+  dcssPlayer,
   startCharacter,
   waitForContext,
 } from './dcss-helpers.ts';
@@ -104,12 +106,11 @@ test('DCSS phone: spells, places, orders, letters, a search and saving, each as 
   await page.keyboard.press('Escape');
   await backToMap(page);
 
-  // Orders: one key each, from the question's own words.
+  // Orders: one key each, from the question's own words. (With no allies around, only a shout.)
   await page.keyboard.press('t');
   await waitForContext(page, 'prompt');
   await expect(sheet.getByRole('heading', { name: 'What are your orders?' })).toBeVisible();
-  await expect(sheet.getByRole('button', { name: /Stop attacking/ })).toBeVisible();
-  await tapInSheet(page, /Guard the area/);
+  await tapInSheet(page, /Shout!/);
   await backToMap(page);
 
   // Changing letters: which kind, then the game's own list of items.
@@ -268,8 +269,7 @@ test('DCSS phone: with menus as the game draws them, the dock has their keys and
   // A one-key question: a button for each key it names.
   await page.keyboard.press('t');
   await waitForContext(page, 'prompt');
-  await expect(dock.getByRole('button', { name: /^Guard the area/ })).toBeVisible();
-  await expect(dock.getByRole('button', { name: /^Stop attacking/ })).toBeVisible();
+  await expect(dock.getByRole('button', { name: 'Shout!', exact: true })).toBeVisible();
   await dock.getByRole('button', { name: /^Cancel/ }).tap();
   await backToMap(page);
 
@@ -294,4 +294,40 @@ test('DCSS phone: with menus as the game draws them, the dock has their keys and
   await expect(sheet.getByRole('heading', { name: 'Skills' })).toBeVisible();
   await tapInSheet(page, 'Close');
   await backToMap(page);
+});
+
+test('DCSS phone: a game of the release before is offered, kept on No, and goes on after Yes', async ({
+  page,
+}) => {
+  // 880 turns with DCSS 0.34.1 in this port.
+  const save = [...readFileSync(new URL('../games/dcss/tests/fixtures/Elder-0.34.1.cs', import.meta.url))];
+  await page.goto('?debug=1#/play/dcss');
+  await waitForContext(page, 'launcher');
+  await page.evaluate(async (bytes) => {
+    const { adapter } = (
+      window as unknown as {
+        __rogueArchive: {
+          adapter: { importSaves(files: { path: string; bytes: Uint8Array }[]): Promise<void> };
+        };
+      }
+    ).__rogueArchive;
+    await adapter.importSaves([{ path: 'saves/Elder.cs', bytes: new Uint8Array(bytes) }]);
+  }, save);
+  await page.reload();
+  const elder = page.getByRole('button', { name: /Elder/ }).first();
+  const sheet = gameSheet(page);
+  const question = sheet.getByRole('heading', { name: /previous release of Crawl \(0\.34\.1\)/ });
+  await elder.tap();
+  await expect(question).toBeVisible();
+  await tapInSheet(page, 'No');
+  await waitForContext(page, 'launcher');
+  await elder.tap();
+  await expect(question).toBeVisible();
+  await tapInSheet(page, 'Yes');
+  await backToMap(page);
+  const player = (await dcssPlayer(page)) as { xl: number; depth: number; turn: number };
+  expect(player).toMatchObject({ xl: 2, depth: 2 });
+  const { turn } = player;
+  await page.keyboard.press('s');
+  await expect.poll(async () => (await dcssPlayer(page)).turn).toBeGreaterThan(turn);
 });

@@ -49,7 +49,7 @@ export function keyInput(spec: KeySpec): KeyInput {
 const key = (char: string): KeySpec => ({ key: char });
 const ctrl = (letter: string): KeySpec => ({ key: letter, code: `Key${letter.toUpperCase()}`, ctrl: true });
 
-/** DCSS 0.34's commands with their default keys (cmd-keys.h). */
+/** DCSS 0.35's commands with their default keys (cmd-keys.h). */
 export const DCSS_COMMANDS: readonly DcssCommand[] = [
   // Movement: the vi keys. The pad sends these; Shift (or the Run latch) runs.
   { id: 'move-nw', label: 'Move up-left', shortcut: 'y', keys: key('y'), category: 'Movement' },

@@ -10,7 +10,7 @@ Dungeon Crawl Stone Soup already has a browser front end: **WebTiles**, the clie
 │  · status band (hud.ts)               │ Message│  · IDBFS saves (/saves)      │
 │  · follows messages (state.ts)  ◄─────┼────────┤  · joins/splits messages    │
 │  · touch commands (input.ts)          │        │                              │
-│  ┌─────────────── iframe ───────────┐ │        │ crawl.wasm (DCSS 0.34.1,     │
+│  ┌─────────────── iframe ───────────┐ │        │ crawl.wasm (DCSS 0.35.0,     │
 │  │ client/index.html + host.js      │ │ ─────► │   headless WebTiles)         │
 │  │ upstream game client (game/*.js) │ │ keys,  │  port/rogue-archive-         │
 │  │ jQuery, RequireJS, tile sheets   │ │ UI     │   platform.cc: the socket    │

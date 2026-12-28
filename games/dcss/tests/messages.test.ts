@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { lightRuns } from '../adapter/hud.ts';
 import { formattedToRuns, MessageLog, PALETTE, plainText } from '../adapter/messages.ts';
 
 describe('DCSS formatted strings', () => {
@@ -50,5 +51,17 @@ describe('DCSS message log', () => {
     // Ids keep increasing, so the shell can merge.
     const ids = update!.entries.map((entry) => entry.id);
     expect(ids[2]).toBeGreaterThan(ids[1]!);
+  });
+});
+
+describe('status lights', () => {
+  it('are one colour, or the colours the game writes into them', () => {
+    expect(lightRuns({ light: 'Orb', text: '', col: 13 })).toEqual([{ text: 'Orb', color: PALETTE[13] }]);
+    // (status.cc, Xom's blessings: DCSS 0.35.)
+    expect(lightRuns({ light: '<red>B<lightred>a<yellow>t', text: '', use_html: true })).toEqual([
+      { text: 'B', color: PALETTE[4] },
+      { text: 'a', color: PALETTE[12] },
+      { text: 't', color: PALETTE[14] },
+    ]);
   });
 });

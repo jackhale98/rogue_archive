@@ -6,8 +6,8 @@
  * the client's own message pane, where prompts appear too; the shell's log
  * button has the full history.
  */
-import { PALETTE } from './messages.ts';
-import type { PlayerState } from './state.ts';
+import { formattedToRuns, PALETTE, plainText, type Run } from './messages.ts';
+import type { PlayerState, StatusLight } from './state.ts';
 
 const STYLE = `
 .dcss-hud{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;box-sizing:border-box;
@@ -33,6 +33,13 @@ const STYLE = `
 .dcss-hud__light{flex:none;padding:1px 6px;border-radius:0;background:rgba(255,255,255,.08);font-size:11px;font-weight:700;
   white-space:nowrap}
 `;
+
+/** A status light's words: most are plain text in one colour, some (Xom's blessings) have a colour per letter. */
+export function lightRuns(light: StatusLight): Run[] {
+  if (light.use_html) return formattedToRuns(light.light);
+  const color = light.col === undefined ? undefined : PALETTE[light.col & 15];
+  return [color ? { text: light.light, color } : { text: light.light }];
+}
 
 export class DcssHud {
   readonly element: HTMLDivElement;
@@ -134,8 +141,7 @@ export class DcssHud {
           el(
             'span',
             'dcss-hud__light',
-            [light.light],
-            light.col !== undefined ? { color: PALETTE[light.col & 15] ?? '' } : {},
+            lightRuns(light).map((run) => el('span', '', [run.text], run.color ? { color: run.color } : {})),
           ),
         ),
       ),
@@ -143,7 +149,7 @@ export class DcssHud {
     this.#status.setAttribute(
       'aria-label',
       `Health ${hp} of ${hpMax}${mpMax > 0 ? `, magic ${mp} of ${mpMax}` : ''}${place ? `, ${place}` : ''}${
-        lights.length ? `, ${lights.map((light) => light.text || light.light).join(', ')}` : ''
+        lights.length ? `, ${lights.map((light) => light.text || plainText(light.light)).join(', ')}` : ''
       }. Show character panel`,
     );
   }
