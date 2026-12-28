@@ -2,13 +2,18 @@ import { execFileSync } from 'node:child_process';
 import { expect, type Page } from '@playwright/test';
 
 /** The sizes (MB) of the WebAssembly memories the page still holds, after a garbage collection. Chromium only. */
-export async function engineMemories(page: Page): Promise<number[]> {
+export async function engineMemories(page: Page, step = { now: '' }): Promise<number[]> {
+  step.now = 'a session';
   const cdp = await page.context().newCDPSession(page);
   try {
+    step.now = 'HeapProfiler.enable';
     await cdp.send('HeapProfiler.enable');
+    step.now = 'HeapProfiler.collectGarbage';
     await cdp.send('HeapProfiler.collectGarbage');
+    step.now = 'Runtime.queryObjects';
     const { result } = await cdp.send('Runtime.evaluate', { expression: 'WebAssembly.Memory.prototype' });
     const { objects } = await cdp.send('Runtime.queryObjects', { prototypeObjectId: result.objectId! });
+    step.now = 'Runtime.callFunctionOn';
     const sizes = await cdp.send('Runtime.callFunctionOn', {
       objectId: objects.objectId!,
       functionDeclaration: 'function () { return this.map((memory) => memory.buffer.byteLength / 1048576); }',
@@ -88,25 +93,23 @@ export async function memoryHolders(page: Page): Promise<string[]> {
   );
 }
 
-/** What the browser is at while the page does not answer: its busiest threads, and the page's own times. */
-async function stuckReport(
-  metrics: Promise<{ metrics: { name: string; value: number }[] }>,
-): Promise<string> {
-  const page = await Promise.race([
-    metrics.then(({ metrics }) =>
-      metrics
-        .filter(({ name }) => /Duration|Timestamp|JSHeapUsedSize/.test(name))
-        .map(({ name, value }) => `${name} ${value.toFixed(1)}`)
-        .join(', '),
-    ),
-    new Promise<string>((resolve) => setTimeout(() => resolve('does not answer'), 2_000)),
-  ]);
-  const threads = execFileSync('ps', ['-eLo', 'pid,tid,pcpu,time,stat,wchan:24,comm', '--sort=-pcpu'])
-    .toString()
-    .split('\n')
-    .slice(0, 16)
-    .join('\n');
-  return `the page: ${page}\n${threads}`;
+/** What the browser is at while the page does not answer: the threads of the page's and the graphics process. */
+async function stuckReport(page: Page): Promise<string> {
+  const browser = await page.context().browser()!.newBrowserCDPSession();
+  try {
+    const { processInfo } = await browser.send('SystemInfo.getProcessInfo');
+    return processInfo
+      .filter(({ type }) => /renderer|gpu/i.test(type))
+      .map(({ type, id }) => {
+        const threads = execFileSync('ps', ['-L', '-p', String(id), '-o', 'tid,time,stat,wchan:24,comm'])
+          .toString()
+          .trimEnd();
+        return `${type} ${id}\n${threads}`;
+      })
+      .join('\n');
+  } finally {
+    await browser.detach();
+  }
 }
 
 /** Leaving a game must free its engine: a phone has no room for a second one. */
@@ -115,20 +118,19 @@ export async function expectNoEngineLeft(page: Page): Promise<void> {
   const seconds = () => ((Date.now() - left) / 1000).toFixed(1);
   let told = false;
   let asked = left;
-  const watcher = await page.context().newCDPSession(page);
-  await watcher.send('Performance.enable');
+  const step = { now: '' };
   const watch = setInterval(() => {
     if (Date.now() - asked < 4_000) return;
-    void stuckReport(watcher.send('Performance.getMetrics'))
-      .then((report) => console.log(`No answer from the page at ${seconds()} s; ${report}`))
-      .catch(() => undefined);
+    void stuckReport(page)
+      .then((report) => console.log(`No answer from the page at ${seconds()} s to "${step.now}"\n${report}`))
+      .catch((error: unknown) => console.log(`No answer from the page at ${seconds()} s`, error));
   }, 5_000);
   try {
     await expect
       .poll(
         async () => {
           asked = Date.now();
-          const memories = await engineMemories(page);
+          const memories = await engineMemories(page, step);
           // It takes a second or two. Later than that, say what it waits for, also if it goes after all.
           if (memories.length > 0 && !told && Date.now() - left > 5_000) {
             told = true;
@@ -150,9 +152,5 @@ export async function expectNoEngineLeft(page: Page): Promise<void> {
     if (Date.now() - left > 5_000) console.log(`The engine went after ${seconds()} s.`);
   } finally {
     clearInterval(watch);
-    await Promise.race([
-      watcher.detach().catch(() => undefined),
-      new Promise((resolve) => setTimeout(resolve, 1_000)),
-    ]);
   }
 }
