@@ -142,12 +142,12 @@ export async function createByTaps(page: Page): Promise<void> {
       await expect
         .poll(
           async () => {
+            if ((await dcssContext(page)) !== 'start') return true;
             if ((await options.allTextContents()).join() !== before) return true;
-            if ((await dcssContext(page)) === 'start')
-              await options
-                .first()
-                .tap({ timeout: 5000 })
-                .catch(() => undefined);
+            await options
+              .first()
+              .tap({ timeout: 5000 })
+              .catch(() => undefined);
             return false;
           },
           { timeout: 30_000, intervals: [250, 1000, 2000] },

@@ -322,7 +322,18 @@ test('NetHack phone, menus as the game draws them: an item prompt from the keybo
     await page.touchscreen.tap(at.x, at.y);
     await page.waitForTimeout(300);
   };
-  await tapLine(/a Valkyrie/);
+  // (A tap that fell between two drawings of the list is made again, as a player would.)
+  await expect
+    .poll(
+      async () => {
+        if (await lineAt(page, /dwarf/)) return true;
+        const at = await lineAt(page, /a Valkyrie/);
+        if (at) await page.touchscreen.tap(at.x, at.y);
+        return false;
+      },
+      { intervals: [1000, 2000] },
+    )
+    .toBe(true);
   await tapLine(/dwarf/);
   await dock.getByRole('button', { name: /^Yes; start game/ }).tap();
   await toMap(

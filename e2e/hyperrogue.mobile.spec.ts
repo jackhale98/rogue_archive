@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectNoEngineLeft } from './memory.ts';
+import { expectNoEngineLeft, noteEngines } from './memory.ts';
 import {
   answer,
   canvasCentre,
@@ -215,6 +215,7 @@ test('HyperRogue phone: Orb Strategy mode and the guided tour from the start men
 });
 
 test("HyperRogue phone: the game's own quit leaves, and nothing of the engine is kept", async ({ page }) => {
+  await noteEngines(page);
   await openHyperRogue(page);
   await page.getByRole('group', { name: 'Movement' }).getByRole('button', { name: /^Wait/ }).tap();
   await expect.poll(() => turns(page), { timeout: 20_000 }).toBeGreaterThan(0);

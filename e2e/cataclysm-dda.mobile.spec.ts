@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { cddaDebug, openCataclysm, waitForContext, waitForInputContext } from './cataclysm-dda-helpers.ts';
-import { expectNoEngineLeft } from './memory.ts';
+import { expectNoEngineLeft, noteEngines } from './memory.ts';
 
 test.describe.configure({ timeout: 900_000 });
 
@@ -44,6 +44,7 @@ const player = async (page: Page) => {
 };
 
 test('Cataclysm: DDA phone: a game by touch, from the game’s own menus', async ({ page }) => {
+  await noteEngines(page);
   await openCataclysm(page);
   // The main menu's tabs as buttons; without a saved game, New Game leads.
   for (const name of [/^World/, /^Settings/, /^Help/, /^Credits/, /^New Game/])
@@ -64,12 +65,17 @@ test('Cataclysm: DDA phone: a game by touch, from the game’s own menus', async
   await dock(page)
     .getByRole('button', { name: /^Inventory/ })
     .tap();
-  await expect(sheet(page)).toContainText('Items worn');
-  await sheet(page).getByRole('listitem').getByRole('button').first().tap();
-  await waitForInputContext(page, 'UILIST');
-  await expect(sheet(page).getByRole('button', { name: /wield/i })).toBeVisible();
-  await sheet(page).getByRole('button', { name: /^Back/ }).tap();
-  await waitForInputContext(page, 'INVENTORY');
+  await expect(sheet(page)).toContainText('Item hotkeys assigned');
+  const item = sheet(page).getByRole('listitem').getByRole('button').first();
+  // (Few characters start with nothing at all, not even clothes.)
+  if (!/Weight \(lbs\): 0\.0\//.test((await sheet(page).textContent()) ?? '')) {
+    await expect(sheet(page)).toContainText(/Items worn|Weapon held/i);
+    await item.tap();
+    await waitForInputContext(page, 'UILIST');
+    await expect(sheet(page).getByRole('button', { name: /wield/i })).toBeVisible();
+    await sheet(page).getByRole('button', { name: /^Back/ }).tap();
+    await waitForInputContext(page, 'INVENTORY');
+  }
   await sheet(page).getByRole('button', { name: /^Back/ }).tap();
   await waitForContext(page, 'map');
   await expect(sheet(page)).toHaveCount(0);
