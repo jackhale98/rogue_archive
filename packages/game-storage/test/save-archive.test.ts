@@ -34,6 +34,29 @@ describe('save archive', () => {
     await expect(decodeSaveArchive(tampered, 'brogue-ce')).rejects.toThrow(/Checksum mismatch/);
   });
 
+  it('names what is wrong with a damaged export', async () => {
+    const doc = JSON.parse(new TextDecoder().decode(await encodeSaveArchive(meta, files)));
+    const decode = (files: unknown) =>
+      decodeSaveArchive(new TextEncoder().encode(JSON.stringify({ ...doc, files })), 'brogue-ce');
+    const notBase64 = { ...doc.files[0], data: '***' };
+    for (const damaged of [[notBase64], [null], ['x'], []])
+      await expect(decode(damaged)).rejects.toBeInstanceOf(SaveArchiveError);
+    await expect(decode([notBase64])).rejects.toThrow(/Saved game\.broguesave cannot be read/);
+    await expect(decode([])).rejects.toThrow(/no saved files/);
+  });
+
+  it('reads back everything it agrees to write (a world of many small files)', async () => {
+    const many = Array.from({ length: 1500 }, (_, i) => ({
+      path: `save/World/map/${i}.json`,
+      bytes: new Uint8Array([i & 255]),
+      modifiedAt: 1700000000000,
+    }));
+    const archive = await decodeSaveArchive(await encodeSaveArchive(meta, many), 'brogue-ce');
+    expect(archive.files).toHaveLength(1500);
+    const tooMany = Array.from({ length: 10_001 }, (_, i) => ({ ...many[0]!, path: `f${i}` }));
+    await expect(encodeSaveArchive(meta, tooMany)).rejects.toThrow(/too many files/);
+  });
+
   it('rejects unsafe paths, duplicates and non-archives', async () => {
     const doc = JSON.parse(new TextDecoder().decode(await encodeSaveArchive(meta, files)));
     doc.files[0].path = '../escape';
