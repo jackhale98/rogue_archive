@@ -512,7 +512,9 @@ EMSCRIPTEN_KEEPALIVE int ra_state(int *out, int capacity) {
     s[RA_TOUR_SLIDE] = tour::currentslide;
     s[RA_TOUR_LAST] = (slide.flags & tour::FINALSLIDE) ? 1 : 0;
     s[RA_TOUR_COMMAND] = tour::slidecommand != "" ? 1 : 0;
-    s[RA_TOUR_GEOMETRY] = int(slide.flags & 7) + (gamestack::pushed() ? 8 : 0);
+    // Away as handleKeyTour() tells: some slides push a map of their own, in the usual geometry.
+    bool away = gamestack::pushed() && (geometry || CHANGED_VARIATION);
+    s[RA_TOUR_GEOMETRY] = int(slide.flags & 7) + (away ? 8 : 0);
   }
 #endif
   int n = capacity < RA_FIELDS ? capacity : RA_FIELDS;
