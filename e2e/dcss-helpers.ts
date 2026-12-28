@@ -98,7 +98,14 @@ export async function chooseInCreation(page: Page, option: Locator): Promise<voi
 export async function createByTaps(page: Page): Promise<void> {
   const frame = page.frameLocator('iframe.dcss-client');
   const options = frame.locator('.ui-popup .newgame-choice .button');
-  for (let i = 0; i < 12 && (await dcssContext(page)) !== 'map'; i++) {
+  for (let i = 0; i < 24 && (await dcssContext(page)) !== 'map'; i++) {
+    // Some first levels open with a message to page through.
+    if ((await dcssContext(page)) === 'more')
+      await page
+        .getByRole('group', { name: 'Actions' })
+        .getByRole('button', { name: /^Continue/ })
+        .tap({ timeout: 3000 })
+        .catch(() => undefined);
     // (The context can still read "start" for a moment after the last choice.)
     if ((await dcssContext(page)) === 'start' && (await options.first().isVisible())) {
       const before = (await options.allTextContents()).join();
