@@ -1,6 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -74,6 +74,7 @@ function serviceWorkerPrecache(): Plugin {
     closeBundle() {
       const files = [
         'manifest.webmanifest',
+        'theme.js',
         ...['assets', 'covers', 'icons'].flatMap((dir) => listFiles(outDir, dir)),
       ]
         .filter((file) => !file.endsWith('.map'))
@@ -93,8 +94,25 @@ function serviceWorkerPrecache(): Plugin {
   };
 }
 
+/**
+ * The build id of each game's runtime in public/runtime, so that the site
+ * knows which offline copies are out of date without asking the network.
+ */
+function runtimeBuilds(): Record<string, string> {
+  const root = join(import.meta.dirname, 'public/runtime');
+  if (!existsSync(root)) return {};
+  return Object.fromEntries(
+    readdirSync(root).flatMap((game) => {
+      const manifest = join(root, game, 'runtime-manifest.json');
+      if (!existsSync(manifest)) return [];
+      return [[game, (JSON.parse(readFileSync(manifest, 'utf8')) as { buildId: string }).buildId]];
+    }),
+  );
+}
+
 export default defineConfig({
   base,
+  define: { __RUNTIME_BUILDS__: JSON.stringify(runtimeBuilds()) },
   plugins: [react(), contentSecurityPolicy(), serviceWorkerPrecache()],
   worker: { format: 'es' },
   build: {
