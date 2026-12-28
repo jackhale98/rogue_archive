@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { dcssContext, startCharacter as startDcss, waitForContext as waitForDcss } from './dcss-helpers.ts';
 import { rogueContext, startRogue, waitForContext } from './rogue-helpers.ts';
 
 // What the shell does around a game in progress: Back, a second tab, a page
@@ -57,6 +58,40 @@ test('the leave dialog keeps the keyboard: no key reaches the game behind it', a
   await expect(dialog).toBeHidden();
   await page.keyboard.press('i');
   await expect.poll(() => rogueContext(page)).not.toBe('map');
+});
+
+test('closing the menu, the log or the leave dialog gives the keyboard back to the game', async ({
+  page,
+}) => {
+  // DCSS is a page of its own in a frame; the other games are drawn on a canvas.
+  await startDcss(page, 'Keys');
+  for (let i = 0; i < 4 && (await dcssContext(page)) === 'start'; i++) {
+    await page.keyboard.press('a');
+    await page.waitForTimeout(800);
+  }
+  await waitForDcss(page, 'map');
+  const closers: [string, () => Promise<void>][] = [
+    ['Escape', () => page.keyboard.press('Escape')],
+    ['its button', () => page.getByRole('button', { name: /^(Back to game|Close|Keep playing)$/ }).click()],
+  ];
+  const openers = [
+    page.getByRole('button', { name: 'Menu' }),
+    page.getByRole('button', { name: 'Message log' }),
+    page.getByRole('link', { name: 'Back to library' }),
+  ];
+  for (const opener of openers)
+    for (const [how, close] of closers) {
+      await opener.click();
+      await expect(page.locator('dialog[open]')).toBeVisible();
+      await close();
+      await expect(page.locator('dialog[open]')).toHaveCount(0);
+      await expect(page.locator('iframe.dcss-client'), how).toBeFocused();
+      // Look around, and back.
+      await page.keyboard.press('x');
+      await waitForDcss(page, 'look', 10_000);
+      await page.keyboard.press('Escape');
+      await waitForDcss(page, 'map', 10_000);
+    }
 });
 
 test('one tab per game: a second one asks, and takes over only once the first has stopped', async ({
