@@ -91,15 +91,6 @@ test('Sil-Q: tiles by MicroChasm, chosen before the game starts', async ({ page 
     ).__rogueArchive.adapter.debug;
     return { graphics: d.state.graphics, views: d.views() };
   });
-  console.log(
-    'DBG',
-    await page.evaluate(() => {
-      const d = (
-        window as unknown as { __rogueArchive: { adapter: { debug: { rowText(y: number): string } } } }
-      ).__rogueArchive.adapter.debug;
-      return [5, 10, 12].map((y) => [...d.rowText(y)].map((c) => c.charCodeAt(0).toString(16)).join(' '));
-    }),
-  );
   await page.screenshot({ path: test.info().outputPath('sil-tiles.png') });
   expect(shown).toEqual({ graphics: true, views: ['top', 'side', 'map', 'bottom'] });
   await expect.poll(() => screenText(page)).toContain('50 ft');

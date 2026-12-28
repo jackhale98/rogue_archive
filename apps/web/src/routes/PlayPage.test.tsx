@@ -227,8 +227,8 @@ describe('the menu', () => {
     await shows('would not be in the export');
     expect(exported).toBeNull();
     await click('Export without it');
-    expect(exported).not.toBeNull();
     await shows('Exported 1 file: old.save');
+    expect(exported).not.toBeNull();
   });
 
   it('asks before an import replaces a save, and says so only when it does', async () => {

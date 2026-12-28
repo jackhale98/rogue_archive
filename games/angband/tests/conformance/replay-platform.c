@@ -55,7 +55,7 @@ static unsigned int rng_hash(void)
 static uint8_t last_cells[160 * 64 * 2];
 static uint16_t last_tiles[160 * 64 * 2];
 static int last_cols = 0, last_rows = 0, last_cx = 0, last_cy = 0, last_cursor = 0;
-static int last_state[64];
+static int last_state[128];
 static int last_state_len = 0;
 
 time_t time(time_t *t)
@@ -107,6 +107,11 @@ static void load_events(void)
 			long y = strtol(end + 1, &end, 10);
 			long button = strtol(end + 1, &end, 10);
 			events[event_count++] = -(int)(1 + x + y * 256 + button * 65536);
+		} else if (*p == 'p') {
+			/* A menu row, as adapter/input.ts pickEvent encodes it. */
+			long menu = strtol(p + 1, &end, 10);
+			long row = strtol(end + 1, &end, 10);
+			events[event_count++] = -(int)(1 + row + (menu & 0x3FFF) * 65536 + (1L << 30));
 		} else {
 			long code = strtol(p, &end, 10);
 			if (end == p)
@@ -130,7 +135,7 @@ void ra_present(const uint8_t *cells, const uint16_t *tile_cells, int cols, int 
 	last_cx = cx;
 	last_cy = cy;
 	last_cursor = cursor;
-	last_state_len = stateLen < 64 ? stateLen : 64;
+	last_state_len = stateLen < 128 ? stateLen : 128;
 	memcpy(last_state, state, sizeof(int) * last_state_len);
 	if (getenv("RA_REPLAY_TRACE"))
 		printf("-- present rng %08x\n", rng_hash());
@@ -161,6 +166,28 @@ static void dump_frame(void)
 			printf("%02d|%s\n", y, line);
 	}
 	printf("colours %08x rng %08x\n", hash, rng_hash());
+}
+
+/* What the game asks at this wait, printed before its screen. */
+void ra_ask(const char *json)
+{
+	if (*json)
+		printf("ask %s\n", json);
+}
+
+int ra_save_request(void)
+{
+	return 0;
+}
+
+void ra_saved(int ok)
+{
+	(void)ok;
+}
+
+int ra_option_request(void)
+{
+	return 0;
 }
 
 int ra_poll_event(void)

@@ -102,6 +102,9 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] Context docks: title and creation choices as buttons, saved characters as Continue buttons, item prompts (letters, then named items), -more-, yes/no, direction, look/target, text, menus
 - [x] Message log (Sil's repeated messages merged, not duplicated)
 - [x] Touch controls from the controls audit: docks per situation (exploring, monsters in view, adjacent, low health) and context leads (stairs, forge, object or Iron Crown underfoot, fleeing with a Silmaril, an affordable ability) from new read-only snapshot fields; song prompt as song buttons; a target offered only at aim prompts; long-press looks at the pressed cell; status band shows stealth, song, hunger and conditions; buttons keep their meaning under the hjkl/Angband keysets (Sil's keymap bypass)
+- [x] Menus, questions and texts as sheets, from the engine's own description of what it asks (`port/ask.c`, no patch): item prompts, the pack and gear with each item's actions, songs, abilities, points, options, knowledge, smithing as a readable page, amounts, typed answers, texts
+- [x] Hiding the page saves the game with Sil's own save (not in the tutorial); a page closed in the background is continued where it was
+- [x] Second controls audit (December 2026): waits told by the engine, not by text; buttons only when they can do something; chests, bones, hunger, skill points, pages of Sil's own
 - [x] Engine conformance: key coverage against `process_command` and the keymaps; native vs WebAssembly replay of seeded games (screens, messages and savefiles identical)
 - [x] e2e: desktop (new character, item prompt, log, save, reload, continue) and phone (title buttons, tap creation, item dock, palette, continue; tutorial: leads, song buttons, status band, direction dock, long-press look)
 - [x] CI build, deploy, weekly canary
@@ -181,8 +184,11 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] Engine conformance: key coverage against `ui-game.c`'s command tables and `pref.prf`'s keymaps in both keysets; native (Clang) vs WebAssembly replay of seeded games (screens, tiles, RNG state, messages and savefiles identical: creation, the town and a store, the dungeon, travel and look by mouse, tiles, save and quit, continue)
 - [x] e2e: desktop (creation, item prompt, inventory, travel by click, log, save and quit, reload and continue, tiles) and phone (creation by taps, band, dock, item buttons, travel by tap, long-press look, tiles, save and continue; one-tap attack; landscape rails); the leave dialog
 - [x] CI build, deploy, weekly canary (latest release and `master`)
+- [x] Menus, questions and texts as sheets, from the engine's own description of what it asks (`port/ask.c`, no patch): creation, the pack with each item's menu, shops and the home, spells, options, knowledge, amounts, typed answers, texts
+- [x] Hiding the page saves the game with Angband's own save; a page closed in the background is continued where it was
+- [x] Second controls audit (December 2026): waits told by the engine, not by text; buttons only when they can do something; hunger, study, chests, traps, veins, stealing; Angband's own auto-explore and auto-more as settings, off
 - [ ] David Gervais' 32x32 tiles, once the terms of the artists whose tiles the sheet adds are confirmed
-- [ ] A readable phone view of stores and full-screen pages (they are shown whole, with their choices as buttons)
+- [x] A readable phone view of stores (a sheet); other full-screen pages are shown whole, with their choices as buttons, and zoom with a pinch
 - [ ] Test on physical phones, Firefox and Safari
 - [ ] Promote to `playable` once the above pass
 

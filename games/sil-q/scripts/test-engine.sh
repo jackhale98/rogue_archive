@@ -15,6 +15,8 @@ set -euo pipefail
 GAME_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=upstream.sh
 source "$GAME_DIR/scripts/upstream.sh"
+# shellcheck source=ask-hooks.sh
+source "$GAME_DIR/scripts/ask-hooks.sh"
 RA_CACHE="${ROGUE_ARCHIVE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/rogue-archive}"
 WORK="$RA_CACHE/sil-q"
 SRC="$WORK/src-$UPSTREAM_COMMIT"
@@ -44,10 +46,13 @@ CPPFLAGS=(-I"$SRC/src" -DDEFAULT_PATH="\"$RUN/native/lib/\"" -DUSE_GCU -Dinit_gc
 objects=()
 for source in "${SOURCES[@]}"; do
   objects+=("$NATIVE/${source%.c}.o")
-  "$CC" "${CPPFLAGS[@]}" -O2 -w -c "$SRC/src/$source" -o "$NATIVE/${source%.c}.o" &
+  mapfile -t hooks < <(ask_hook_flags "$source" "$GAME_DIR/port")
+  "$CC" "${CPPFLAGS[@]}" "${hooks[@]}" -O2 -w -c "$SRC/src/$source" -o "$NATIVE/${source%.c}.o" &
   while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n; done
 done
 "$CC" "${CPPFLAGS[@]}" -O2 -w -DRA_REPLAY -c "$GAME_DIR/port/main-web.c" -o "$NATIVE/main-web-replay.o" &
+objects+=("$NATIVE/ask.o")
+"$CC" "${CPPFLAGS[@]}" -O2 -w -c "$GAME_DIR/port/ask.c" -o "$NATIVE/ask.o" &
 "$CC" -O2 -w -c "$GAME_DIR/tests/conformance/replay-platform.c" -o "$NATIVE/replay-platform.o" &
 wait
 "$CC" "${objects[@]}" "$NATIVE/main-web-replay.o" "$NATIVE/replay-platform.o" -lm -o "$NATIVE/sil"

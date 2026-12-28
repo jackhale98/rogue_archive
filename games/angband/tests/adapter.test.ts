@@ -17,6 +17,7 @@ import {
   keyToAngband,
   mapLead,
   promptKeys,
+  spokenChoices,
   textToAngband,
   type DockState,
 } from '../adapter/input.ts';
@@ -35,6 +36,7 @@ import {
   screenChoices,
   statusLine,
 } from '../adapter/state.ts';
+import type { Ask } from '../adapter/ask.ts';
 // Event scripts of the conformance replays use the same encoding as the worker.
 import { parseEvents } from './conformance/events.mjs';
 
@@ -56,7 +58,7 @@ function grid(lines: string[], cursor?: Grid['cursor']): Grid {
 }
 
 const raw = (fields: Partial<Record<number, number>>) => {
-  const values = new Int32Array(32);
+  const values = new Int32Array(51);
   values[10] = 13;
   values[11] = 1;
   values[13] = 1;
@@ -65,9 +67,11 @@ const raw = (fields: Partial<Record<number, number>>) => {
   return values;
 };
 /** A Human Warrior in the town, as the conformance replay prints it (state 1 20 20 0 0 0 32 1 0 0 13 1 5 1 ...). */
-const inTown = parseState(
-  raw({ 0: 1, 1: 20, 2: 20, 6: 32, 7: 1, 12: 5, 15: 1, 16: 140, 18: 1, 20: 2, 31: 1 }),
-);
+const TOWN_STATE = { 0: 1, 1: 20, 2: 20, 6: 32, 7: 1, 12: 5, 15: 1, 16: 140, 18: 1, 20: 2, 31: 1 };
+/** Waiting for a map command (ST_COMMAND). */
+const inTown = parseState(raw({ ...TOWN_STATE, 32: 1 }));
+/** Waiting for something else: a prompt, a menu, a page. */
+const asking = parseState(raw(TOWN_STATE));
 const notInGame = parseState(raw({ 31: 1 }));
 
 const key = (k: string, extra: Partial<Extract<GameInput, { type: 'key' }>> = {}) =>
@@ -106,6 +110,24 @@ describe('state snapshot', () => {
       monstersInView: 2,
       mouseMovement: true,
       generated: true,
+    });
+  });
+
+  it('carries what the situation calls for', () => {
+    const fields = { 39: 1, 40: 3, 41: 2, 42: 1, 43: 2, 44: 4, 45: 1, 46: 1, 47: 1, 48: 2, 49: 1, 50: 1 };
+    expect(parseState(raw({ ...TOWN_STATE, ...fields }))).toMatchObject({
+      canStudy: true,
+      potions: 3,
+      scrolls: 2,
+      food: 1,
+      hunger: 2,
+      throwing: 4,
+      canSteal: true,
+      trapsAdjacent: 1,
+      chestsAdjacent: 1,
+      diggableAdjacent: 2,
+      autoexplore: true,
+      autoMore: true,
     });
   });
 
@@ -168,7 +190,7 @@ describe('context detection', () => {
       ['You see a squint-eyed rogue (unhurt, asleep), 4 S, 0 E.', 'targeting'],
       ['Buy a Ration of Food? [ESC, any other key to accept]', 'more'],
     ];
-    for (const [top, context] of cases) expect(detectContext(grid(withTop(top)), inTown), top).toBe(context);
+    for (const [top, context] of cases) expect(detectContext(grid(withTop(top)), asking), top).toBe(context);
   });
 
   it('pages waiting for any key, by their bottom line', () => {
@@ -188,10 +210,49 @@ describe('context detection', () => {
       'Rookie       b) a Potion of Berserk Strength      0.4 lb',
       ...TOWN.slice(3),
     ];
-    expect(detectContext(grid(list), inTown)).toBe('item');
-    expect(mapOverlay(grid(list), inTown)).toMatchObject({ x: 13, y: 1 });
+    const open = parseState(raw({ ...TOWN_STATE, 33: 1, 34: 13, 35: 1, 36: 67, 37: 3 }));
+    expect(detectContext(grid(list), open)).toBe('item');
+    expect(mapOverlay(grid(list), open)).toMatchObject({ x: 13, y: 1, height: 3 });
+    expect(detectContext(grid(['', ...list.slice(1)]), open)).toBe('menu');
     expect(detectContext(grid(TOWN), inTown)).toBe('map');
+    expect(mapOverlay(grid(TOWN), inTown)).toBeNull();
     expect(detectContext(grid(TOWN), { ...inTown, waiting: false })).toBe('busy');
+  });
+
+  it('goes by what the game says it asks', () => {
+    const context = (ask: Partial<Ask> & Pick<Ask, 'kind'>, where = asking, top = '') =>
+      detectContext(grid(withTop(top)), where, { id: 1, depth: 1, ...ask });
+    expect(context({ kind: 'menu', scope: 'item' })).toBe('item');
+    expect(context({ kind: 'menu', scope: 'death' }, notInGame)).toBe('death');
+    expect(context({ kind: 'menu', scope: 'birth' }, notInGame)).toBe('birth');
+    expect(context({ kind: 'menu', store: 'General Store', depth: 1 })).toBe('store');
+    expect(context({ kind: 'text' })).toBe('read');
+    expect(context({ kind: 'quantity' })).toBe('text');
+    expect(context({ kind: 'check' })).toBe('yesno');
+    expect(context({ kind: 'char' })).toBe('choice');
+    expect(context({ kind: 'accept' })).toBe('accept');
+    expect(context({ kind: 'direction' })).toBe('direction');
+    expect(context({ kind: 'aim' })).toBe('aim');
+    expect(context({ kind: 'look' })).toBe('targeting');
+    expect(context({ kind: 'any' })).toBe('more');
+    expect(context({ kind: 'key', prompt: 'Command: ' })).toBe('key');
+    expect(
+      context({ kind: 'key', prompt: 'Map sector [0,1], which is East of your sector.  Direction?' }),
+    ).toBe('locate');
+    // A message can stand over any question, and a map command is a map command.
+    expect(context({ kind: 'menu', scope: 'item' }, asking, 'You have no room. -more-')).toBe('more');
+    expect(context({ kind: 'menu', scope: 'item' }, inTown)).toBe('map');
+  });
+
+  it('a pack of monster letters is the map: the game says it waits for a command', () => {
+    const swarm = [
+      ...TOWN.slice(0, 5),
+      '                          #.SSSSSS.....#',
+      '                          #.SSS@SS..###',
+      '                          #...SSS.....#',
+    ];
+    expect(detectContext(grid(swarm), inTown)).toBe('map');
+    expect(detectContext(grid(swarm), asking)).toBe('menu');
   });
 
   it('a store', () => {
@@ -206,7 +267,7 @@ describe('context detection', () => {
       " Press '?' for help.                                  Gold Remaining:       140",
     ]);
     expect(isStore(store)).toBe(true);
-    expect(detectContext(store, inTown)).toBe('store');
+    expect(detectContext(store, asking)).toBe('store');
     expect(screenChoices(store)).toEqual([
       { key: 'a', label: 'a Mushroom of Stoneskin {unseen}' },
       { key: 'c', label: '40 Rations of Food' },
@@ -307,6 +368,108 @@ describe('docks', () => {
     expect(actions(running)[0]).toMatchObject({ command: 'run', active: true });
   });
 
+  it('offers what the place and the character call for, and nothing that would do nothing', () => {
+    const exploring = (extra: Partial<DockState>) => ids(controlsFor('map', { ...base, ...extra }));
+    expect(exploring({ hunger: 1, food: 2 })[0]).toBe('eat');
+    expect(exploring({ hunger: 1, food: 0 })).not.toContain('eat');
+    expect(exploring({ canStudy: true })[0]).toBe('study');
+    expect(exploring({ trapsAdjacent: 1 })[0]).toBe('disarm');
+    expect(exploring({ diggableAdjacent: 1 })[0]).toBe('tunnel');
+    expect(actions(controlsFor('map', { ...base, chestsAdjacent: 1 }))[0]).toMatchObject({
+      command: 'open',
+      label: 'Open chest',
+    });
+    // Two at most, the most pressing first.
+    expect(
+      exploring({ hunger: 2, food: 1, canStudy: true, trapsAdjacent: 1, doorsAdjacent: 1 }).slice(0, 3),
+    ).toEqual(['eat', 'study', 'rest']);
+    // Blind, confused or in the dark: no casting.
+    expect(exploring({ caster: true, canCast: false })).not.toContain('cast');
+    const near = { monstersInView: 1, monstersAdjacent: 1, attackDir: 4 };
+    expect(exploring({ ...near, canSteal: true })[1]).toBe('steal');
+    // Nothing made for throwing: no Throw; with something, it leads.
+    expect(exploring({ monstersInView: 1, throwing: 0 })).toEqual(['look', 'inventory', 'shell:palette']);
+    expect(actions(controlsFor('map', { ...base, monstersInView: 1, throwing: 2 }))[0]).toMatchObject({
+      command: 'throw',
+      emphasis: 'primary',
+    });
+    // Badly hurt with nothing to drink or read: neither button.
+    expect(exploring({ ...near, hp: 3, potions: 0, scrolls: 0 })).toEqual([
+      `${ATTACK}4`,
+      'inventory',
+      'shell:palette',
+    ]);
+  });
+
+  it("offers Angband's own exploring only to those who turned it on", () => {
+    expect(ids(controlsFor('map', base))).not.toContain('explore');
+    const on = actions(controlsFor('map', { ...base, autoexplore: true }));
+    expect(on.slice(0, 2)).toMatchObject([
+      { command: 'explore', emphasis: 'primary' },
+      { command: 'downstairs', label: 'To stairs >' },
+    ]);
+    // Wounded, resting comes first; standing on the stairs, they lead already.
+    expect(ids(controlsFor('map', { ...base, autoexplore: true, hp: 15, underFeature: 'down' }))).toEqual(
+      expect.arrayContaining(['downstairs', 'explore', 'rest']),
+    );
+    const stairs = ids(controlsFor('map', { ...base, autoexplore: true, underFeature: 'down' }));
+    expect(stairs.filter((id) => id === 'downstairs')).toHaveLength(1);
+  });
+
+  it('says the answers of a question in words', () => {
+    expect(spokenChoices('Dump as (H)TML or (F)orum text?', 'hf').map(({ label }) => label)).toEqual([
+      'HTML',
+      'Forum text',
+    ]);
+    expect(
+      spokenChoices('Change back and Read a scroll (y/n) or (r)eturn to normal?', 'ynr').map(
+        ({ label }) => label,
+      ),
+    ).toEqual(['Yes', 'No', 'Return to normal']);
+    const layout = controlsFor('choice', { ...base, prompt: 'Swap? (y/n) or (r)eturn?', options: 'ynr' });
+    expect(ids(layout)).toEqual([`${CHOOSE}y`, `${CHOOSE}n`, `${CHOOSE}r`, 'cancel']);
+  });
+
+  it('names what a yes would do, and gives pages a way out', () => {
+    expect(
+      actions(controlsFor('accept', { ...base, prompt: 'Buy a Ration of Food? [ESC, any other key]' }))[0],
+    ).toMatchObject({ command: 'yes', label: 'Buy' });
+    expect(ids(controlsFor('read', base))[0]).toBe('cancel');
+    expect(ids(controlsFor('key', base))).toEqual(['shell:keyboard', 'cancel']);
+    const symbols = [
+      ['k', 'kobold'],
+      ['C', 'dog'],
+    ] as const;
+    const banish = { ...base, symbols, prompt: 'Choose a monster race (by symbol) to banish: ' };
+    expect(actions(controlsFor('key', banish)).map(({ command, label }) => [command, label])).toEqual([
+      [`${CHOOSE}k`, 'k kobold'],
+      [`${CHOOSE}C`, 'C dog'],
+      ['shell:keyboard', 'Other'],
+      ['cancel', 'Cancel'],
+    ]);
+    expect(ids(controlsFor('key', { ...base, symbols, prompt: 'Command: ' }))).toEqual([
+      'shell:keyboard',
+      'cancel',
+    ]);
+    expect(controlsFor('locate', base).directionPad).toBeDefined();
+    expect(ids(controlsFor('text', { ...base, quantity: true }))).toContain('all');
+  });
+
+  it('look mode goes on, travels and finds the stairs; aiming takes the target', () => {
+    expect(ids(controlsFor('targeting', base))).toEqual([
+      'next-target',
+      'select-target',
+      'recall',
+      'go-there',
+      'look-down',
+      'cancel',
+    ]);
+    expect(actions(controlsFor('targeting', { ...base, aiming: true }))[0]).toMatchObject({
+      command: 'select-target',
+      emphasis: 'primary',
+    });
+  });
+
   it('prompts', () => {
     const saves = controlsFor('select', base, [], null, [
       { row: 3, label: 'New game' },
@@ -396,8 +559,20 @@ describe('the start and end of a game by touch', () => {
   it("answers the '@' verification of retiring with a button", () => {
     const top = "Please verify RETIRING THIS CHARACTER by typing the '@' sign: ";
     const screen = grid([top], { x: top.length, y: 0, visible: true });
-    expect(detectContext(screen, inTown)).toBe('verify');
+    expect(detectContext(screen, asking)).toBe('verify');
     expect(ids(controlsFor('verify', base))).toEqual([`${CHOOSE}@`, 'cancel']);
+  });
+
+  it('goes through the monsters of an identified symbol with buttons', () => {
+    const question = 't - Townsfolk.                          Recall details? (y/k/n): ';
+    const first = grid([question], { x: question.length, y: 0, visible: true });
+    expect(detectContext(first, asking)).toBe('recall?');
+    expect(ids(controlsFor('recall?', base))).toEqual([`${CHOOSE}y`, `${CHOOSE}k`, 'cancel']);
+    const shown = grid(["The Scruffy little dog ('C') [(r)ecall, ESC]"]);
+    expect(detectContext(shown, asking)).toBe('recall');
+    expect(ids(controlsFor('recall', base))).toEqual([`${CHOOSE}r`, `${CHOOSE} `, `${CHOOSE}-`, 'cancel']);
+    // Its details are a text of the game's own.
+    expect(detectContext(shown, asking, { kind: 'text', id: 4, depth: 1 })).toBe('read');
   });
 
   it('offers a random name, and names the last step of creation for what its keys do', () => {

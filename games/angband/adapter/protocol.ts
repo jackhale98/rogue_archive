@@ -16,7 +16,10 @@ export type ToWorker =
   | { type: 'events'; events: number[] }
   /** Switch Angband's graphics mode (0: text) at its next wait for input. */
   | { type: 'graphics'; mode: number }
-  | { type: 'flush'; id: number }
+  /** Turns one of Angband's own options on or off, at its next map command. */
+  | { type: 'option'; name: 'auto_more' | 'autoexplore_commands'; value: boolean }
+  /** Writes the player's files; with `save`, after Angband has saved the game, if it can now. */
+  | { type: 'flush'; id: number; save?: boolean }
   | { type: 'export'; id: number }
   | { type: 'import'; id: number; files: SaveFile[] };
 
@@ -35,6 +38,8 @@ export type FromWorker =
       cursor: { x: number; y: number; visible: boolean };
       /** Read-only game state; see adapter/state.ts for the field order. */
       state: Int32Array;
+      /** What the game asks (adapter/ask.ts Ask, as JSON), or ''. */
+      ask: string;
     }
   /** Angband's colour table: entries of [kv, r, g, b]. */
   | { type: 'palette'; table: Uint8Array }

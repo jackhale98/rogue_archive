@@ -68,6 +68,28 @@ const EXPECTED: Record<string, string> = {
   suicide: 'do_cmd_suicide(',
 };
 
+/**
+ * Commands of two keys: the second is read by the function the first one calls
+ * (file, function, and what its source must have).
+ */
+const SECOND_KEY: Record<string, { expected: string; file: string; fn: string; reads: RegExp }> = {
+  // The character sheet's 'i'.
+  'raise-skills': {
+    expected: 'do_cmd_character_sheet(',
+    file: 'src/cmd4.c',
+    fn: 'void do_cmd_character_sheet(void)',
+    reads: /if \(ch == 'i'\)\s*\{\s*gain_skills\(\);/,
+  },
+  // The alternate action, on the player's own square (direction 5).
+  underfoot: {
+    expected: 'do_cmd_alter(',
+    file: 'src/cmd2.c',
+    fn: 'void do_cmd_alter(void)',
+    reads:
+      /get_rep_dir\(&dir\)[\s\S]*do_cmd_disarm_chest\([\s\S]*do_cmd_open_chest\([\s\S]*do_cmd_search_skeleton\(/,
+  },
+};
+
 /** C case label → key code. */
 function labelCode(label: string): number | null {
   const ktrl = /^KTRL\('(.)'\)$/.exec(label);
@@ -132,12 +154,20 @@ for (const command of SIL_COMMANDS) {
     checked++;
     continue;
   }
-  const expected = EXPECTED[command.id];
+  const second = SECOND_KEY[command.id];
+  if (second) {
+    const source = readFileSync(join(root, second.file), 'utf8');
+    const from = source.indexOf(`\n${second.fn}\n`);
+    const text = from < 0 ? '' : source.slice(from, source.indexOf('\n}\n', from));
+    if (command.keys.length !== 2 || !second.reads.test(text))
+      problems.push(`${command.id}: ${second.fn} no longer reads the second key as expected`);
+  }
+  const expected = second?.expected ?? EXPECTED[command.id];
   if (!expected) {
     problems.push(`${command.id}: no expected action recorded in key-coverage.ts`);
     continue;
   }
-  if (command.keys.length !== 1) {
+  if (!second && command.keys.length !== 1) {
     problems.push(`${command.id}: expected a single key`);
     continue;
   }
