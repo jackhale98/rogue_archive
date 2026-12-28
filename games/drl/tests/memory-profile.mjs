@@ -155,12 +155,9 @@ await backToMap();
 enter('Save & Quit, back to the main menu');
 await press('Escape', 600);
 await waitFor((d) => /Save & Quit/.test(d.text));
-// The graphical mode's menu fades in, ignoring keys meanwhile.
-for (let i = 0; i < 12; i++) {
-  const selected = await page.evaluate(() => window.__rogueArchive.adapter.debug.selectedEntry());
-  if (selected === 'Save & Quit') break;
-  await press('ArrowUp', 700);
-}
+// The graphical mode's menu fades in, ignoring keys meanwhile. Its last entry is Save & Quit.
+await page.waitForTimeout(1500);
+await press('ArrowUp', 700);
 await press('Enter', 300);
 await waitFor((d) => /Continue game/.test(d.text), 30_000);
 await page.waitForTimeout(2000);
