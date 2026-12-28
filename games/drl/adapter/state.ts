@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /**
- * What DRL's console shows, read from its own screen: the 80x25 layout of
- * its console mode (drlio.pas, drlhudviews.pas): messages on rows 0-1, the
- * map on rows 2-21 (row 2 also carries its right-aligned hints and prompts),
- * the HUD on rows 22-24; menus and screens are boxes drawn with the curses
- * line characters. The adapter reads, never writes: what the player sees is
- * what DRL drew.
+ * What is where on DRL's drawn screen: the 80x25 layout of its console mode
+ * (drlio.pas, drlhudviews.pas): messages on rows 0-1, the map on rows 2-21
+ * (row 2 also carries its right-aligned hints and prompts), the HUD on rows
+ * 22-24; menus and screens are boxes drawn with the curses line characters.
+ * For showing it (the status band's words, the view that follows the player,
+ * a box over the map); what the game is doing comes from the engine itself
+ * (adapter/engine.ts).
  */
 import { rowText, type Grid, type Rect } from '@rogue-archive/term-view';
-import type { DrlContext } from './input.ts';
 
 export const COLS = 80;
 export const ROWS = 25;
 export const MESSAGE_ROWS = [0, 1] as const;
-export const PROMPT_ROW = 2;
 export const MAP_TOP = 2;
 export const MAP_BOTTOM = 21;
 export const HUD_TOP = 22;
@@ -143,52 +142,6 @@ export function boxRect(grid: Grid): Rect | null {
   return { x: from, y: top.y, width: to - from + 1, height: bottom.y - top.y + 1 };
 }
 
-/** The text of rows near the top that DRL uses for prompts and modes. */
-function promptText(grid: Grid): string {
-  return [0, 1, 2].map((y) => rowText(grid, y)).join('\n');
-}
-
-/**
- * Targeting (TTargetModeView) writes its action ("Fire pistol"...) at the
- * start of row 2 in yellow; the map's own row 2 has no text there, and DRL's
- * hints on that row are right-aligned.
- */
-function targeting(grid: Grid): boolean {
-  const row = PROMPT_ROW * grid.cols;
-  let letters = 0;
-  let first = -1;
-  for (let x = 0; x < 12; x++) {
-    const code = grid.cells[(row + x) * 2]!;
-    const colour = grid.cells[(row + x) * 2 + 1]!;
-    const yellow = colour === 3 || colour === 11;
-    const letter = (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
-    if (first < 0 && code !== 32 && code !== 0) first = x;
-    if (letter && yellow) letters++;
-  }
-  return first >= 0 && first <= 1 && letters >= 3;
-}
-
-/** What the game is waiting for, from its screen. */
-export function detectContext(grid: Grid): DrlContext {
-  const text = screenText(grid);
-  const hud = parseHud(grid);
-  const prompts = promptText(grid);
-  if (/Type a name|Enter (?:a |your )?seed|Type (?:a |the )?seed/i.test(text)) return 'text';
-  if (/\[more\] press <|^\s*Press <[^>]+>\.\.\./m.test(prompts)) return 'pager';
-  if (/\[\s*y\s*\/\s*n\s*\]|\(\s*y\s*\/\s*n\s*\)/i.test(text)) return 'yesno';
-  if (/choose direction/.test(prompts)) return 'direction';
-  const box = boxRect(grid);
-  if (box) return 'menu';
-  if (hud) {
-    if (/= LOOK MODE =/.test(prompts)) return 'look';
-    if (targeting(grid)) return 'look';
-    return 'map';
-  }
-  // Full screens: the main menu, DRL's choices before a game, its texts.
-  if (/\S/.test(text)) return 'title';
-  return 'busy';
-}
-
 /** The player on the map: the '@' DRL draws, else the terminal cursor. */
 export function playerCell(grid: Grid): { x: number; y: number } | null {
   const at = '@'.charCodeAt(0);
@@ -198,6 +151,17 @@ export function playerCell(grid: Grid): { x: number; y: number } | null {
 }
 
 /** The message lines (rows 0-1), without the prompts DRL also draws there. */
+/** What DRL writes on the map's first row (a hint, a prompt, the target), without the map around it. */
+export function promptText(grid: Grid): string {
+  const words = rowText(grid, 2).match(/\S*[A-Za-z]{3,}.*/)?.[0] ?? '';
+  // What is under the graphical mode's pointer, which a phone does not have.
+  if (words.startsWith('out of vision')) return '';
+  return words
+    .replace(/[\s.#]{4,}$/, '')
+    .replace(/^[^\w<]+/, '')
+    .trim();
+}
+
 export function messageLines(grid: Grid): string[] {
   return MESSAGE_ROWS.map((y) => rowText(grid, y).trim()).filter(Boolean);
 }

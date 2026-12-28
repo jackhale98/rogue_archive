@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import { describe, expect, it } from 'vitest';
 import type { Grid } from '@rogue-archive/term-view';
-import { DRL_COMMANDS, KEY, controlsFor, keyToCurses } from '../adapter/input.ts';
+import type { EngineLayer, EnginePlayer, EngineState } from '../adapter/engine.ts';
+import { DRL_COMMANDS, KEY, contextOf, controlsFor, keyToCurses } from '../adapter/input.ts';
 import { importPath } from '../adapter/saves.ts';
-import { ACS, boxRect, detectContext, glyph, parseHud, playerCell, screenText } from '../adapter/state.ts';
+import { ACS, boxRect, glyph, parseHud, playerCell, promptText, screenText } from '../adapter/state.ts';
 
 const none = { shift: false, ctrl: false, alt: false, meta: false };
 const key = (k: string, modifiers = none) => keyToCurses({ type: 'key', key: k, code: '', modifiers });
@@ -53,10 +54,14 @@ describe('keys as a terminal sends them', () => {
     expect(key('Shift')).toBeNull();
   });
 
-  it('gives every command a key and a unique id', () => {
+  it('gives every command a unique id, and a key unless it asks the engine', () => {
     const ids = DRL_COMMANDS.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const command of DRL_COMMANDS) expect(command.keys.length).toBeGreaterThan(0);
+    expect(DRL_COMMANDS.filter((c) => !c.keys.length).map((c) => c.id)).toEqual([
+      'heal',
+      'heal-large',
+      'quick-slots',
+    ]);
   });
 });
 
@@ -80,30 +85,25 @@ describe('reading the screen', () => {
     expect(hud?.healthText).toBe('35/50');
   });
 
-  it('tells the map, menus, prompts and full screens apart', () => {
-    expect(detectContext(grid({ ...HUD, 11: ' ...@...' }))).toBe('map');
+  it('finds a box over the map', () => {
     const menu = {
       ...HUD,
       7: '                         ──────────────────────────────',
       9: '                            Continue',
       17: '                         ──────────────────────────────',
     };
-    expect(detectContext(grid(menu))).toBe('menu');
     expect(boxRect(grid(menu))).toEqual({ x: 25, y: 7, width: 30, height: 11 });
-    expect(
-      detectContext(
-        grid({ ...HUD, 1: '                                                                 = LOOK MODE =' }),
-      ),
-    ).toBe('look');
-    // Targeting: its action in yellow at the start of row 2.
-    expect(detectContext(grid({ ...HUD, 2: 'Fire pistol' }, { 2: 11 }))).toBe('look');
-    expect(detectContext(grid({ ...HUD, 2: '   [more] press <Enter>...' }))).toBe('pager');
-    expect(detectContext(grid({ ...HUD, 2: 'Open door, choose direction...' }))).toBe('direction');
-    expect(detectContext(grid({ 13: '                        Type a name for your character' }))).toBe(
-      'text',
+    expect(boxRect(grid(HUD))).toBeNull();
+  });
+
+  it('reads the prompt and the hint on the map’s first row, not the map', () => {
+    expect(promptText(grid({ ...HUD, 2: ' ......T.....##....' }))).toBe('');
+    expect(promptText(grid({ ...HUD, 2: ' ........ Hint : press <Space> to move!' }))).toBe(
+      'Hint : press <Space> to move!',
     );
-    expect(detectContext(grid({ 15: '                              ----- New game -----' }))).toBe('title');
-    expect(detectContext(grid({}))).toBe('busy');
+    expect(promptText(grid({ ...HUD, 2: '  #..  imp (heavily wounded) 74%  ......' }))).toBe(
+      'imp (heavily wounded) 74%',
+    );
   });
 
   it('finds the player and draws the line characters', () => {
@@ -115,31 +115,182 @@ describe('reading the screen', () => {
   });
 });
 
+const PLAYER: EnginePlayer = {
+  name: 'Tester',
+  hp: 50,
+  hpMax: 50,
+  level: 1,
+  foes: 0,
+  weapon: { name: 'pistol', info: 'pistol (2d4) [6/6]', ranged: true, ammo: 6, max: 6, cost: 1, stock: 40 },
+  status: [],
+  quick: [],
+  medkits: [],
+};
+const playing = (top: EngineLayer | null, player: Partial<EnginePlayer> = {}): EngineState => ({
+  session: 'playing',
+  ...(top ? {} : { rest: true as const }),
+  top,
+  player: { ...PLAYER, ...player },
+});
+const layer = <T extends object>(rest: T) => ({ id: 1, ...rest }) as unknown as EngineLayer;
+const commands = (state: EngineState) =>
+  controlsFor(contextOf(state), state).actions.map((a) => (typeof a === 'string' ? a : a.command));
+const lead = (state: EngineState) => controlsFor(contextOf(state), state).actions[0];
+
+describe('what the game waits for, from the engine', () => {
+  it('is the layer on top, or the map between turns', () => {
+    expect(contextOf(null)).toBe('busy');
+    expect(contextOf(playing(null))).toBe('map');
+    expect(contextOf({ session: 'playing', top: null, player: PLAYER })).toBe('busy');
+    expect(contextOf({ session: 'nextlevel', top: null })).toBe('busy');
+    const contexts: [object, string][] = [
+      [{ kind: 'main', mode: 'menu' }, 'title'],
+      [{ kind: 'main', mode: 'text', text: 'Welcome' }, 'read'],
+      [{ kind: 'main', mode: 'name' }, 'text'],
+      [{ kind: 'main', mode: 'seed' }, 'text'],
+      [{ kind: 'more' }, 'pager'],
+      [{ kind: 'direction', text: 'Run' }, 'direction'],
+      [{ kind: 'target', text: 'Fire' }, 'target'],
+      [{ kind: 'look' }, 'look'],
+      [{ kind: 'inventory', items: [] }, 'menu'],
+      [{ kind: 'confirm', text: '?', yes: 'Yes', no: 'No' }, 'menu'],
+      [{ kind: 'help', items: ['Controls'] }, 'menu'],
+      [{ kind: 'help', title: 'Controls', lines: [] }, 'read'],
+      [{ kind: 'messages', lines: [] }, 'read'],
+      [{ kind: 'settings' }, 'menu'],
+      [{ kind: 'loading' }, 'busy'],
+      [{ kind: 'something new' }, 'menu'],
+    ];
+    for (const [top, context] of contexts) expect(contextOf(playing(layer(top)))).toBe(context);
+  });
+});
+
 describe('the dock', () => {
-  it('leads the map with Fire, and offers inventory first at low health', () => {
-    const map = controlsFor('map', { health: 100 });
-    expect(map.directionPad?.center).toBe('wait');
-    expect(map.actions[0]).toMatchObject({ command: 'fire', emphasis: 'primary' });
-    expect(controlsFor('map', { health: 20 }).actions[0]).toMatchObject({ command: 'inventory' });
+  it('leads a quiet map with Run, and a fight with Fire', () => {
+    expect(lead(playing(null))).toMatchObject({ command: 'run', emphasis: 'primary' });
+    expect(lead(playing(null, { foes: 2 }))).toMatchObject({ command: 'fire', emphasis: 'primary' });
+    expect(controlsFor('map', playing(null)).directionPad?.center).toBe('wait');
+    // Fully loaded: no Reload.
+    expect(commands(playing(null))).not.toContain('reload');
   });
 
-  it('answers menus, prompts and typing', () => {
-    expect(controlsFor('menu').actions[0]).toMatchObject({ command: 'ok', label: 'Select' });
-    // The pad moves through choices (and panels), Select in its centre.
-    expect(controlsFor('menu').directionPad).toMatchObject({
-      n: 'move-n',
-      s: 'move-s',
-      e: 'move-e',
-      center: 'ok',
+  it('leads a fight with an empty weapon with Reload, or the other weapon', () => {
+    const empty = { ...PLAYER.weapon!, ammo: 0 };
+    const shotgun = { name: 'shotgun', info: 'shotgun', ranged: true as const, ammo: 1, max: 1, cost: 1 };
+    expect(lead(playing(null, { foes: 1, weapon: { ...empty, reload: true } }))).toMatchObject({
+      command: 'reload',
     });
-    expect(controlsFor('title').directionPad?.center).toBe('ok');
+    expect(lead(playing(null, { foes: 1, weapon: { ...empty, stock: 0 }, prepared: shotgun }))).toMatchObject(
+      {
+        command: 'swap',
+        label: 'Swap to shotgun',
+      },
+    );
+    expect(commands(playing(null, { foes: 1, weapon: empty }))).not.toContain('fire');
+  });
+
+  it('puts healing first at low health, and one lead only', () => {
+    const state = playing(null, {
+      hp: 12,
+      foes: 1,
+      medkits: [
+        { id: 'smed', name: 'small med-pack', count: 2 },
+        { id: 'lmed', name: 'large med-pack', count: 1 },
+      ],
+    });
+    expect(lead(state)).toMatchObject({ command: 'heal', label: 'Use small med-pack', emphasis: 'primary' });
+    const leads = controlsFor('map', state).actions.filter((a) => typeof a !== 'string' && a.emphasis);
+    expect(leads).toHaveLength(1);
+    // Nothing to heal with: the fight.
+    expect(lead(playing(null, { hp: 12, foes: 1 }))).toMatchObject({ command: 'fire' });
+  });
+
+  it('offers what is under and next to the player', () => {
+    expect(lead(playing(null, { stairs: true }))).toMatchObject({ command: 'action', label: 'Go down' });
+    expect(lead(playing(null, { closed: 1 }))).toMatchObject({ command: 'action', label: 'Open' });
+    expect(lead(playing(null, { open: 1 }))).toMatchObject({ command: 'action', label: 'Close' });
+    expect(
+      lead(playing(null, { floor: { name: 'shotgun (8d3) [1/1]', take: true, wear: true } })),
+    ).toMatchObject({ command: 'pickup', label: 'Pick up shotgun', alternates: ['alt-pickup'] });
+    expect(lead(playing(null, { floor: { name: 'lever', lever: true } }))).toMatchObject({
+      command: 'action',
+      label: 'Use lever',
+    });
+  });
+
+  it('shows the quick slots, the alternative fire and the skill only when there are any', () => {
+    expect(commands(playing(null))).not.toContain('quick-slots');
+    expect(commands(playing(null, { quick: [{ slot: 1, name: 'shotgun', count: 1 }] }))).toContain(
+      'quick-slots',
+    );
+    const chaingun = { ...PLAYER.weapon!, altfire: 'chain fire' };
+    expect(controlsFor('map', playing(null, { foes: 1, weapon: chaingun })).actions[1]).toMatchObject({
+      command: 'alt-fire',
+      label: 'Chain fire',
+    });
+    const alternates = (player: Partial<EnginePlayer>) => {
+      const run = controlsFor('map', playing(null, player)).actions[0]!;
+      return typeof run === 'string' ? [] : run.alternates;
+    };
+    expect(alternates({ skill: true })).toContain('active');
+    expect(alternates({ skill: true, status: [{ label: 'tir', name: 'Tired', color: 8 }] })).not.toContain(
+      'active',
+    );
+  });
+
+  it('never covers the map with more than seven buttons, More among them', () => {
+    const everything = playing(null, {
+      hp: 5,
+      foes: 3,
+      stairs: true,
+      closed: 1,
+      floor: { name: 'shotgun', take: true },
+      weapon: { ...PLAYER.weapon!, ammo: 2, reload: true, altfire: 'burst' },
+      prepared: { name: 'knife', info: 'knife', melee: true },
+      quick: [{ slot: 1, name: 'knife', count: 1 }],
+      medkits: [{ id: 'smed', name: 'small med-pack', count: 1 }],
+    });
+    expect(commands(everything)).toHaveLength(7);
+    expect(commands(everything).at(-1)).toBe('shell:palette');
+  });
+
+  it('tells looking from targeting', () => {
+    const target = playing(layer({ kind: 'target', text: 'Fire pistol' }));
+    const look = playing(layer({ kind: 'look' }));
+    expect(commands(target)).toEqual(['ok', 'next-target', 'more', 'escape']);
+    expect(commands(look)).toEqual(['escape', 'more', 'more-self']);
+  });
+
+  it('answers menus, texts, prompts and typing', () => {
+    const menu = playing(layer({ kind: 'settings' }));
+    expect(lead(menu)).toMatchObject({ command: 'ok', label: 'Select' });
+    // The pad moves through choices (and panels), Select in its centre.
+    expect(controlsFor('menu', menu).directionPad).toMatchObject({ n: 'move-n', e: 'move-e', center: 'ok' });
     expect(controlsFor('pager').actions[0]).toMatchObject({ command: 'ok', wide: true });
-    expect(controlsFor('yesno').actions.map((a) => (typeof a === 'string' ? a : a.command))).toEqual([
-      'yes',
-      'no',
-      'escape',
-    ]);
     expect(controlsFor('text').actions[0]).toMatchObject({ command: 'ok', label: 'Done' });
+    expect(controlsFor('read', playing(layer({ kind: 'plot', text: '' }))).actions[0]).toMatchObject({
+      label: 'Continue',
+      wide: true,
+    });
+    expect(commands(playing(layer({ kind: 'messages', lines: [] })))).toEqual([
+      'escape',
+      'page-down',
+      'page-up',
+    ]);
+  });
+
+  it('has no way out of the choice of a gained trait, and names what the inventory does', () => {
+    const trait = playing(layer({ kind: 'traits', choose: true, items: [] }));
+    expect(controlsFor('menu', trait).actions).toEqual([
+      { command: 'ok', label: 'Choose', emphasis: 'primary' },
+    ]);
+    const inventory = playing(layer({ kind: 'inventory', mode: 'all', items: [] }));
+    expect(controlsFor('menu', inventory).actions).toEqual([
+      { command: 'ok', label: 'Use', emphasis: 'primary' },
+      { command: 'backspace', label: 'Drop' },
+      { command: 'more', label: 'Info' },
+      { command: 'escape', label: 'Back' },
+    ]);
   });
 });
 

@@ -7,28 +7,32 @@
  *   small curses (port/ncurses.pas) that sends its 80x25 screen on each
  *   refresh. The screen is drawn with the shared terminal renderer
  *   (@rogue-archive/term-view): whole on desktop; on phones the map is
- *   zoomed and follows the player, a box DRL draws over the map (its menus,
- *   the inventory) is lifted into a sheet, full screens fit the screen, and
- *   the HUD becomes a status band.
+ *   zoomed and follows the player, and the HUD becomes a status band.
  * - Tiles: DRL's own graphical mode (sprites, lighting, its mouse) runs on
  *   the page with WebGL 2 (adapter/tiles.ts, adapter/host.ts); the text it
- *   draws over the graphics is read back in the same 80x25 form, so the
- *   contexts, the dock, the status band on phones and Save & Quit work the
- *   same way.
+ *   draws over the graphics is read back in the same 80x25 form.
+ *
+ * Both displays ask the engine itself what it is doing (port/rahost.pas,
+ * adapter/engine.ts): the dock follows it, its menus, questions and texts
+ * are the shell's sheets on phones (adapter/sheets.ts), and Save & Quit
+ * works from any screen. The drawn screen is only read for the HUD's words
+ * and for where the player is on it.
  *
  * DRL has its own launcher: its main menu starts, continues and ends games,
  * and shows the scores. Leaving a game in progress uses its Save & Quit.
  */
 import {
   GAME_API_VERSION,
+  SHEET_SETTING,
   SHELL_COMMAND,
-  waitUntil,
+  wantsSheets,
   type GameAdapter,
   type GameExitPrompt,
   type GameHost,
   type GameInput,
   type GameModule,
   type GameSettingDescriptor,
+  type GameSheet,
   type InitializeOptions,
   type LogEntry,
   type Presentation,
@@ -40,7 +44,6 @@ import {
   attachGestures,
   fittedView,
   followView,
-  rowText,
   type Grid,
   type Rect,
   type View,
@@ -48,12 +51,15 @@ import {
 import {
   DRL_COMMANDS,
   DRL_TOUCH_LAYOUT,
+  contextOf,
   controlsFor,
   findCommand,
   keyToCurses,
   KEY,
   type DrlContext,
 } from './input.ts';
+import { healthPercent, inGame, ioColour, leavePrompt, plainText, type EngineState } from './engine.ts';
+import { DrlSheets, type EngineAct } from './sheets.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
 import { createHost } from './host.ts';
 import { TilesSurface } from './tiles.ts';
@@ -61,9 +67,9 @@ import {
   MAP_BOTTOM,
   MAP_TOP,
   boxRect,
-  detectContext,
   glyph,
   messageLines,
+  promptText,
   parseHud,
   playerCell,
   screenRow,
@@ -73,6 +79,8 @@ import {
 
 export const GAME_ID = 'drl';
 const FLUSH_TIMEOUT_MS = 8000;
+/** Save & Quit from anywhere: an action under way ends first. */
+const LEAVE_TIMEOUT_MS = 15_000;
 const BUSY_DELAY_MS = 350;
 const DEFAULT_MAP_CELL_CSS = 20;
 
@@ -105,7 +113,9 @@ export interface DrlDebugState {
   /** The display this run uses (the Display setting when it started). */
   display: Display;
   context: DrlContext | null;
-  /** DRL's HUD is on screen (a game in progress). */
+  /** What the engine says of itself (adapter/engine.ts). */
+  engine: EngineState | null;
+  /** A game is in progress. */
   inGame: boolean;
   state: DrlHud | null;
   /** A saved game exists (user/drl/save). */
@@ -118,8 +128,6 @@ export interface DrlDebugState {
   cellToClient(x: number, y: number): { x: number; y: number } | null;
   /** Tiles: DRL's window (canvas pixels). */
   tilesWindow(): { width: number; height: number } | null;
-  /** The highlighted entry of DRL's game menu, or null. */
-  selectedEntry(): string | null;
 }
 
 function findFile(files: RuntimeFile[], path: string): RuntimeFile {
@@ -154,14 +162,16 @@ class DrlAdapter implements GameAdapter {
         { value: 'tiles', label: 'Tiles' },
       ],
       default: 'text',
+      lowMemory: 'text',
       appliesOn: 'next-launch',
     },
+    SHEET_SETTING,
   ];
   readonly commands = DRL_COMMANDS;
   readonly touchLayout = DRL_TOUCH_LAYOUT;
   readonly nativeSaveExtensions = [] as const;
   readonly resumeHint =
-    'DRL saves with Save & Quit in its game menu (Escape on the map); Continue game in its main menu goes on from there. A saved game is removed when you continue it, as in DRL.';
+    'Leaving saves the game with DRL’s own Save & Quit; Continue game in its main menu goes on from there. DRL also saves on each new level and when you switch to another app, always over the same save. The save is gone when the game ends, as in DRL.';
 
   #host: GameHost | null = null;
   #display: Display = 'text';
@@ -172,8 +182,17 @@ class DrlAdapter implements GameAdapter {
   #resizeObserver: ResizeObserver | null = null;
   #renderer: TermRenderer | null = null;
   #mount: HTMLElement | null = null;
+  /** DRL's latest screen, and the one on show. */
   #grid: Grid | null = null;
+  #shown: Grid | null = null;
   #hud: DrlHud | null = null;
+  #engine: EngineState | null = null;
+  readonly #sheets = new DrlSheets();
+  /** The sheet on show. */
+  #sheet: GameSheet | null = null;
+  #sheetSetting: unknown;
+  /** Save & Quit failed: leaving without it is offered. */
+  #leaveFailed = false;
   #context: DrlContext | null = null;
   #started = false;
   #layoutSignature = '';
@@ -195,6 +214,7 @@ class DrlAdapter implements GameAdapter {
     this.debug = {
       display: 'text',
       context: null,
+      engine: null,
       inGame: false,
       state: null,
       hasSave: false,
@@ -205,7 +225,6 @@ class DrlAdapter implements GameAdapter {
       cellToClient: (x, y) =>
         this.#tiles ? this.#tiles.cellToClient(x, y) : (this.#renderer?.cellToClient(x, y) ?? null),
       tilesWindow: () => (this.#tiles ? this.#tiles.window : null),
-      selectedEntry: () => this.#selectedLine(),
     };
   }
 
@@ -221,6 +240,7 @@ class DrlAdapter implements GameAdapter {
     if (Number.isFinite(stored) && stored > 0) this.#mapCellCss = stored;
     this.#display = options.settings.display === 'tiles' ? 'tiles' : 'text';
     this.debug.display = this.#display;
+    this.#sheetSetting = options.settings[SHEET_SETTING.key];
 
     let resolveReady!: () => void;
     let rejectReady!: (error: unknown) => void;
@@ -319,9 +339,39 @@ class DrlAdapter implements GameAdapter {
       );
       return;
     }
-    if (input.type !== 'command') return;
-    const command = findCommand(input.commandId);
+    if (input.type === 'sheet') {
+      const { acts, sheet } = this.#sheets.answer(input.sheetId, input.answer);
+      if (sheet !== undefined) this.#showSheet(sheet);
+      this.#act(acts);
+      return;
+    }
+    if (input.type === 'command') this.#command(input.commandId);
+  }
+
+  #command(id: string): void {
+    switch (id) {
+      case 'heal':
+      case 'heal-large': {
+        const kits = this.#engine?.player?.medkits ?? [];
+        const kit = id === 'heal' ? kits[0] : kits.at(-1);
+        if (kit) this.#post({ type: 'use', item: kit.id });
+        return;
+      }
+      case 'quick-slots': {
+        const sheet = this.#sheets.openQuickSlots();
+        if (sheet) this.#showSheet(sheet);
+        return;
+      }
+    }
+    const command = findCommand(id);
     if (command) this.#send(command.keys);
+  }
+
+  #act(acts: EngineAct[]): void {
+    for (const action of acts) {
+      if (action.type === 'keys') this.#send(action.keys);
+      else this.#post(action);
+    }
   }
 
   #send(keys: number[]): void {
@@ -332,61 +382,21 @@ class DrlAdapter implements GameAdapter {
   }
 
   exitPrompt(): GameExitPrompt | null {
-    // Nothing to keep outside a game (DRL's main menu, its screens before a game).
-    if (!this.#hud) return null;
-    return {
-      message:
-        'DRL saves when you use Save & Quit (its game menu, Escape on the map); leave without it and the game since then is lost. Save and leave keeps it, to continue from the main menu.',
-      options: [
-        { id: 'save', label: 'Save and leave', primary: true },
-        { id: 'leave', label: 'Leave without saving', destructive: true },
-      ],
-    };
+    return leavePrompt(this.#engine, this.#leaveFailed);
   }
 
-  /** Save and leave: DRL's own Save & Quit (Escape, the game menu's last entry), which ends at its main menu. */
+  /** Save and leave: DRL's own Save & Quit, asked of the engine, which ends at its main menu. */
   async exitWith(optionId: string): Promise<void> {
     if (optionId !== 'save') return;
-    // Back to the map first: close prompts, screens and menus.
-    for (let i = 0; i < 12 && this.#context !== 'map'; i++) {
-      this.#send([this.#context === 'pager' ? 13 : 27]);
-      await new Promise((resolve) => setTimeout(resolve, 250));
+    try {
+      const { result } = await this.#request<'left'>((id) => ({ type: 'leave', id }), LEAVE_TIMEOUT_MS);
+      if (result === 'trait') throw new Error('You gained a level: choose its trait first.');
+      if (result === 'question') throw new Error('DRL is waiting for an answer: give it first.');
+      await this.persist();
+    } catch (error) {
+      this.#leaveFailed = true;
+      throw error;
     }
-    if (this.#context !== 'map') throw new Error('DRL is not ready for a command.');
-    this.#send([27]);
-    await waitUntil(
-      () => this.#context === 'menu' && /Save & Quit/.test(this.debug.screenText()),
-      5000,
-      "DRL's game menu",
-    );
-    // The menu opens on Continue; Up wraps to Save & Quit, its last entry.
-    // The graphical mode's menu fades in and ignores keys meanwhile: Up again
-    // until Save & Quit is the highlighted entry.
-    for (let i = 0; i < 12 && this.#selectedLine() !== 'Save & Quit'; i++) {
-      this.#send([KEY.UP]);
-      await waitUntil(() => this.#selectedLine() === 'Save & Quit', 700, 'Save & Quit').catch(() => {});
-    }
-    await waitUntil(() => this.#selectedLine() === 'Save & Quit', 3000, 'Save & Quit');
-    this.#send([13]);
-    await waitUntil(() => !this.#hud && this.#context === 'title', 20_000, 'Saving');
-    await this.persist();
-  }
-
-  /** The highlighted entry of DRL's game menu (drawn in its bold colour). */
-  #selectedLine(): string | null {
-    const grid = this.#grid;
-    if (!grid) return null;
-    for (let y = 0; y < grid.rows; y++) {
-      const text = rowText(grid, y);
-      const match = /(Continue|Help|Settings|Message history|Assemblies|Abandon Run|Save & Quit)\s*$/.exec(
-        text,
-      );
-      if (!match) continue;
-      const x = text.indexOf(match[1]!);
-      const colour = grid.cells[(y * grid.cols + x) * 2 + 1]!;
-      if (colour >= 11) return match[1]!;
-    }
-    return null;
   }
 
   async persist(): Promise<void> {
@@ -396,13 +406,23 @@ class DrlAdapter implements GameAdapter {
   }
 
   setVisible(visible: boolean): void {
+    // Hidden, the page may never come back: DRL writes its save, and goes on.
+    this.#post({ type: 'visible', visible });
     if (!visible)
       void this.persist().catch((error: unknown) => this.#host?.logger.warn('persist failed', error));
   }
 
   setPresentation(presentation: Presentation): void {
     this.#presentation = presentation;
+    this.#updateSheet();
     this.#layout();
+  }
+
+  applySetting(key: string, value: string | number): void {
+    if (key !== SHEET_SETTING.key) return;
+    this.#sheetSetting = value;
+    this.#updateSheet();
+    this.#showGrid();
   }
 
   async exportSaves(): Promise<SaveFile[]> {
@@ -457,7 +477,7 @@ class DrlAdapter implements GameAdapter {
     else this.#worker?.postMessage(message);
   }
 
-  #request<T extends 'flushed' | 'exported' | 'imported'>(
+  #request<T extends 'flushed' | 'exported' | 'imported' | 'left'>(
     build: (id: number) => ToWorker,
     timeoutMs: number,
   ): Promise<Extract<FromWorker, { type: T }>> {
@@ -482,33 +502,33 @@ class DrlAdapter implements GameAdapter {
       case 'saves':
         this.debug.hasSave = message.hasSave;
         break;
-      case 'frame': {
-        const grid: Grid = {
+      case 'engine':
+        this.#engine = message.state;
+        this.debug.engine = message.state;
+        this.debug.inGame = message.state.session === 'playing' && Boolean(message.state.player);
+        this.#updateSheet();
+        this.#act(this.#sheets.takeHeld(message.state));
+        this.#publishContext();
+        this.#layout();
+        break;
+      case 'frame':
+        this.#grid = {
           cols: message.cols,
           rows: message.rows,
           cells: message.cells,
           cursor: message.cursor,
         };
-        this.#grid = grid;
         this.#memoryBytes = message.memoryBytes;
-        const hud = parseHud(grid);
-        if (!hud && this.#hud) this.#lastMessages = [];
-        this.#hud = hud;
-        this.debug.state = hud;
-        this.debug.inGame = Boolean(hud);
-        const player = hud ? playerCell(grid) : null;
-        if (player?.x !== this.#lastPlayer?.x || player?.y !== this.#lastPlayer?.y)
-          this.#pan = { x: 0, y: 0 };
-        this.#lastPlayer = player;
-        this.#renderer?.setGrid(grid);
-        this.#logMessages(grid);
-        this.#publishContext();
-        this.#layout();
+        this.#showGrid();
         break;
-      }
+      case 'open':
+        this.#openPage(message.url);
+        break;
       case 'exit':
-        // DRL's Exit: it starts again at its main menu.
-        this.#hud = null;
+        // DRL's Exit, in its main menu.
+        this.#engine = null;
+        this.#showSheet(null);
+        host?.emit({ type: 'exit', reason: 'user' });
         break;
       case 'status':
         host?.emit({ type: 'status', status: message.status });
@@ -522,7 +542,8 @@ class DrlAdapter implements GameAdapter {
         break;
       case 'flushed':
       case 'exported':
-      case 'imported': {
+      case 'imported':
+      case 'left': {
         const resolve = this.#pending.get(message.id);
         if (resolve) {
           this.#pending.delete(message.id);
@@ -531,6 +552,62 @@ class DrlAdapter implements GameAdapter {
         break;
       }
     }
+  }
+
+  /** Draws DRL's screen; under a sheet, a phone keeps the map DRL would cover with its own list. */
+  #showGrid(): void {
+    const grid = this.#grid;
+    if (!grid) return;
+    const hud = parseHud(grid);
+    const covered = !hud || boxRect(grid) !== null;
+    if (this.#sheet && this.#presentation?.compact && this.#hud && covered && inGame(this.#engine)) return;
+    if (!hud && this.#hud) this.#lastMessages = [];
+    this.#hud = hud;
+    this.debug.state = hud;
+    const player = hud ? playerCell(grid) : null;
+    if (player?.x !== this.#lastPlayer?.x || player?.y !== this.#lastPlayer?.y) this.#pan = { x: 0, y: 0 };
+    this.#lastPlayer = player;
+    this.#shown = grid;
+    this.#renderer?.setGrid(grid);
+    this.#logMessages(grid);
+    this.#layout();
+  }
+
+  /** The engine's screen as a sheet, on phones or when the player prefers it. */
+  #updateSheet(): void {
+    const sheet = this.#sheets.update(this.#engine);
+    // A command from a list runs: the list stays until the next screen.
+    if (sheet === undefined) return;
+    const wanted = wantsSheets(this.#sheetSetting, Boolean(this.#presentation?.compact));
+    // The quick slots have no screen of DRL's to fall back to.
+    this.#showSheet(wanted || !this.#engine?.top ? sheet : null);
+  }
+
+  #showSheet(sheet: GameSheet | null): void {
+    if (JSON.stringify(sheet) === JSON.stringify(this.#sheet)) return;
+    const closed = !sheet && this.#sheet;
+    this.#sheet = sheet;
+    this.#host?.emit({ type: 'sheet', sheet });
+    if (closed) this.#showGrid();
+  }
+
+  /** The link in DRL's main menu, in a new tab; its address in the log if the browser refuses. */
+  #openPage(address: string): void {
+    let url: URL;
+    try {
+      url = new URL(address);
+    } catch {
+      return;
+    }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return;
+    const opened = window.open(url.href, '_blank');
+    if (opened) opened.opener = null;
+    else
+      this.#host?.emit({
+        type: 'message-log',
+        reset: false,
+        entries: [{ id: ++this.#logId, runs: [{ text: `DRL’s page: ${url.href}` }] }],
+      });
   }
 
   /**
@@ -553,22 +630,18 @@ class DrlAdapter implements GameAdapter {
     if (entries.length) this.#host?.emit({ type: 'message-log', reset: false, entries });
   }
 
-  #publishContext(force = false): void {
-    const grid = this.#grid;
-    if (!grid) return;
-    const context = detectContext(grid);
+  #publishContext(): void {
+    const context = contextOf(this.#engine);
     clearTimeout(this.#busyTimer);
-    if (context === 'busy' && !force) {
-      this.#busyTimer = setTimeout(() => this.#emitContext('busy'), BUSY_DELAY_MS);
-      return;
-    }
-    this.#emitContext(context);
+    // The controls stay through the moments between turns.
+    if (context === 'busy') this.#busyTimer = setTimeout(() => this.#emitContext('busy'), BUSY_DELAY_MS);
+    else this.#emitContext(context);
   }
 
   #emitContext(context: DrlContext): void {
     this.#context = context;
     this.debug.context = context;
-    const layout = controlsFor(context, { health: this.#hud?.health ?? null });
+    const layout = controlsFor(context, this.#engine);
     const signature = JSON.stringify([context, layout]);
     if (signature === this.#layoutSignature) return;
     this.#layoutSignature = signature;
@@ -583,7 +656,7 @@ class DrlAdapter implements GameAdapter {
       return;
     }
     const renderer = this.#renderer;
-    const grid = this.#grid;
+    const grid = this.#shown;
     if (!renderer || !grid) return;
     const { width, height } = renderer.size;
     const dpr = renderer.dpr;
@@ -639,10 +712,31 @@ class DrlAdapter implements GameAdapter {
    * it starts, so the area must not depend on the shell's controls, which
    * may arrive later). On phones the status band covers DRL's message rows
    * at the top and the controls its HUD at the foot: the band shows both.
+   * DRL's own menus and pages have words to the edges: they are shown whole,
+   * smaller, above the controls.
    */
   #layoutTiles(tiles: TilesSurface): void {
-    this.#setBand(this.#presentation?.compact ? this.#hud : null);
-    tiles.setArea({ left: 0, top: 0, width: tiles.root.clientWidth, height: tiles.root.clientHeight });
+    const presentation = this.#presentation;
+    const map = this.#hud !== null;
+    const band = this.#setBand(presentation?.compact ? this.#hud : null);
+    const width = tiles.root.clientWidth;
+    const height = tiles.root.clientHeight;
+    const covered = presentation?.compact && this.#started && !this.#sheet && !map;
+    const { insets, topRightReserve = 0 } = presentation ?? {
+      insets: { left: 0, right: 0, top: 0, bottom: 0 },
+    };
+    // Upright, the shell's tools are over the top.
+    const top = covered ? Math.max(band, topRightReserve && height > width ? 50 : 0) : 0;
+    tiles.setArea(
+      covered
+        ? {
+            left: insets.left,
+            top,
+            width: Math.max(1, width - insets.left - insets.right),
+            height: Math.max(1, height - top - insets.bottom),
+          }
+        : { left: 0, top: 0, width, height },
+    );
   }
 
   /** Phones: DRL's HUD and its latest messages as a band; returns its height in CSS px. */
@@ -657,7 +751,7 @@ class DrlAdapter implements GameAdapter {
       const band = document.createElement('div');
       band.className = 'drl-band';
       band.style.cssText =
-        'position:absolute;top:0;left:0;right:0;z-index:1;box-sizing:border-box;padding:6px 10px;display:grid;gap:3px;background:rgba(10,9,7,.94);border-bottom:1px solid rgba(236,227,207,.12);color:#ece3cf;font:13px/1.3 var(--font-body,system-ui,sans-serif);cursor:pointer';
+        'position:absolute;top:0;left:0;right:0;z-index:1;box-sizing:border-box;padding:6px 10px;display:grid;gap:3px;background:color-mix(in srgb,var(--surface) 95%,transparent);border-bottom:1px solid var(--line);color:var(--text);font:13px/1.3 var(--font-body,system-ui,sans-serif);cursor:pointer';
       band.addEventListener('click', () =>
         this.#host?.emit({ type: 'shell-command', command: SHELL_COMMAND.log }),
       );
@@ -670,43 +764,78 @@ class DrlAdapter implements GameAdapter {
     const toolsAbove = reserve > 0 && mount.clientHeight > mount.clientWidth;
     this.#band.style.paddingTop = toolsAbove ? 'max(50px, env(safe-area-inset-top))' : '';
     this.#band.style.paddingRight = toolsAbove ? '10px' : `${reserve + 10}px`;
-    const grid = this.#grid;
+    const grid = this.#shown;
+    const player = this.#engine?.player;
     const messages = grid ? messageLines(grid) : [];
-    const prompt = grid ? rowText(grid, 2).trim() : '';
-    const fraction = Math.max(0, Math.min(1, hud.health / 100));
-    const signature = JSON.stringify([hud, messages, prompt]);
+    const prompt = grid ? promptText(grid) : '';
+    const percent = player ? healthPercent(player) : hud.health;
+    const fraction = Math.max(0, Math.min(1, percent / 100));
+    const place = player?.place ?? hud.level;
+    const chips: { text: string; color?: string; strong?: boolean }[] = [
+      ...(player?.nuke ? [{ text: `Nuke in ${Math.ceil(player.nuke / 10)} s`, strong: true }] : []),
+      ...(player?.status ?? []).map((status) => ({
+        text: `${plainText(status.name ?? status.label)}${status.ending ? ' (ending)' : ''}`,
+        color: ioColour(status.color),
+      })),
+      ...(player?.cleared ? [{ text: 'Cleared' }] : []),
+    ];
+    const signature = JSON.stringify([hud, percent, place, chips, messages, prompt]);
     if (this.#band.dataset.signature !== signature) {
       this.#band.dataset.signature = signature;
       this.#band.replaceChildren();
-      const top = document.createElement('div');
-      top.style.cssText =
-        'display:flex;align-items:center;gap:8px;font-weight:600;font-variant-numeric:tabular-nums;min-width:0';
+      const row = (css: string) => {
+        const element = document.createElement('div');
+        element.style.cssText = css;
+        this.#band!.append(element);
+        return element;
+      };
+      const line = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0';
+      const top = row(
+        'display:flex;align-items:center;gap:8px;font-weight:600;font-variant-numeric:tabular-nums;min-width:0',
+      );
       const bar = document.createElement('span');
-      bar.style.cssText = `flex:none;width:48px;height:10px;border-radius:999px;background:linear-gradient(90deg,hsl(${Math.round(fraction * 110)} 62% 48%) ${Math.min(100, fraction * 100)}%,rgba(255,255,255,.1) 0)`;
+      const colour = fraction > 0.6 ? '--success' : fraction > 0.3 ? '--accent' : '--danger';
+      bar.style.cssText = `flex:none;width:48px;height:10px;border:1px solid var(--line-strong);background:linear-gradient(90deg,var(${colour}) ${fraction * 100}%,transparent 0)`;
       const text = document.createElement('span');
-      text.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px';
-      text.textContent = `${hud.healthText} · ${hud.weapon} · A: ${hud.armor} · Exp ${hud.exp} · ${hud.level}`;
+      text.style.cssText = `${line};font-size:12px`;
+      text.textContent = `${hud.healthText} · ${hud.weapon}`;
       top.append(bar, text);
-      this.#band.append(top);
-      for (const line of [...messages, ...(prompt && !messages.includes(prompt) ? [prompt] : [])].slice(-2)) {
-        const row = document.createElement('div');
-        row.style.cssText =
-          'font:12px/16px ui-monospace,Menlo,Consolas,monospace;color:#babdb6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:16px';
-        row.textContent = line;
-        this.#band.append(row);
+      const rest = row(`${line};font-size:12px;color:var(--text-muted)`);
+      rest.textContent = `${place} · Exp ${hud.exp} · A: ${hud.armor}`;
+      if (chips.length) {
+        const list = row('display:flex;flex-wrap:wrap;gap:3px 6px;font-size:11px;line-height:1.4');
+        for (const chip of chips) {
+          const element = document.createElement('span');
+          element.style.cssText = `padding:0 6px;border:1px solid ${chip.strong ? 'var(--danger)' : 'var(--line-strong)'};color:${chip.strong ? 'var(--danger)' : (chip.color ?? 'var(--text)')}`;
+          element.textContent = chip.text;
+          list.append(element);
+        }
       }
+      for (const message of [...messages, ...(prompt && !messages.includes(prompt) ? [prompt] : [])].slice(
+        -2,
+      ))
+        row(
+          'display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:12px/16px var(--font-mono,ui-monospace,monospace);color:var(--text-muted);min-height:16px',
+        ).textContent = message;
       this.#band.setAttribute(
         'aria-label',
-        `${text.textContent}. ${messages.join(' ')}. Open the message log`,
+        `${[text.textContent, rest.textContent, ...chips.map((chip) => chip.text)].join('. ')}. ${messages.join(' ')}. Open the message log`,
       );
     }
     return this.#band.getBoundingClientRect().height;
   }
 
-  /** A tap outside a sheet closes it (Escape); DRL's console has no mouse. */
+  /**
+   * A tap: on DRL's own menus a click at that cell (its console has the
+   * mouse code, only no mouse), on a text or [more] the way on; outside a
+   * box over the map, Escape.
+   */
   #tap(clientX: number, clientY: number): void {
     const hit = this.#renderer?.hitTest(clientX, clientY);
     if (hit?.kind === 'dismiss') this.#send([27]);
+    else if (this.#context === 'pager') this.#send([13]);
+    else if (hit?.kind === 'cell' && ['menu', 'title', 'read'].includes(this.#context ?? ''))
+      this.#post({ type: 'click', x: hit.x, y: hit.y });
   }
 
   /** Long press on the map: DRL's look mode. */
