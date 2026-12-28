@@ -5,6 +5,7 @@ import { newGameByTaps as startDrl } from './drl-helpers.ts';
 import { openBrogue, waitInGame } from './helpers.ts';
 import { createByTaps as createDcssByTaps, startCharacter } from './dcss-helpers.ts';
 import { openHyperRogue } from './hyperrogue-helpers.ts';
+import { createByTaps as createInfraArcanaByTaps } from './infra-arcana-helpers.ts';
 import { startNetHack, toMap, waitForContext as netHackWait } from './nethack-helpers.ts';
 import { startRogue } from './rogue-helpers.ts';
 import { gameSheet, tapInSheet } from './sheet-helpers.ts';
@@ -51,6 +52,7 @@ const toGame: Record<string, (page: Page) => Promise<void>> = {
     await createByTaps(page, 'Thumbs');
   },
   drl: (page) => startDrl(page, 'Thumbs'),
+  'infra-arcana': (page) => createInfraArcanaByTaps(page, 'Thumbs'),
 };
 
 interface Box {

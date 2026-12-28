@@ -49,6 +49,10 @@ jobs:
             name="$(title_of "$game")"
             echo "| $name | $status | $pinned | $latest |" >> "$GITHUB_STEP_SUMMARY"
             prefix="[upstream] $name:"
+            case "$repo" in
+              https://gitlab.com/*) release="${repo%.git}/-/tags/$latest" ;;
+              *) release="${repo%.git}/releases/tag/$latest" ;;
+            esac
             existing="$(gh issue list --label "$label" --state open --limit 100 --json number,title \
               --jq ".[] | select(.title | startswith(\"$prefix\")) | \"\(.number)\t\(.title)\"" | head -n 1)"
             number="${existing%%$'\t'*}"
@@ -60,7 +64,7 @@ jobs:
                   "**$name** has a newer upstream release than the version this archive builds." \
                   "" \
                   "- Pinned: \`$pinned\` (games/$game/upstream.env)" \
-                  "- Latest release: [\`$latest\`]($repo/releases/tag/$latest) (\`$commit\`)" \
+                  "- Latest release: [\`$latest\`]($release) (\`$commit\`)" \
                   "" \
                   "The [weekly upstream canary]($canary) builds and tests the port against the latest release, so its last run for $game shows whether the update is likely to be easy." \
                   "To update, follow [updating a game]($guide). This issue closes itself once the pin matches the latest release.")"

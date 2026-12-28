@@ -19,20 +19,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        game: [brogue-ce, dcss, sil-q, rogue, hyperrogue, nethack, angband, cataclysm-dda, drl]
+        game: [brogue-ce, dcss, sil-q, rogue, hyperrogue, nethack, angband, cataclysm-dda, drl, infra-arcana]
         ref: [latest-release, master]
         # NetHack has no master branch: its development branch for 5.0 is NetHack-5.0.
         # DRL's development branch is development (and FPC Valkyrie's follows it).
+        # Infra Arcana's is main.
         exclude:
           - game: nethack
             ref: master
           - game: drl
+            ref: master
+          - game: infra-arcana
             ref: master
         include:
           - game: nethack
             ref: NetHack-5.0
           - game: drl
             ref: development
+          - game: infra-arcana
+            ref: main
     env:
       ROGUE_ARCHIVE_UPSTREAM_REF: ${{ matrix.ref }}
       ROGUE_ARCHIVE_BASE: /${{ github.event.repository.name }}/
@@ -54,6 +59,9 @@ jobs:
       - name: Host libraries (HyperRogue native harness)
         if: matrix.game == 'hyperrogue'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libsdl1.2-dev libgl-dev zlib1g-dev
+      - name: Host compiler (Infra Arcana's native reference)
+        if: matrix.game == 'infra-arcana'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libc++-dev libc++abi-dev
       - name: FreePascal (DRL)
         if: matrix.game == 'drl'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fpc libx11-dev

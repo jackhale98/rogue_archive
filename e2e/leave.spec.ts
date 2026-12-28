@@ -2,6 +2,12 @@ import { expect, test, type Page } from '@playwright/test';
 import { startCharacter as startDcss, dcssContext } from './dcss-helpers.ts';
 import { gameContext, openBrogue, screenText, waitForScreenText, waitInGame } from './helpers.ts';
 import { openHyperRogue, turns as hyperTurns, waitForContext as waitHyper } from './hyperrogue-helpers.ts';
+import {
+  command as infraCommand,
+  infraArcana,
+  newCharacter as newInfraArcana,
+  openInfraArcana,
+} from './infra-arcana-helpers.ts';
 import { startRogue } from './rogue-helpers.ts';
 import { newCharacter as newAngband, openAngband, screenText as angbandScreen } from './angband-helpers.ts';
 import { openSil, screenText as silScreen, silContext, waitForContext as waitSil } from './sil-q-helpers.ts';
@@ -115,4 +121,23 @@ test('Save and leave (Angband): "Saving game... done.", then the character is in
   await expect(page).toHaveURL(/#\/games\/angband$/, { timeout: 30_000 });
   await openAngband(page);
   await expect.poll(() => angbandScreen(page)).toContain('Use Leaver');
+});
+
+test('Save and leave (Infra Arcana): the level goes on where it was left', async ({ page }) => {
+  await newInfraArcana(page, 'Leaver');
+  await infraCommand(page, 'move-e');
+  const before = (await infraArcana(page))!.ask!;
+  const dialog = await leaveDialog(page);
+  await dialog.getByRole('button', { name: 'Save and leave' }).click();
+  await expect(page).toHaveURL(/#\/games\/infra-arcana$/, { timeout: 30_000 });
+  await openInfraArcana(page, 'map');
+  const after = (await infraArcana(page))!.ask!;
+  expect(after.hud).toEqual(before.hud);
+  expect(after.at).toEqual(before.at);
+  // At the main menu nothing is in progress: leaving needs no question.
+  await infraCommand(page, 'quit');
+  await page.keyboard.press('y');
+  await expect.poll(async () => (await infraArcana(page))?.ask?.screen).toBe('main');
+  await page.getByRole('link', { name: 'Back to library' }).click();
+  await expect(page).toHaveURL(/#\/games\/infra-arcana$/);
 });
