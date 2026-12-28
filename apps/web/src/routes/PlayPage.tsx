@@ -73,6 +73,32 @@ function usePortrait(): boolean {
   return portrait;
 }
 
+/** Drawn rather than typed: phones show some of these characters as emoji, or not at all. */
+function ToolIcon({ name }: { name: keyof typeof TOOL_ICONS }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width="18"
+      height="18"
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={TOOL_ICONS[name]} />
+    </svg>
+  );
+}
+
+const TOOL_ICONS = {
+  zoom: 'M4 14 14 4M9.5 4H14v4.5M8.5 14H4V9.5',
+  keyboard: 'M1.5 4.5h15v9h-15zM4.5 7.5h0M7.5 7.5h0M10.5 7.5h0M13.5 7.5h0M5.5 10.8h7',
+  fullscreen: 'M6.5 2.5h-4v4M11.5 2.5h4v4M6.5 15.5h-4v-4M11.5 15.5h4v-4',
+  log: 'M3 4.5h12M3 9h9M3 13.5h11',
+};
+
 /** How long a game's own save and quit may take before the shell gives up waiting. */
 const EXIT_TIMEOUT_MS = 30_000;
 
@@ -303,7 +329,7 @@ function GameShell({ gameId }: { gameId: string }) {
           }}
           aria-label="Change zoom"
         >
-          <span aria-hidden="true">⤢</span>
+          <ToolIcon name="zoom" />
           <span className="tool-button__label">{viewLabel ?? 'Zoom'}</span>
         </button>
       ) : null}
@@ -316,7 +342,7 @@ function GameShell({ gameId }: { gameId: string }) {
           // Highlighted (without moving the layout) while the game accepts typed text.
           data-attention={session.inputContext.textEntry ? 'true' : undefined}
         >
-          <span aria-hidden="true">⌨</span>
+          <ToolIcon name="keyboard" />
           <span className="tool-button__label">Keyboard</span>
         </button>
       ) : null}
@@ -330,7 +356,7 @@ function GameShell({ gameId }: { gameId: string }) {
           }}
           aria-label="Toggle full screen"
         >
-          <span aria-hidden="true">⛶</span>
+          <ToolIcon name="fullscreen" />
           <span className="tool-button__label">Full screen</span>
         </button>
       ) : null}
@@ -341,18 +367,7 @@ function GameShell({ gameId }: { gameId: string }) {
           onClick={() => setLogOpen(true)}
           aria-label="Message log"
         >
-          <svg
-            aria-hidden="true"
-            width="18"
-            height="18"
-            viewBox="0 0 18 18"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-          >
-            <path d="M3 4.5h12M3 9h9M3 13.5h11" />
-          </svg>
+          <ToolIcon name="log" />
           <span className="tool-button__label">Log</span>
         </button>
       ) : null}
