@@ -116,7 +116,7 @@ const SLOP_PX = 12;
 /** Longest wait for one of DRL's frames (it may not draw: a hidden tab, a long load). */
 const FRAME_TIMEOUT_MS = 400;
 
-/** Records listeners added to window and document while a module instance starts, to remove them when it ends. */
+/** Records listeners SDL adds outside its canvas while a module instance starts, to remove them when it ends. */
 class ListenerTracker {
   readonly #added: {
     target: EventTarget;
@@ -128,22 +128,35 @@ class ListenerTracker {
 
   start(): void {
     this.stop();
-    for (const target of [window, document] as EventTarget[]) {
-      const original = target.addEventListener;
-      const added = this.#added;
-      target.addEventListener = function (
-        this: EventTarget,
-        type: string,
-        listener: EventListenerOrEventListenerObject | null,
-        options?: boolean | AddEventListenerOptions,
-      ) {
-        if (listener) added.push({ target: this, type, listener, options });
-        original.call(this, type, listener, options);
-      };
-      this.#restore.push(() => {
-        target.addEventListener = original;
-      });
-    }
+    // SDL asks whether the page is dark, and listens to the answer for ever.
+    const matchMedia = window.matchMedia;
+    window.matchMedia = (query) => {
+      const list = matchMedia.call(window, query);
+      this.#track(list);
+      return list;
+    };
+    this.#restore.push(() => {
+      window.matchMedia = matchMedia;
+    });
+    const orientation = (screen as Partial<Screen>).orientation;
+    for (const target of [window, document, orientation]) if (target) this.#track(target);
+  }
+
+  #track(target: EventTarget): void {
+    const original = target.addEventListener;
+    const added = this.#added;
+    target.addEventListener = function (
+      this: EventTarget,
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      if (listener) added.push({ target: this, type, listener, options });
+      original.call(this, type, listener, options);
+    };
+    this.#restore.push(() => {
+      target.addEventListener = original;
+    });
   }
 
   stop(): void {
@@ -154,6 +167,9 @@ class ListenerTracker {
     this.stop();
     for (const { target, type, listener, options } of this.#added.splice(0))
       target.removeEventListener(type, listener, options);
+    // SDL keeps its handlers on the document too, and each keeps the whole module's memory.
+    const kept = document as unknown as Record<string, unknown>;
+    for (const name of Object.keys(kept)) if (name.startsWith('sdlEventHandler')) delete kept[name];
   }
 }
 
