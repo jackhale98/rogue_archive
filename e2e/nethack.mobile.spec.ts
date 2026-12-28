@@ -82,20 +82,57 @@ test('NetHack phone, menus as the game draws them: creation by taps, the status 
 test('NetHack phone: the game’s own context menus, item lists at once, travel by position, Elbereth', async ({
   page,
 }) => {
-  await startNetHack(page, 'Context');
-  await waitForContext(page, 'yn');
   const dock = page.getByRole('group', { name: 'Actions' });
-  // Its questions, lists and texts are the site's own dialogs.
-  await expect(gameSheet(page)).toContainText('Shall I pick');
-  await tapInSheet(page, 'Let me choose');
-  await tapInSheet(page, /a Valkyrie/);
-  await tapInSheet(page, /dwarf/);
-  await tapInSheet(page, /Yes; start game/);
-  await toMap(
-    page,
-    () => tapInSheet(page, 'Close'),
-    () => tapInSheet(page, /No, just start play/),
-  );
+  /** A floor square ('.') two to five squares from the hero, in client coordinates. */
+  const floorAway = () =>
+    page.evaluate(() => {
+      const d = (
+        window as unknown as {
+          __rogueArchive: {
+            adapter: {
+              debug: {
+                state: { x: number; y: number };
+                rowText(y: number): string;
+                cellToClient(x: number, y: number): { x: number; y: number };
+              };
+            };
+          };
+        }
+      ).__rogueArchive.adapter.debug;
+      const hx = d.state.x - 1;
+      const hy = d.state.y + 1;
+      // The nearest floor or corridor two or more steps away (a random level
+      // can leave none within five).
+      for (let r = 2; r < 20; r++)
+        for (let y = hy - r; y <= hy + r; y++)
+          for (let x = hx - r; x <= hx + r; x++)
+            if (
+              Math.max(Math.abs(x - hx), Math.abs(y - hy)) === r &&
+              y > 0 &&
+              y < 22 &&
+              (d.rowText(y)[x] === '.' || d.rowText(y)[x] === '#')
+            )
+              return d.cellToClient(x, y);
+      return null;
+    });
+
+  // Places in the first room are tapped below: a game that starts in a dark one is left for another.
+  for (let game = 1; game === 1 || (game <= 5 && !(await floorAway())); game++) {
+    if (game > 1) await page.goto('about:blank');
+    await startNetHack(page, `Context${game}`);
+    await waitForContext(page, 'yn');
+    // Its questions, lists and texts are the site's own dialogs.
+    await expect(gameSheet(page)).toContainText('Shall I pick');
+    await tapInSheet(page, 'Let me choose');
+    await tapInSheet(page, /a Valkyrie/);
+    await tapInSheet(page, /dwarf/);
+    await tapInSheet(page, /Yes; start game/);
+    await toMap(
+      page,
+      () => tapInSheet(page, 'Close'),
+      () => tapInSheet(page, /No, just start play/),
+    );
+  }
   const cellOf = (dx: number, dy: number) =>
     page.evaluate(
       ([x, y]) => {
@@ -143,39 +180,6 @@ test('NetHack phone: the game’s own context menus, item lists at once, travel 
   await expect(gameSheet(page).getByRole('heading')).toHaveText(/What do you want to do/);
   await tapInSheet(page, 'Cancel');
   await waitForContext(page, 'map');
-
-  /** A floor square ('.') two to five squares from the hero, in client coordinates. */
-  const floorAway = () =>
-    page.evaluate(() => {
-      const d = (
-        window as unknown as {
-          __rogueArchive: {
-            adapter: {
-              debug: {
-                state: { x: number; y: number };
-                rowText(y: number): string;
-                cellToClient(x: number, y: number): { x: number; y: number };
-              };
-            };
-          };
-        }
-      ).__rogueArchive.adapter.debug;
-      const hx = d.state.x - 1;
-      const hy = d.state.y + 1;
-      // The nearest floor or corridor two or more steps away (a random level
-      // can leave none within five).
-      for (let r = 2; r < 20; r++)
-        for (let y = hy - r; y <= hy + r; y++)
-          for (let x = hx - r; x <= hx + r; x++)
-            if (
-              Math.max(Math.abs(x - hx), Math.abs(y - hy)) === r &&
-              y > 0 &&
-              y < 22 &&
-              (d.rowText(y)[x] === '.' || d.rowText(y)[x] === '#')
-            )
-              return d.cellToClient(x, y);
-      return null;
-    });
 
   const cdp = await page.context().newCDPSession(page);
   const longPress = async (point: { x: number; y: number }) => {

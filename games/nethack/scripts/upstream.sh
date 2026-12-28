@@ -11,7 +11,7 @@ RA_CANARY=""
 if [ -n "${ROGUE_ARCHIVE_UPSTREAM_REF:-}" ]; then
   ref="$ROGUE_ARCHIVE_UPSTREAM_REF"
   if [ "$ref" = "latest-release" ]; then
-    ref="$(git ls-remote --tags --refs "$UPSTREAM_REPO" '*' | sed 's#.*refs/tags/##' | grep -E '^NetHack-[0-9.]+_Released$' | sort -V | tail -1)"
+    ref="$(git ls-remote --tags --refs "$UPSTREAM_REPO" '*' | sed 's#.*refs/tags/##' | grep -E '^NetHack-[0-9.]+_Released?$' | sort -V | tail -1)"
   fi
   # An annotated tag is listed twice, the tag object and then the commit it
   # points to (`<tag>^{}`): take the commit. A branch or a lightweight tag has one line.

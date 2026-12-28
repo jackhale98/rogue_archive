@@ -2,6 +2,8 @@
 
 Status: **port implemented** (catalog status `experimental`). Licensing is reported in [`games/nethack/LICENSES.md`](../../games/nethack/LICENSES.md); how the port works is in [`games/nethack/PORTING.md`](../../games/nethack/PORTING.md).
 
+> Written when the port started, with NetHack 5.0.0. The port now builds 5.0.1, which fixes the web build's link errors itself: `games/nethack/PORTING.md` and `patches/README.md` describe it as it is.
+
 ## The three release-readiness questions
 
 | Question | Answer | Evidence |

@@ -639,7 +639,7 @@
     {
       "id": "nethack",
       "title": "NetHack",
-      "subtitle": "5.0.0",
+      "subtitle": "5.0.1",
       "description": "Eat almost anything, pray to your god, ride your pet or turn into a monster, and the game will usually have an answer ready. Its players have a saying for it: the DevTeam thinks of everything.",
       "status": "experimental",
       "priority": 5,
@@ -665,8 +665,8 @@
       },
       "tags": ["Classic", "Turn-based", "Permadeath"],
       "glyph": "@",
-      "version": "5.0.0",
-      "sourceRevision": "16ff59115315917b93185d026aeefea06db9b0f4",
+      "version": "5.0.1",
+      "sourceRevision": "08eef34d844507c0da7366bb3d06edfd60bedc28",
       "renderMode": "terminal-fit",
       "saves": {
         "local": true,
@@ -677,7 +677,7 @@
       "runtimeManifest": "runtime/nethack/runtime-manifest.json",
       "about": [
         "NetHack descends from Hack, which Jay Fenlason wrote and Andries Brouwer reworked and posted to Usenet in 1984. Mike Stephenson merged the versions of Hack into NetHack 1.4 in 1987, and the NetHack DevTeam has developed it ever since; version 5.0.0 came out on 2 May 2026. You pick a role, from Archeologist to Wizard, and a race, and set off into the Mazes of Menace. As NetHack's own site puts it, “the emphasis in NetHack is on discovering the detail of the dungeon and not simply killing everything in sight.”",
-        "This port builds NetHack 5.0.0 with upstream's own WebAssembly build and window interface, and draws it in the browser the way NetHack's terminal version does: the map in text or with NetHack's own tiles, menus and messages as on a terminal. It runs entirely in your browser: no server and no account."
+        "This port builds NetHack 5.0.1 with upstream's own WebAssembly build and window interface, and draws it in the browser the way NetHack's terminal version does: the map in text or with NetHack's own tiles, menus and messages as on a terminal. It runs entirely in your browser: no server and no account."
       ],
       "controlsSummary": [
         {
@@ -719,7 +719,7 @@
       ],
       "knownLimitations": [
         "Bones files (ghosts of earlier characters) are not kept between sessions.",
-        "Whether desktop NetHack 5.0.0 can open save files made here (32-bit WebAssembly) is untested."
+        "Whether desktop NetHack 5.0.1 can open save files made here (32-bit WebAssembly) is untested."
       ],
       "compatibility": [
         {

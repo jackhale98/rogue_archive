@@ -153,11 +153,11 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [ ] Measure frame rate on physical phones; test on Firefox and Safari
 - [x] Promoted to `playable` (played on a physical iPhone, November 2026)
 
-## Phase 6d — NetHack 5.0.0 🟡 experimental
+## Phase 6d — NetHack 5.0.1 🟡 experimental
 
 - [x] Feasibility report: docs/games/nethack-feasibility.md
 - [x] License/provenance report (NetHack General Public License for the game, its data and its tiles; Lua MIT)
-- [x] WASM build: upstream's own web build (`make CROSS_TO_WASM=1`, the shim window port) from the pinned release; small patches to its web files (it links at 5.0.0; quitting character creation; recovering a game); `TILES_IN_GLYPHMAP` and upstream's generated `tile.c`, as its tile ports
+- [x] WASM build: upstream's own web build (`make CROSS_TO_WASM=1`, the shim window port) from the pinned release; small patches to its web files (quitting character creation; recovering a game); `TILES_IN_GLYPHMAP` and upstream's generated `tile.c`, as its tile ports
 - [x] Window port in the worker, answering the shim's calls as tty draws them: map, message line, two status lines, menus and text windows (paged, tty's keys), prompts, typed lines and extended commands, map clicks
 - [x] Text or NetHack's own tiles (upstream's `tile2bmp` sheet)
 - [x] Phone layout: status band (this turn's messages, up to three lines), map following the hero (pinch, drag), menus and text windows as large tappable sheets
@@ -248,5 +248,5 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 
 ## Phase 6 — Catalog expansion (after DCSS)
 
-~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.0~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.12c~~ (experimental, Phase 6g) → Cataclysm: DDA (Phase 6f: ported, phone controls included; waits for a phone that runs it) → Shattered Pixel Dungeon → IVAN → Infra Arcana.
+~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.1~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.12c~~ (experimental, Phase 6g) → Cataclysm: DDA (Phase 6f: ported, phone controls included; waits for a phone that runs it) → Shattered Pixel Dungeon → IVAN → Infra Arcana.
 Watchlist: ToME (asset licensing), GearHead (noncommercial assets).

@@ -8,7 +8,7 @@ This report covers every file the NetHack port distributes from the public site.
 
 | Component | Origin | Version | License | Shipped? | Notes |
 |---|---|---|---|---|---|
-| Game source code (`src/`, `include/`, `sys/libnh/`, `sys/share/`, `sys/unix/`, `win/shim/`) | https://github.com/NetHack/NetHack | `NetHack-5.0.0_Released` @ `16ff59115315917b93185d026aeefea06db9b0f4` | NGPL (`dat/license`) | Yes, compiled into `nethack.wasm` / `nethack.mjs` | Built by upstream's own Makefile (`CROSS_TO_WASM=1`). One patch (`patches/0001-libnh-catch-up-with-unixmain.patch`) so upstream's web main file links; no game rules change. |
+| Game source code (`src/`, `include/`, `sys/libnh/`, `sys/share/`, `sys/unix/`, `win/shim/`) | https://github.com/NetHack/NetHack | `NetHack-5.0.1_Release` @ `08eef34d844507c0da7366bb3d06edfd60bedc28` | NGPL (`dat/license`) | Yes, compiled into `nethack.wasm` / `nethack.mjs` | Built by upstream's own Makefile (`CROSS_TO_WASM=1`). Two small patches to its web files (`patches/README.md`): quitting character creation, recovering a game. |
 | Game data (`nhdat`: levels, rumors, oracles, quest text, help; `sysconf`, `symbols`, `license`) | Same, built by upstream's `makedefs` and `dlb` | Same | NGPL | Embedded in `nethack.wasm` | Embedded by upstream's own link step (`--embed-file`). |
 | Generated sources (`src/tile.c`, `include/date.h`, `include/onames.h`...) | Generated at build time by upstream's own tools (`tilemap`, `makedefs`), built from the same source | Same | NGPL (generated from NGPL sources) | Compiled in | |
 | Tiles (`win/share/monsters.txt`, `objects.txt`, `other.txt`) | Same repository; "The original tiles were provided by Warwick Allison" (`win/share/tile.doc`), with later additions by the DevTeam and contributors | Same | NGPL (part of the NetHack distribution) | Yes, as `tiles.png` | Converted by upstream's own `tile2bmp` (built natively) and `scripts/bmp-to-png.mjs` (same pixels, background made transparent). Includes the statue tiles `tile2bmp` derives from the monster tiles. |
@@ -34,9 +34,9 @@ The NGPL lets anyone copy and distribute NetHack in source or executable form, p
 
 - **License and notices:** the license is shipped as `licenses/NetHack-General-Public-License.txt` inside the runtime directory, and the game shows its own copyright banner at start-up, unchanged.
 - **Source availability:** the deployed site links to this repository, which pins the exact upstream commit and contains the patch, the port's own source and the build scripts; anyone can rebuild the shipped files (`scripts/build.sh`).
-- **Modified versions:** the one patch is in `patches/` with its reason; the port's files say they are under the NGPL.
+- **Modified versions:** the patches are in `patches/`, each with its reason; the port's files say they are under the NGPL.
 - **Lua's MIT licence:** its notice is shipped.
 
 ## Provenance
 
-NetHack is developed by the NetHack DevTeam, descending from Hack (Jay Fenlason, Andries Brouwer) and Rogue. The pinned tag `NetHack-5.0.0_Released` is upstream's latest release at the time of porting (May 2026).
+NetHack is developed by the NetHack DevTeam, descending from Hack (Jay Fenlason, Andries Brouwer) and Rogue. The pinned tag `NetHack-5.0.1_Release` is upstream's latest release (December 2026).

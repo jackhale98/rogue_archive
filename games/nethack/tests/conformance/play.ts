@@ -6,7 +6,10 @@
 // same place. Then what the port adds: quitting character creation starts no
 // game, a game whose page was closed is recovered from its checkpoint where it
 // was, and every command NetHack offers has a button (adapter/input.ts).
-// Usage: node --experimental-strip-types play.ts <dist-dir>
+// Usage: node --experimental-strip-types play.ts <dist-dir> [older-dist-dir]
+//
+// With an older build as well, that one plays the games and saves them, and
+// <dist-dir> continues and recovers them: whether an update opens players' saves.
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { NETHACK_COMMANDS } from '../../adapter/input.ts';
@@ -25,9 +28,11 @@ interface Module extends NhModule {
 }
 
 const dist = process.argv[2]!;
-const { default: factory } = (await import(pathToFileURL(join(dist, 'nethack.mjs')).href)) as {
-  default: (options: object) => Promise<Module>;
-};
+type Factory = (options: object) => Promise<Module>;
+const load = async (dir: string) =>
+  ((await import(pathToFileURL(join(dir, 'nethack.mjs')).href)) as { default: Factory }).default;
+const factory = await load(dist);
+const older = process.argv[3] ? await load(process.argv[3]) : factory;
 
 const rows = (frame: NhFrame) =>
   Array.from({ length: 24 }, (_, y) => {
@@ -51,6 +56,7 @@ async function run(
   name: string,
   files: Record<string, Uint8Array>,
   answer: (frame: NhFrame, screen: string[]) => number | number[] | null,
+  build = factory,
 ) {
   let last: NhFrame | null = null;
   const queue: number[] = [];
@@ -75,7 +81,7 @@ async function run(
     delay: () => Promise.resolve(),
   });
   // The environment is read as the module starts (as adapter/worker.ts sets it).
-  const mod = await factory({
+  const mod = await build({
     noInitialRun: true,
     preRun: [
       (m: Module) => {
@@ -141,84 +147,89 @@ function creation(frame: NhFrame, screen: string[]): number | null {
 // 1. A new game, as far as the map.
 let step = 0;
 let before = { x: 0, y: 0, moves: 0 };
-const first = await run('Tester', {}, (frame, screen) => {
-  if (step === 0) {
-    const key = creation(frame, screen);
-    if (key !== null) return key;
-    if (frame.context !== 'map') return 27;
-    step = 1;
-    check(
-      screen.slice(1, 22).some((line) => line.includes('@')),
-      'the map shows the hero (@)',
-    );
-    check(
-      screen[22]!.startsWith('Tester the Stripling') && /St:\d/.test(screen[22]!),
-      'status line 1 (name, St:...)',
-    );
-    check(
-      /^Dlvl:1 .*HP:\d+\(\d+\) Pw:\d+\(\d+\) AC:-?\d+ Xp:1/.test(screen[23]!),
-      'status line 2 (Dlvl, HP, Pw, AC, Xp)',
-    );
-    check(frame.state[0] === 1 && frame.state[5] === 1, 'state: in the game, depth 1');
-    check(frame.state[10] === 2, 'state: the hero starts on the up staircase');
-    // Search one turn (m: even with a monster next to the hero, as NetHack 5.0 asks).
-    return [109, 115];
-  }
-  if (step === 1) {
-    // A message during the turn ("You hear ...") comes first.
-    if (frame.context !== 'map') return 32;
-    step = 2;
-    check((frame.state[8] ?? 0) > 1, 'a turn passes (search)');
-    return 'i'.charCodeAt(0);
-  }
-  if (step === 2) {
-    step = 3;
-    check(
-      frame.context === 'menu' &&
-        !!frame.menu?.items.some((item) => /spear|long sword|dagger/.test(item.text)),
-      'the inventory menu lists the weapons',
-    );
-    return 27;
-  }
-  // NetHack's own menu of what can be done here (#herecmdmenu, the tap on the hero).
-  if (step === 3 && frame.context === 'map') {
-    step = 31;
-    return [...'#herecmdmenu'].map((c) => c.charCodeAt(0)).concat(13);
-  }
-  if (step === 31) {
-    step = 32;
-    check(
-      frame.context === 'menu' && !!frame.menu?.items.some((item) => /up the stair/i.test(item.text)),
-      `#herecmdmenu offers going up the stairs (${frame.menu?.items.map((item) => item.text).join(', ')})`,
-    );
-    return 27;
-  }
-  // The configuration file is read: mouse2 (the long press) is #therecmdmenu, not upstream's clicklook.
-  if (step === 32 && frame.context === 'map') {
-    step = 33;
-    return -2;
-  }
-  if (step === 33) {
-    step = 34;
-    check(
-      frame.context === 'menu' && /What do you want to do/.test(frame.menu?.title ?? ''),
-      `~/.nethackrc is read: mouse button 2 on the hero opens its menu (${frame.context} ${frame.menu?.title ?? frame.prompt})`,
-    );
-    return 27;
-  }
-  if (step === 34 && frame.context === 'map') {
-    step = 4;
-    before = { x: frame.state[6]!, y: frame.state[7]!, moves: frame.state[8]! };
-    return 'S'.charCodeAt(0);
-  }
-  if (step === 4) {
-    step = 5;
-    check(frame.context === 'yn' && /Really save\?/.test(frame.prompt), 'S asks "Really save?"');
-    return 'y'.charCodeAt(0);
-  }
-  // Closing messages.
-  return frame.context === 'map' ? null : 32;
-});
+const first = await run(
+  'Tester',
+  {},
+  (frame, screen) => {
+    if (step === 0) {
+      const key = creation(frame, screen);
+      if (key !== null) return key;
+      if (frame.context !== 'map') return 27;
+      step = 1;
+      check(
+        screen.slice(1, 22).some((line) => line.includes('@')),
+        'the map shows the hero (@)',
+      );
+      check(
+        screen[22]!.startsWith('Tester the Stripling') && /St:\d/.test(screen[22]!),
+        'status line 1 (name, St:...)',
+      );
+      check(
+        /^Dlvl:1 .*HP:\d+\(\d+\) Pw:\d+\(\d+\) AC:-?\d+ Xp:1/.test(screen[23]!),
+        'status line 2 (Dlvl, HP, Pw, AC, Xp)',
+      );
+      check(frame.state[0] === 1 && frame.state[5] === 1, 'state: in the game, depth 1');
+      check(frame.state[10] === 2, 'state: the hero starts on the up staircase');
+      // Search one turn (m: even with a monster next to the hero, as NetHack 5.0 asks).
+      return [109, 115];
+    }
+    if (step === 1) {
+      // A message during the turn ("You hear ...") comes first.
+      if (frame.context !== 'map') return 32;
+      step = 2;
+      check((frame.state[8] ?? 0) > 1, 'a turn passes (search)');
+      return 'i'.charCodeAt(0);
+    }
+    if (step === 2) {
+      step = 3;
+      check(
+        frame.context === 'menu' &&
+          !!frame.menu?.items.some((item) => /spear|long sword|dagger/.test(item.text)),
+        'the inventory menu lists the weapons',
+      );
+      return 27;
+    }
+    // NetHack's own menu of what can be done here (#herecmdmenu, the tap on the hero).
+    if (step === 3 && frame.context === 'map') {
+      step = 31;
+      return [...'#herecmdmenu'].map((c) => c.charCodeAt(0)).concat(13);
+    }
+    if (step === 31) {
+      step = 32;
+      check(
+        frame.context === 'menu' && !!frame.menu?.items.some((item) => /up the stair/i.test(item.text)),
+        `#herecmdmenu offers going up the stairs (${frame.menu?.items.map((item) => item.text).join(', ')})`,
+      );
+      return 27;
+    }
+    // The configuration file is read: mouse2 (the long press) is #therecmdmenu, not upstream's clicklook.
+    if (step === 32 && frame.context === 'map') {
+      step = 33;
+      return -2;
+    }
+    if (step === 33) {
+      step = 34;
+      check(
+        frame.context === 'menu' && /What do you want to do/.test(frame.menu?.title ?? ''),
+        `~/.nethackrc is read: mouse button 2 on the hero opens its menu (${frame.context} ${frame.menu?.title ?? frame.prompt})`,
+      );
+      return 27;
+    }
+    if (step === 34 && frame.context === 'map') {
+      step = 4;
+      before = { x: frame.state[6]!, y: frame.state[7]!, moves: frame.state[8]! };
+      return 'S'.charCodeAt(0);
+    }
+    if (step === 4) {
+      step = 5;
+      check(frame.context === 'yn' && /Really save\?/.test(frame.prompt), 'S asks "Really save?"');
+      return 'y'.charCodeAt(0);
+    }
+    // Closing messages.
+    return frame.context === 'map' ? null : 32;
+  },
+  older,
+);
 await first.ended;
 const saved = first.mod.FS.analyzePath('/save/0Tester').exists;
 check(saved, 'saving writes save/0Tester');
@@ -240,7 +251,7 @@ if (saved) {
   );
 }
 
-// 3. Quitting character creation leaves the game (patches/0002), with no character made.
+// 3. Quitting character creation leaves the game (patches/0001), with no character made.
 const quit = await run('Quitter', {}, (frame) =>
   frame.context === 'yn' && /Shall I pick/.test(frame.prompt) ? 'q'.charCodeAt(0) : null,
 );
@@ -256,17 +267,22 @@ check(
 // for a command, is recovered by the next run (NetHack's own SELF_RECOVER).
 let stoppedAt = { x: 0, y: 0, moves: 0 };
 let played = false;
-const stopped = await run('Closer', {}, (frame, screen) => {
-  const key = creation(frame, screen);
-  if (key !== null) return key;
-  if (frame.context !== 'map') return 27;
-  if (!played) {
-    played = true;
-    return [109, 115];
-  }
-  stoppedAt = { x: frame.state[6]!, y: frame.state[7]!, moves: frame.state[8]! };
-  return null;
-});
+const stopped = await run(
+  'Closer',
+  {},
+  (frame, screen) => {
+    const key = creation(frame, screen);
+    if (key !== null) return key;
+    if (frame.context !== 'map') return 27;
+    if (!played) {
+      played = true;
+      return [109, 115];
+    }
+    stoppedAt = { x: frame.state[6]!, y: frame.state[7]!, moves: frame.state[8]! };
+    return null;
+  },
+  older,
+);
 check(stopped.mod._ra_checkpoint() === 1, 'the game writes its checkpoint while it waits for a command');
 const left: Record<string, Uint8Array> = {};
 for (const file of stopped.mod.FS.readdir('/').filter((name) => /^0Closer\.\d+$/.test(name)))

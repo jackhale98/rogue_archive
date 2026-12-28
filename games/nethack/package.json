@@ -2,7 +2,7 @@
   "name": "@rogue-archive/game-nethack",
   "version": "0.1.0",
   "private": true,
-  "description": "Rogue Archive adapter for NetHack 5.0.0.",
+  "description": "Rogue Archive adapter for NetHack 5.0.1.",
   "license": "NGPL",
   "type": "module",
   "exports": {

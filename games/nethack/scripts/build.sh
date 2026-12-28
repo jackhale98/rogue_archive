@@ -6,7 +6,7 @@
 # 1. Installs/activates the pinned Emscripten SDK (tools/toolchain.env).
 # 2. Fetches the pinned upstream tag and verifies its commit (upstream.env);
 #    applies games/nethack/patches/*.patch.
-# 3. Runs upstream's own web build: `sys/unix/setup.sh hints/linux.500`,
+# 3. Runs upstream's own web build: `sys/unix/setup.sh hints/linux.501`,
 #    `make fetch-lua` (checked against upstream's checksums) and
 #    `make CROSS_TO_WASM=1` (Cross-compiling, "Case sample: Web Assembly"),
 #    which compiles the game with the "shim" window port, the game data
@@ -46,10 +46,13 @@ fi
 # TILES_IN_GLYPHMAP is how upstream's tile ports (X11, Qt, Windows) build:
 # each glyph carries its tile number, from the src/tile.c that upstream's
 # tilemap tool generates (built and linked below).
-# SELF_RECOVER is what upstream's own Linux build sets (hints/linux.500): a
+# SELF_RECOVER is what upstream's own Linux build sets (hints/linux.501): a
 # game whose page was closed is recovered from its checkpoint files by the
 # game itself, instead of by the separate recover program.
-EMCC_CFLAGS="-Wall -Werror -Wno-unused-but-set-global -Wno-unused-command-line-argument -DNO_SIGNAL -O3 -DTILES_IN_GLYPHMAP -DSELF_RECOVER"
+# NONHUUID, upstream's switch: a game gets no random id. Without it the web
+# build asks the page for one through eval(), which the site's content security
+# policy does not allow.
+EMCC_CFLAGS="-Wall -Werror -Wno-unused-but-set-global -Wno-unused-command-line-argument -DNO_SIGNAL -O3 -DTILES_IN_GLYPHMAP -DSELF_RECOVER -DNONHUUID"
 # The game data is embedded at the root of the module's file system.
 MAKE_VARS=(CROSS_TO_WASM=1 "EMCC_CFLAGS=$EMCC_CFLAGS" HACKDIR=/)
 
@@ -67,7 +70,7 @@ if [ ! -f "$BUILD/.ra-stamp" ] || [ "$(cat "$BUILD/.ra-stamp")" != "$STAMP" ]; t
     git -C "$BUILD" apply --whitespace=nowarn "$patch"
   done
   shopt -u nullglob
-  (cd "$BUILD/sys/unix" && sh setup.sh hints/linux.500 >/dev/null)
+  (cd "$BUILD/sys/unix" && sh setup.sh hints/linux.501 >/dev/null)
   # Lua: upstream's own download, checked against its checksum list; kept in
   # the cache so later builds need no network.
   if [ -d "$WORK/lua-$LUA_VERSION" ]; then

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: NGPL
 /**
- * Rogue Archive adapter for NetHack 5.0.0.
+ * Rogue Archive adapter for NetHack 5.0.1.
  *
  * NetHack runs in a Web Worker (upstream's WebAssembly build with its shim
  * window port); adapter/windowport.ts answers its window calls as tty does,
@@ -426,7 +426,7 @@ class NetHackAdapter implements GameAdapter {
     this.#playing = false;
     this.#start ??= new StartScreen(mount, {
       title: 'NetHack',
-      subtitle: 'The NetHack DevTeam · 5.0.0',
+      subtitle: 'The NetHack DevTeam · 5.0.1',
       hint: 'Your game is kept when you leave or close the page. Playing as the same character continues it.',
       defaultName: this.#defaultName,
       onNew: (name) => this.#launch(name),
