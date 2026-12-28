@@ -15,14 +15,16 @@ export function GameCard({ game }: { game: CatalogGame }) {
         <GameCover game={game} className="game-card__cover" />
       </a>
       <div className="game-card__body">
-        <p className="game-card__meta">
-          {game.firstReleased ? <span>{game.firstReleased}</span> : null}
-          <span className="game-card__author">{leadAuthor(game.authors)}</span>
-        </p>
-        <h3 className="game-card__title">
-          <a href={details}>{game.title}</a>
-        </h3>
-        <p className="game-card__subtitle">{game.subtitle}</p>
+        <div className="game-card__heading">
+          <p className="game-card__meta">
+            {game.firstReleased ? <span>{game.firstReleased}</span> : null}
+            <span className="game-card__author">{leadAuthor(game.authors)}</span>
+          </p>
+          <h3 className="game-card__title">
+            <a href={details}>{game.title}</a>
+          </h3>
+          <p className="game-card__subtitle">{game.subtitle}</p>
+        </div>
         <p className="game-card__description">{game.description}</p>
         {game.notice ? <p className="notice game-card__notice">{game.notice}</p> : null}
         <ul className="tag-list" aria-label="Interface and input">

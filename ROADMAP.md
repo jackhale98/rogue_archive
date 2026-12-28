@@ -32,6 +32,7 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] The game's own menus as native dialogs (`GameSheet`), driven by the engine
 - [x] Offline copies survive an update until the new build is complete; files stream while they are cached; a full device still plays (`e2e/offline.spec.ts`)
 - [x] The play screen in the site's palette, with 44 px targets; long-press options stay on the screen for both hands (`e2e/session.mobile.spec.ts`)
+- [x] No text is cut off on phones, on the site's pages, in dialogs, in the games' messages or on buttons (docs/design/mobile-play.md, "Nothing is cut off"; `e2e/cut-text.ts`)
 - [ ] Check on a real iPhone: the swipe back, a page the system discarded, export and import from the Home Screen app, safe areas, VoiceOver
 
 ## Phase 3 — Brogue CE ✅ playable

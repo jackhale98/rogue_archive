@@ -6,8 +6,8 @@
  * An answer is turned back into the keys a player would press: the game
  * decides everything, this only shows it and passes the choice on.
  *
- * Item menus (with their tiles), descriptions, targeting and --more-- stay as
- * upstream's client draws them, with their keys as buttons.
+ * Descriptions, targeting and --more-- stay as upstream's client draws them,
+ * with their keys as buttons; pages of text are in pages.ts.
  */
 import type {
   GameSheet,
@@ -16,25 +16,15 @@ import type {
   GameSheetItem,
   TextRun,
 } from '@rogue-archive/game-api';
-import {
-  DESCRIBE_OR_USE,
-  hintLabel,
-  isNavigation,
-  keyFor,
-  parseTextKeys,
-  parseTitle,
-  type KeyHint,
-} from './keyhelp.ts';
+import { DESCRIBE_OR_USE, parseTitle } from './keyhelp.ts';
 import { formattedToRuns, plainText, PALETTE, type Run } from './messages.ts';
+import { textPageSheet } from './pages.ts';
+import { ENTER, ESCAPE, hintActions, keyCode, label, press, slice, textOf } from './sheet-parts.ts';
 import { MenuFlag, type GameTracker, type MenuInfo, type SkillMenuState, type SkillRow } from './state.ts';
 
-/** Menus that read better as a list of their own: rows of text in columns, without item tiles. */
 /** Menus that take any key as itself, to record it. */
 const RECORDING = new Set(['macros', 'macro_mapping']);
 
-const LIGHTGREY = 7;
-const ENTER = 13;
-const ESCAPE = 27;
 /** cio.h CK_LEFT, CK_RIGHT. */
 const LEFT = -252;
 const RIGHT = -251;
@@ -45,107 +35,6 @@ const CLEAR = [21, 11];
 
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const codes = (text: string) => [...text].map((char) => char.codePointAt(0)!);
-
-/** The key code DCSS reads for a named key, or null. */
-export function keyCode(name: string): number | null {
-  const key = keyFor(name);
-  if (!key) return null;
-  if (key.ctrl) return key.key.toUpperCase().charCodeAt(0) - 64;
-  if (key.key.length === 1) return key.key.codePointAt(0)!;
-  return { Enter: ENTER, Escape: ESCAPE, Tab: 9, Backspace: 8 }[key.key] ?? null;
-}
-
-/** "K" + a key code: an action or an item that sends that key. */
-const press = (code: number) => `K${code}`;
-
-/** The key hints of a menu as the sheet's buttons. */
-function hintActions(hints: readonly KeyHint[]): GameSheetAction[] {
-  const actions: GameSheetAction[] = [];
-  for (const hint of hints) {
-    const code = keyCode(hint.key);
-    if (code === null || isNavigation(hint) || code === ENTER) continue;
-    actions.push({ id: press(code), label: hintLabel(hint), key: hint.key });
-  }
-  return actions;
-}
-
-const OVERVIEW = /^\s*Dungeon Overview\b/;
-
-/** The dungeon overview (dgn-overview.cc): 80 columns of text, with keys to go to what it lists. */
-function overviewSheet(text: string, id: string): GameSheet {
-  const runs = formattedToRuns(text);
-  const plain = textOf(runs);
-  const lines: TextRun[][] = [];
-  let title = '';
-  let list: TextRun[] | null = null;
-  for (const match of plain.matchAll(/[^\n]+/g)) {
-    const line = match[0];
-    if (!line.trim()) {
-      list = null;
-      continue;
-    }
-    if (!title) {
-      title = line.trim();
-      continue;
-    }
-    const heading = /^\s*[A-Z][A-Za-z ]*:(?=\s*(?:\(press |$))/.exec(line);
-    if (heading) {
-      lines.push(slice(runs, match.index, match.index + heading[0].length));
-      list = null;
-      continue;
-    }
-    // Entries stand in columns: here one after another, so that they wrap.
-    for (const entry of line.matchAll(/\S+(?: \S+)*/g)) {
-      const from = match.index + entry.index;
-      if (list) list.push({ text: ' · ' });
-      else lines.push((list = []));
-      list.push(...slice(runs, from, from + entry[0].length));
-    }
-  }
-  return {
-    id,
-    title: title || 'Dungeon Overview',
-    text: lines,
-    actions: hintActions(parseTextKeys(text)),
-    cancel: 'Close',
-    size: 'list',
-  };
-}
-
-const HELP = /^\s*Dungeon Crawl Help {2,}Manual Contents\b/;
-
-/** The first page of the help (command.cc): keys to other pages, in two columns of 40. */
-function helpSheet(text: string, id: string): GameSheet {
-  const lines = plainText(text).split('\n');
-  const split = lines[0]!.indexOf('Manual Contents');
-  const items: GameSheetItem[] = [];
-  const read = (group: string, column: (line: string) => string, pattern: RegExp) => {
-    for (const line of lines) {
-      const [, key = '', label] = pattern.exec(column(line)) ?? [];
-      // ("Home: This screen" is this one.)
-      if (label) items.push({ id: press(key.codePointAt(0)!), key, label, group });
-    }
-  };
-  read('Help', (line) => line.slice(0, split).trimEnd(), /^(\S): (.+)$/);
-  read('Manual', (line) => line.slice(split).trimEnd(), /^(\S)\.?\s+(\S.*)$/);
-  return {
-    id,
-    title: 'Dungeon Crawl Help',
-    items,
-    select: 'one',
-    cancel: 'Close',
-    size: 'list',
-  };
-}
-
-/** Text pages that read better as a dialog than 80 columns wide; the others stay as upstream draws them. */
-function textPageSheet(popup: Record<string, unknown>): GameSheet | null {
-  if (popup.type !== 'formatted-scroller' || typeof popup.text !== 'string') return null;
-  const id = `popup-${String(popup.generation_id ?? 0)}`;
-  const plain = plainText(popup.text);
-  if (OVERVIEW.test(plain)) return overviewSheet(popup.text, id);
-  return HELP.test(plain) ? helpSheet(popup.text, id) : null;
-}
 
 /** " a + 120 gold   a ring (unknown)": the row's mark and its columns; `headings` are where the title has its own. */
 function rowOf(text: string, headings: readonly number[]): { mark: string; columns: Run[][] } {
@@ -166,30 +55,6 @@ function rowOf(text: string, headings: readonly number[]): { mark: string; colum
     return slice(runs, start, start + plain.slice(start, end).trimEnd().length);
   });
   return { mark: head?.[1] ?? '-', columns };
-}
-
-/** The runs between two offsets of their joined text. */
-function slice(runs: readonly Run[], from: number, to: number): Run[] {
-  const out: Run[] = [];
-  let at = 0;
-  for (const run of runs) {
-    const text = run.text.slice(Math.max(0, from - at), Math.max(0, to - at));
-    if (text) out.push({ ...run, text });
-    at += run.text.length;
-  }
-  return out;
-}
-
-const textOf = (runs: readonly Run[]) => runs.map((run) => run.text).join('');
-
-/** Coloured unless it is the game's plain light grey. */
-function label(runs: readonly Run[], colour: number | undefined): string | TextRun[] {
-  const fallback = colour !== undefined && colour !== LIGHTGREY ? PALETTE[colour] : undefined;
-  const coloured = runs.map((run) => {
-    const color = run.color ?? fallback;
-    return color && color !== PALETTE[LIGHTGREY] ? { text: run.text, color } : { text: run.text };
-  });
-  return coloured.some((run) => 'color' in run) ? coloured : textOf(runs);
 }
 
 /** Headings worth saying with their value: "Failure 12%", not "Type Conjuration". */

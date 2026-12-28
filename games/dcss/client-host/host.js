@@ -109,19 +109,68 @@
     var current_layer = 'loader';
     var layers = ['crt', 'normal'];
 
+    /**
+     * Phones: everything the game has said since the player's last command can
+     * be read. The pane keeps its few lines; when there is more to say, it
+     * grows over the map until the next command, and scrolls when even that
+     * is not enough. An older message is shown whole or not at all.
+     */
+    var COMMAND = 1; // enums.js mouse_mode: waiting for a command
+    var last_mode = null;
+    function note_input_mode(mode) {
+      if (last_mode === COMMAND && mode !== COMMAND) {
+        $('#messages .game_message').addClass('ra-said');
+        fit_messages();
+      }
+      last_mode = mode;
+    }
+    function fit_messages() {
+      var pane = document.getElementById('messages_container');
+      if (!pane) return;
+      var all = $('#messages .game_message').removeClass('ra-past');
+      if (!document.documentElement.classList.contains('compact')) {
+        pane.style.marginTop = '';
+        return;
+      }
+      // (Upstream's own limit, from game.js layout.)
+      var room = parseFloat(pane.style.maxHeight) || 0;
+      var used = 0;
+      var i = all.length;
+      while (i > 0) {
+        var height = all[i - 1].getBoundingClientRect().height;
+        if (used > 0 && used + height > room + 1 && all[i - 1].classList.contains('ra-said')) break;
+        used += height;
+        i--;
+      }
+      all.slice(0, i).addClass('ra-past');
+      var shown = Math.min(used, Math.round(window.innerHeight * 0.6));
+      pane.style.marginTop = shown > room + 1 ? Math.floor(room - shown) + 'px' : '';
+      // The newest is at the bottom; with more than fits, start from the first of it.
+      pane.scrollTop = used > shown + 1 ? 0 : pane.scrollHeight;
+    }
+
+    // (After upstream's own listener, which lays the pane out again.)
+    $(window).on('resize', function () {
+      requestAnimationFrame(fit_messages);
+    });
+
     var map_listener = null;
     function handle_message_backlog() {
       var map_changed = false;
+      var messages_changed = false;
       while (message_queue.length && message_inhibit === 0) {
         var msg = message_queue.shift();
         if (msg.msg === 'map' || msg.msg === 'player') map_changed = true;
+        if (msg.msg === 'input_mode') note_input_mode(msg.mode);
         try {
           comm.handle_message(msg);
         } catch (err) {
           console.error('Error in message:', msg);
           console.error(err);
         }
+        if (msg.msg === 'msgs' || msg.msg === 'layout') messages_changed = true;
       }
+      if (messages_changed) fit_messages();
       if (map_changed && map_listener) map_listener();
     }
 

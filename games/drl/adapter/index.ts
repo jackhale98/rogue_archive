@@ -764,7 +764,9 @@ class DrlAdapter implements GameAdapter {
     // sideways has them in a rail): above the band on a narrow screen, else beside it.
     const reserve = this.#presentation?.topRightReserve ?? 0;
     const toolsAbove = reserve > 0 && mount.clientHeight > mount.clientWidth;
-    this.#band.style.paddingTop = toolsAbove ? 'max(50px, env(safe-area-inset-top))' : '';
+    this.#band.style.paddingTop = toolsAbove
+      ? 'max(50px, env(safe-area-inset-top))'
+      : 'max(6px, env(safe-area-inset-top))';
     this.#band.style.paddingRight = toolsAbove ? '10px' : `${reserve + 10}px`;
     const grid = this.#shown;
     const player = this.#engine?.player;
@@ -791,7 +793,7 @@ class DrlAdapter implements GameAdapter {
         this.#band!.append(element);
         return element;
       };
-      const line = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0';
+      const line = 'overflow-wrap:anywhere;min-width:0';
       const top = row(
         'display:flex;align-items:center;gap:8px;font-weight:600;font-variant-numeric:tabular-nums;min-width:0',
       );
@@ -817,7 +819,7 @@ class DrlAdapter implements GameAdapter {
         -2,
       ))
         row(
-          'display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:12px/16px var(--font-mono,ui-monospace,monospace);color:var(--text-muted);min-height:16px',
+          'overflow-wrap:anywhere;font:12px/16px var(--font-mono,ui-monospace,monospace);color:var(--text-muted);min-height:16px',
         ).textContent = message;
       this.#band.setAttribute(
         'aria-label',

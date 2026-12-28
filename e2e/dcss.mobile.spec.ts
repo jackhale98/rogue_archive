@@ -11,6 +11,7 @@ import {
   createByTaps,
   backToMap,
 } from './dcss-helpers.ts';
+import { expectNothingCut } from './cut-text.ts';
 import { gameSheet, tapInSheet } from './sheet-helpers.ts';
 
 test.describe.configure({ timeout: 300_000 });
@@ -312,4 +313,77 @@ test('DCSS phone: pinch zooms the map (drawn at the new size), a drag looks arou
     .toBe(true);
   // The zoom stays.
   expect((await view()).cell).toBe(zoomed.cell);
+});
+
+test('DCSS phone: everything said since the last command can be read', async ({ page }) => {
+  await startCharacter(page, 'Reader');
+  await createByTaps(page);
+  const client = page.frameLocator('iframe.dcss-client');
+  const messages = client.locator('.game_message:visible');
+  const height = () =>
+    client.locator('#messages_container').evaluate((pane) => pane.getBoundingClientRect().height);
+  await expect(messages.first()).toContainText('Welcome, Reader');
+  await expectNothingCut(page, 'at the start');
+  const lines = await height();
+
+  // What you are like, in more lines than the pane has: it grows over the map.
+  await page.keyboard.press('@');
+  await expect(messages.last()).toContainText('Your damage rating');
+  await expect(messages.first()).toContainText('You are studying');
+  await expectNothingCut(page, 'after a long answer');
+  expect(await height()).toBeGreaterThan(60);
+  expect(lines).toBeGreaterThan(60);
+
+  // The next command has the map back, and no part of an older message.
+  await page.keyboard.press('s');
+  await expect.poll(height).toBeLessThan(60);
+  await expectNothingCut(page, 'a turn later');
+});
+
+test('DCSS phone: the wide pages (help, character) read as dialogs, nothing past the edge', async ({
+  page,
+}) => {
+  await startCharacter(page, 'Reader');
+  await createByTaps(page);
+  const sheet = gameSheet(page);
+  const title = sheet.getByRole('heading', { level: 2 });
+
+  // The commands, written in two halves side by side: the second comes under the first.
+  await page.keyboard.press('?');
+  await tapInSheet(page, /List of commands/);
+  await expect(title).toHaveText('List of commands');
+  await expect(sheet).toContainText('Save and exit without query');
+  await expectNothingCut(page, 'in the list of commands');
+  await tapInSheet(page, 'Contents');
+  await tapInSheet(page, /Table of aptitudes/);
+  await expect(sheet).toContainText('Black Draconian');
+  await expectNothingCut(page, 'in the aptitudes');
+
+  // A section of the manual, and the one after it.
+  await tapInSheet(page, 'Contents');
+  await tapInSheet(page, /Spellcasting/);
+  await expect(title).toHaveText('H. Spellcasting');
+  await tapInSheet(page, /^Next section/);
+  await expect(title).toHaveText('I. Targeting');
+  await expectNothingCut(page, 'in the manual');
+  await tapInSheet(page, 'Close');
+  await waitForContext(page, 'map');
+
+  // The character: a tap describes what is worn, and closing that comes back here.
+  await page.keyboard.press('%');
+  await expect(title).toContainText('Reader the');
+  await expect(sheet).toContainText('rFire');
+  await expectNothingCut(page, 'in the character overview');
+  await sheet
+    .getByRole('button', { name: /[+-]\d+ / })
+    .first()
+    .tap();
+  await expect(sheet).toBeHidden();
+  await page
+    .getByRole('group', { name: 'Actions' })
+    .getByRole('button', { name: /^Close/ })
+    .tap();
+  await expect(title).toContainText('Reader the');
+  await tapInSheet(page, 'Close');
+  await waitForContext(page, 'map');
 });

@@ -5,7 +5,6 @@ import {
   type GameSheetAction,
   type GameSheetAnswer,
   type GameSheetItem,
-  type TextRun,
 } from '@rogue-archive/game-api';
 import {
   useCallback,
@@ -20,6 +19,7 @@ import {
 } from 'react';
 import { readableColor } from './readable-color.ts';
 import { haptic } from './TouchControls.tsx';
+import { plain, wrapColumns, type Text } from './wrap-columns.ts';
 
 /**
  * A game's own screen (GameSheet in packages/game-api) as a native dialog.
@@ -38,12 +38,6 @@ const SETTLE_MS = 180;
 const REPEAT_MS = 350;
 /** Counts (how many of a stack) are sent once the player stops changing them. */
 const COUNT_DELAY_MS = 400;
-
-type Text = string | readonly TextRun[];
-
-function plain(text: Text): string {
-  return typeof text === 'string' ? text : text.map((run) => run.text).join('');
-}
 
 function Runs({ text }: { text: Text }) {
   if (typeof text === 'string') return <>{text}</>;
@@ -452,9 +446,6 @@ function SheetContents({
   }, [current]);
 
   const actions = sheet.actions ?? [];
-  const columns = sheet.preformatted
-    ? Math.max(1, ...(sheet.text ?? []).map((line) => plain(line).length))
-    : undefined;
 
   return (
     <div className="game-sheet__frame">
@@ -474,15 +465,15 @@ function SheetContents({
 
       <div className="game-sheet__body" ref={bodyRef}>
         {sheet.text && sheet.text.length > 0 ? (
-          <div
-            id={textId}
-            className={`game-sheet__text${sheet.preformatted ? ' game-sheet__text--pre' : ''}`}
-            style={columns ? ({ '--columns': columns } as CSSProperties) : undefined}
-          >
-            {sheet.text.map((line, i) => (
-              <p key={i}>{plain(line).trim() === '' ? '\u00a0' : <Runs text={line} />}</p>
-            ))}
-          </div>
+          sheet.preformatted ? (
+            <ColumnsText id={textId} lines={sheet.text} />
+          ) : (
+            <div id={textId} className="game-sheet__text">
+              {sheet.text.map((line, i) => (
+                <p key={i}>{plain(line).trim() === '' ? '\u00a0' : <Runs text={line} />}</p>
+              ))}
+            </div>
+          )
         ) : null}
 
         {items.length > 0 ? (
@@ -541,6 +532,54 @@ function SheetContents({
           ))}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** Sizes of text in columns, in rem: the smallest that is easy to read, and that of text wrapped instead. */
+const SMALLEST = 0.72;
+const WRAPPED = 0.82;
+/** A character's width in the monospace font, in ems; the text's margins, in rem. */
+const CHARACTER = 0.61;
+const MARGINS = 2;
+
+/** Text whose columns matter: as written where it fits at a readable size, else wrapped (wrap-columns.ts). */
+function ColumnsText({ id, lines }: { id: string; lines: readonly Text[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // The dialog's width in rem (0: not known yet).
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const body = ref.current!.parentElement!;
+    const measure = () =>
+      setWidth(body.clientWidth / (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, []);
+
+  const columns = Math.max(1, ...lines.map((line) => plain(line).trimEnd().length));
+  const room = (size: number) => Math.floor((width - MARGINS) / (size * CHARACTER));
+  if (width === 0 || columns <= room(SMALLEST))
+    return (
+      <div
+        ref={ref}
+        id={id}
+        className="game-sheet__text game-sheet__text--pre"
+        style={{ '--columns': columns } as CSSProperties}
+      >
+        {lines.map((line, i) => (
+          <p key={i}>{plain(line).trim() === '' ? '\u00a0' : <Runs text={line} />}</p>
+        ))}
+      </div>
+    );
+  return (
+    <div ref={ref} id={id} className="game-sheet__text game-sheet__text--wrapped">
+      {wrapColumns(lines, room(WRAPPED)).map(({ kind, text, indent }, i) => (
+        <p key={i} data-kind={kind} style={indent ? ({ '--indent': indent } as CSSProperties) : undefined}>
+          {kind === 'blank' ? '\u00a0' : <Runs text={text} />}
+        </p>
+      ))}
     </div>
   );
 }

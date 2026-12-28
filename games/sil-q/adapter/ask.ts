@@ -746,9 +746,99 @@ export function askSheet(ask: Ask | null, screen: AskScreen, chosen: number | nu
       };
     case 'menu':
       return menuSheet(ask, screen);
+    case 'wait':
+      return ask.func === 'do_cmd_help'
+        ? helpSheet(id, screen)
+        : ask.func === 'display_scores_aux'
+          ? scoresSheet(id, screen)
+          : null;
     default:
       return null;
   }
+}
+
+/** The screen's rows, without what they say to press. */
+function pageRows(screen: AskScreen): string[] {
+  return Array.from({ length: 24 }, (_, y) =>
+    screen
+      .row(y)
+      .replace(/\(press any key\)/, '')
+      .trimEnd(),
+  );
+}
+
+/** The colour of Sil's titles (TERM_L_BLUE). */
+const LIGHT_BLUE = 14;
+
+/** The headings of Sil's three pages of help, by the first of each. */
+const HELP_PAGES = ['Movement etc', 'Terrain', 'Superfluous'];
+
+/**
+ * Sil's help, written in columns beside each other for 80 characters: one
+ * under the other, so that it can be read on a phone.
+ */
+function helpSheet(id: string, screen: AskScreen): GameSheet | null {
+  const rows = pageRows(screen);
+  const page = helpPage(screen);
+  if (page < 0) return null;
+  const headings = [...rows[1]!.matchAll(/\S+(?: \S+)*/g)];
+  const text = headings.flatMap((heading, i) => {
+    // (The columns start a little left of their headings.)
+    const from = i === 0 ? 0 : heading.index - 2;
+    const to = i + 1 < headings.length ? headings[i + 1]!.index - 2 : undefined;
+    const column = rows.slice(2).map((row) => row.slice(from, to).trimEnd());
+    while (column.length && !column[0]) column.shift();
+    while (column.length && !column.at(-1)) column.pop();
+    const margin = Math.min(...column.filter(Boolean).map((row) => row.length - row.trimStart().length));
+    return [
+      ...(i > 0 ? [''] : []),
+      [{ text: heading[0], color: screen.color(LIGHT_BLUE) }],
+      ...column.filter((row, y) => row || column[y - 1]).map((row) => row.slice(margin)),
+    ];
+  });
+  return {
+    id,
+    title: 'Help',
+    subtitle: `Page ${page + 1} of ${HELP_PAGES.length}`,
+    text,
+    preformatted: true,
+    select: 'none',
+    actions: [
+      ...(page > 0 ? [{ id: `${KEY}${'-'.charCodeAt(0)}`, label: 'Previous page' }] : []),
+      ...(page + 1 < HELP_PAGES.length ? [{ id: `${KEY}32`, label: 'Next page', primary: true }] : []),
+    ],
+    cancel: 'Close',
+    size: 'full',
+  };
+}
+
+/** Which page of the help is on the screen, from 0; -1: another screen. */
+export const helpPage = (screen: AskScreen): number =>
+  HELP_PAGES.findIndex((heading) => screen.row(1).trim().startsWith(heading));
+
+/** "Names of the Fallen", five to a page: "  1.   250 ft  Thumbs of..." and what became of them, under it. */
+function scoresSheet(id: string, screen: AskScreen): GameSheet {
+  const rows = pageRows(screen);
+  const [title = '', from = ''] = rows[1]!.trim().split(/ {2,}/);
+  const items: GameSheetItem[] = [];
+  for (const row of rows.slice(2).map((line) => line.trim())) {
+    if (!row) continue;
+    const entry = /^(\d+)\. +(\S+ ft) +(.*)$/.exec(row);
+    const last = items.at(-1);
+    if (entry) items.push({ id: entry[1]!, key: entry[1], label: entry[3]!, detail: entry[2] });
+    else if (last) last.detail = `${last.detail as string} · ${row}`.replace(/( ft · .*) · /, '$1 ');
+    else items.push({ id: row, label: row });
+  }
+  return {
+    id,
+    title,
+    ...(from ? { subtitle: from.replace(/[()]/g, '') } : {}),
+    items,
+    select: 'none',
+    ...(items.length === 5 ? { actions: [{ id: `${KEY}32`, label: 'Next page' }] } : {}),
+    cancel: 'Continue',
+    size: 'full',
+  };
 }
 
 /** A message to go past (-more-) while a menu or a page is open. */
@@ -787,11 +877,14 @@ export type AskAnswer = { keys: number[] } | { chosen: number | null };
 export function answerAsk(
   ask: Ask,
   answer: GameSheetAnswer,
-  options: { chosen?: number | null; keyset?: number } = {},
+  options: { chosen?: number | null; keyset?: number; page?: number } = {},
 ): AskAnswer {
   const { chosen = null, keyset = 0 } = options;
   if (answer.type === 'cancel') {
     if (ask.kind === 'pack' && chosen !== null) return { chosen: null };
+    // Any key but '-' goes to the next page of the help, Escape too: through those that are left.
+    if (ask.kind === 'wait' && ask.func === 'do_cmd_help')
+      return { keys: Array<number>(Math.max(1, HELP_PAGES.length - (options.page ?? 0))).fill(ESCAPE) };
     // "No" to a question: Escape is Sil's own no.
     return { keys: [ESCAPE] };
   }

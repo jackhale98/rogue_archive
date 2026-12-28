@@ -215,7 +215,9 @@ describe('DCSS control helpers', () => {
   it('labels the quivered action', () => {
     expect(quiverLabel('<lightgrey>Fire: </lightgrey>a) +0 shortbow')).toBe('Fire: +0 shortbow');
     expect(quiverLabel('Cast: Magic Dart')).toBe('Cast: Magic Dart');
-    expect(quiverLabel('Throw: 12 poisoned darts of the jackal')).toBe('Throw: 12 poisoned…');
+    expect(quiverLabel('Throw: 12 poisoned darts of the jackal')).toBe(
+      'Throw: 12 poisoned darts of the jackal',
+    );
     expect(quiverLabel('<darkgrey>Nothing quivered</darkgrey>')).toBeNull();
     expect(quiverLabel(undefined)).toBeNull();
   });

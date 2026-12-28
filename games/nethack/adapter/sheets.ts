@@ -289,6 +289,8 @@ function textSheet(source: SheetSource, options: SheetOptions): GameSheet {
     const next = lines[first + 1];
     if (
       line.length < 60 &&
+      // (Not the first row of a table: "y k u   7 8 9   Move commands:".)
+      line.split(/ {3,}/).length < 3 &&
       (/:$/.test(line) || next?.trim() === '') &&
       lines.slice(first + 1).some((l) => l.trim())
     ) {

@@ -91,7 +91,7 @@ const STYLE = `
 .brogue-title__choice:focus-visible,.brogue-title__choice:hover{border-color:var(--accent);outline:none}
 .brogue-title__choice[data-primary]{grid-column:1/-1;background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .brogue-title__choice[data-wide]{grid-column:1/-1}
-.brogue-title__choice small{font-weight:400;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brogue-title__choice small{font-weight:400;font-size:12px;overflow-wrap:anywhere}
 `;
 
 export class BrogueTitlePanel {

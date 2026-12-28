@@ -22,6 +22,15 @@ The shell is in *compact* mode when touch controls are shown and the viewport's 
 - **Portrait:** the controls float over the game: the dock and the thumb pad along the bottom, the tools (back, keyboard, full screen, log, menu) top-right. `insets.bottom` is the height from the bottom edge to the top of the higher of the two (their margin and the safe area included); `topRightReserve` is the tools' width, and adapters put their status band below the tools.
 - **Landscape:** the dock and the thumb pad sit in **rails** beside the game (the dock on the left, the pad on the right under the tools; swapped with Settings → Direction pad side → Left hand), so nothing the game draws is under a control. The rails keep their width whatever the context shows, so the game is not resized when the pad comes and goes; a dock too long for the rail gives its buttons less height (labels wrap to two lines rather than widening it); the outer edges clear the safe area (a side notch). The game gets the column between them, with zero insets and no `topRightReserve` (its band uses the column's full width). `e2e/landscape.mobile.spec.ts` checks this for every game at 844×390 and 667×375.
 
+## Nothing is cut off
+
+What a player cannot read, they do not know. No text of ours or of a game is shortened with "…" or cut by the edge of its box (`e2e/cut-text.ts`, used on every page of the site and in every game, upright and sideways):
+
+- **Status bands** show the last message whole, with room for the usual two lines so that the map does not move with every message.
+- **Dock buttons** wrap their names; a name over 24 characters has the dock's whole width.
+- **Tables and help written for 80 columns** keep their columns where they fit at 0.72rem or more, and are wrapped otherwise: paragraphs flow, the rows of a table hang under their first column (`wrap-columns.ts`).
+- A list or a page longer than the screen scrolls up and down, never sideways.
+
 ## The shell's own controls
 
 The same for every game (`apps/web/src/features/game-shell`):
@@ -104,7 +113,7 @@ A latching **Shift** for touch: tap it (it lights up), and the next tap, menu ch
 
 DCSS shows upstream's WebTiles client in a frame (see [games/dcss/PORTING.md](../../games/dcss/PORTING.md)), so its menus, descriptions and character creation are already DOM text and buttons. The phone work is about room, reach and the command set.
 
-**Layout** (`games/dcss/adapter/hud.ts`, `client-host/host.css`): a status band (health and magic bars, place, up to four status lights) replaces upstream's 42-column stats panel. Tapping the band opens that panel as a drawer; the map button beside it shows the minimap as a large popup (tap outside to close) instead of keeping it on screen. The map fills the rest of the frame above a 4-line message pane (`--more--` and prompts appear there). **Pinch** to zoom the map (remembered; `client-host/host.js` `map_gestures`): the client draws the tiles at the new size (upstream's cell size, shrunk to fit the line of sight, times the zoom; in text mode the glyphs' font), so zooming in shows less than the line of sight; the level map (`X`) keeps its own scale. **Drag** to look around over what has been seen (the client's view centre, as upstream's minimap "farview"); the player's next move centres the view again. Taps and long presses on the map work as before at any zoom or position. Popups and menus use the whole frame and scroll. The frame sits in the space the shell's controls leave, so nothing is hidden under the dock or pad.
+**Layout** (`games/dcss/adapter/hud.ts`, `client-host/host.css`): a status band (health and magic bars, place, every status light, on a second line when they need one) replaces upstream's 42-column stats panel. Tapping the band opens that panel as a drawer; the map button beside it shows the minimap as a large popup (tap outside to close) instead of keeping it on screen. The map fills the rest of the frame above a 4-line message pane (`--more--` and prompts appear there); when more was said since the last command, the pane grows over the map until the next one, so nothing scrolls away unread (`host.js` `fit_messages`). **Pinch** to zoom the map (remembered; `client-host/host.js` `map_gestures`): the client draws the tiles at the new size (upstream's cell size, shrunk to fit the line of sight, times the zoom; in text mode the glyphs' font), so zooming in shows less than the line of sight; the level map (`X`) keeps its own scale. **Drag** to look around over what has been seen (the client's view centre, as upstream's minimap "farview"); the player's next move centres the view again. Taps and long presses on the map work as before at any zoom or position. Popups and menus use the whole frame and scroll. The frame sits in the space the shell's controls leave, so nothing is hidden under the dock or pad.
 
 **The command set.** DCSS has about 70 commands bound to keys, far more than Brogue. The goal is that every one is reachable by touch without a settings screen, a help page or the keyboard. Three levels:
 
@@ -143,7 +152,7 @@ DCSS shows upstream's WebTiles client in a frame (see [games/dcss/PORTING.md](..
 
 2. **The thumb pad** moves (vi keys `hjklyubn`), its centre waits a turn (`s`). **Run** latches Shift and **Attack** latches Ctrl for the next direction (attack that square without moving, `Ctrl+hjklyubn`); a latch shows pressed while on. The same pad moves the cursor while targeting and on the level map.
 
-3. **Dialogs** (`games/dcss/adapter/sheets.ts`; Settings, **Menus**: on phones by default, "As the game draws them" gives upstream's own, with its tiles and the docks below). Lists (the pack, what to drop, pick up, equip or drink, spells, abilities, memorising, travel, what a search found, what is in view, the quiver, shops, acquirement, recognised items), yes/no questions, one-key prompts (orders to allies, what to adjust, a god's offers, a card to choose), typed answers (search, annotations, names, inscriptions, how many), the dungeon overview and the help's list of pages are the site's dialogs: one tap answers, what is worth knowing is under each line, and the menu's own keys are buttons. In a shop, tapping marks items to buy, **Shopping list…** puts one on the list, and what the gold comes to stays in view. In lists of items a stack has a count (drop 3 of 9), **Describe…** shows an item before it is used, and **Category** turns the pages of the pack. Descriptions keep upstream's drawing, wrapped to the phone's width.
+3. **Dialogs** (`games/dcss/adapter/sheets.ts`; Settings, **Menus**: on phones by default, "As the game draws them" gives upstream's own, with its tiles and the docks below). Lists (the pack, what to drop, pick up, equip or drink, spells, abilities, memorising, travel, what a search found, what is in view, the quiver, shops, acquirement, recognised items), yes/no questions, one-key prompts (orders to allies, what to adjust, a god's offers, a card to choose), typed answers (search, annotations, names, inscriptions, how many), and the pages of text written for 80 columns (`pages.ts`: the help and its manual, a section at a time, the aptitudes, the character overview, the dungeon overview, the character file) are the site's dialogs: one tap answers, what is worth knowing is under each line, and the menu's own keys are buttons. In a shop, tapping marks items to buy, **Shopping list…** puts one on the list, and what the gold comes to stays in view. In lists of items a stack has a count (drop 3 of 9), **Describe…** shows an item before it is used, and **Category** turns the pages of the pack. Descriptions keep upstream's drawing, wrapped to the phone's width.
 
    The **skill menu** `m` is a dialog in every setting and on every screen size, because upstream's web client shows nothing at all of it: each skill with its level, whether it is trained, its share of the experience and its aptitude; Manual or Automatic, All skills, Show cost, Describe…, Set target…. DCSS does not let a player leave it while nothing is trained; the dialog then has no Close and says why.
 
@@ -207,7 +216,7 @@ Sil-Q draws an 80×24 text screen (`games/sil-q/adapter/index.ts`, drawn with `p
 | Monsters or objects in view | All on screen / Only in sight (the key that opened the list), Close |
 | Knowledge browsers | The pad; Recall; Close |
 | Looking around the level (`L`) | The pad moves by a part of the level, shown whole; Back to you |
-| Help pages | Previous page, Next page |
+| Help pages (a dialog: Sil's columns one under the other) | Previous page, Next page, Close |
 | Menus and lists | A sheet; without sheets: the lettered lines as buttons, Close, Select, Type; the pad (abilities and smithing screens use arrow keys) |
 | `-more-` · yes/no | Continue, Skip · Yes, No, Cancel |
 | "Please verify ABORTING by typing the '@' sign" (Kill character, `Q`) | **Kill character** (`@`), Cancel |
@@ -285,7 +294,7 @@ NetHack's interface is its window port (`games/nethack/adapter/windowport.ts`), 
   - the hero: NetHack's menu of what can be done here (`#herecmdmenu`: stairs, pick up, loot, fountain, altar…);
   - a long press next to the hero: its menu of what can be done there (`#therecmdmenu`: doors, walls, pets, monsters, traps); farther away: what is there (farlook, `;`);
   - while choosing a position: the cell; while asked for a direction: the direction towards the cell.
-- **--More--** continues by itself (Settings → *--More-- prompts* → wait, to read each one); the band shows this turn's messages, up to three lines.
+- **--More--** continues by itself (Settings → *--More-- prompts* → wait, to read each one); the band shows this turn's messages whole, up to about six lines of them (and says how many earlier ones are in the log).
 - **Dock:** from a read-only snapshot of what the player sees and knows (never hidden state):
 
 | Context | Dock |

@@ -120,6 +120,27 @@ html.compact.drawer #monster_list {
 html.compact #message_pane {
   font-size: 13px;
 }
+/* What was said since the last command, whole: over the map when it needs more
+   than those lines (host.js fit_messages). */
+html.compact #messages_container {
+  position: relative;
+  box-sizing: border-box;
+  padding: 0 4px;
+  max-height: 60vh !important;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #000;
+}
+html.compact .game_message {
+  overflow-wrap: anywhere;
+}
+html.compact .game_message.ra-past {
+  display: none;
+}
+/* The status panel's names of weapons, whole. */
+html.compact :is(#stats_weapon, #stats_offhand_weapon) {
+  white-space: normal;
+}
 
 /* Popups (menus, descriptions, the character sheet, character creation)
    use the whole frame. The inner box keeps upstream's height limit, sized to

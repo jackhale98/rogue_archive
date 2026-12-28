@@ -314,13 +314,11 @@ export const DRL_TOUCH_LAYOUT: TouchControlLayout = {
 export const LOW_HEALTH = 30;
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-/** A name for a button: without its numbers, and not too long. */
-const short = (name: string) => {
-  const text = plainText(name)
+/** A name for a button: without its numbers. */
+const short = (name: string) =>
+  plainText(name)
     .replace(/\s*[[(].*$/, '')
     .trim();
-  return text.length > 18 ? `${text.slice(0, 17).trimEnd()}…` : text;
-};
 
 /** What the ground under the player offers. */
 function floorAction(floor: EngineFloorItem): TouchAction | null {

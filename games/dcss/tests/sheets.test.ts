@@ -1,5 +1,6 @@
 import type { GameSheet, TextRun } from '@rogue-archive/game-api';
 import { describe, expect, it } from 'vitest';
+import { PALETTE } from '../adapter/messages.ts';
 import { replyFor, sheetFor, type SheetNotes } from '../adapter/sheets.ts';
 import {
   GameTracker,
@@ -438,8 +439,180 @@ describe('DCSS text pages as dialogs', () => {
       'C Attributes and Stats',
       'N Philosophy',
     ]);
-    // Its other pages stay as the game draws them.
-    expect(sheetFor(playing([page('<yellow>Movement:<lightgrey>', 'help')]), true)).toBeNull();
+  });
+
+  // As DCSS sends them: two halves side by side, 80 columns wide.
+  const COMMANDS = [
+    '<yellow>Movement:<lightgrey>                                <yellow>Game Saving and Quitting:<lightgrey>',
+    'To move in a direction or to attack,     <white>S<lightgrey>      : Save game and exit',
+    'use the numpad (try Numlock off and      <white>Ctrl-S<lightgrey> : Save and exit without query',
+    'on) or vi keys:                          <white>Ctrl-Q<lightgrey> : Abandon the current character',
+    '                 7 8 9      y k u                 and quit the game',
+    '                                         ',
+    '<yellow>Rest:<lightgrey>                                    <yellow>Player Character Information:<lightgrey>',
+    '<white>.<lightgrey> : wait a turn (also <white>s<lightgrey>, <white>Del<lightgrey>)            <white>@<lightgrey> : display character status',
+  ].join('\n');
+
+  it('the commands: their two halves one under the other, in the colours of the game', () => {
+    const sheet = sheetFor(playing([page(COMMANDS, 'help')]), true)!;
+    expect(sheet).toMatchObject({ title: 'List of commands', preformatted: true, cancel: 'Close' });
+    expect(sheet.text!.map((line) => plain(line).trimEnd())).toEqual([
+      'Movement:',
+      'To move in a direction or to attack,',
+      'use the numpad (try Numlock off and',
+      'on) or vi keys:',
+      '                 7 8 9      y k u',
+      '',
+      'Rest:',
+      '. : wait a turn (also s, Del)',
+      '',
+      'Game Saving and Quitting:',
+      'S      : Save game and exit',
+      'Ctrl-S : Save and exit without query',
+      'Ctrl-Q : Abandon the current character',
+      '         and quit the game',
+      '',
+      'Player Character Information:',
+      '@ : display character status',
+    ]);
+    expect(sheet.text![0]).toEqual([{ text: 'Movement:', color: PALETTE[14] }, { text: expect.any(String) }]);
+    // Home: back to the list of pages. Help about one screen has no other pages.
+    expect(buttons(sheet)).toEqual(['Contents']);
+    expect(replyFor(sheet, { type: 'action', id: sheet.actions![0]!.id })).toEqual({ keys: [-249] });
+    const aside = sheetFor(playing([{ ...page(COMMANDS, 'help'), easy_exit: true }]), true)!;
+    expect(aside.title).toBe('Help');
+    expect(aside.actions).toEqual([]);
+  });
+
+  it('the manual: the section the game went to, and the next one', () => {
+    const rule = '-'.repeat(72);
+    const manual = [
+      '                       DUNGEON CRAWL Stone Soup',
+      '                            - the manual -',
+      '',
+      rule,
+      'A.                                OVERVIEW',
+      rule,
+      '',
+      'Crawl is a fun game.',
+      '',
+      rule,
+      'B.                            STARTING SCREEN',
+      rule,
+      '',
+      'If you start Crawl without giving a name.',
+    ].join('\n');
+    const all = page(manual, 'help');
+    const whole = sheetFor(playing([all]), true)!;
+    expect(whole.title).toBe('Manual');
+    expect(whole.text).toHaveLength(14);
+    // (The game's own scrolling says which: to the rule over the heading.)
+    const first = sheetFor(playing([all, { msg: 'ui-state', from_webtiles: false, scroll: 3 }]), true)!;
+    expect(first).toMatchObject({ title: 'A. Overview', text: ['Crawl is a fun game.'] });
+    expect(buttons(first)).toEqual(['Next section', 'Contents']);
+    expect(replyFor(first, { type: 'action', id: first.actions![0]!.id })).toEqual({ keys: [66] });
+    const last = sheetFor(playing([all, { msg: 'ui-state', from_webtiles: false, scroll: 9 }]), true)!;
+    expect(last).toMatchObject({
+      title: 'B. Starting screen',
+      text: ['If you start Crawl without giving a name.'],
+    });
+    expect(buttons(last)).toEqual(['Contents']);
+    // Another page, another dialog: it starts at its top.
+    expect(new Set([whole.id, first.id, last.id]).size).toBe(3);
+  });
+
+  it('the aptitudes: each number with the name of its skill', () => {
+    const sheet = sheetFor(
+      playing([
+        page(
+          [
+            'TABLES OF APTITUDES',
+            '',
+            ' --  no aptitude (cannot learn this skill at all)',
+            '',
+            'The abbreviations used for the skills are:',
+            '',
+            'General skills, Experience   Melee and Ranged Combat     Spellcasting and Magic',
+            '--------------------------   -----------------------     ----------------------',
+            'Arm - Armour                 Fgt - Fighting              Spc - Spellcasting',
+            'HP  - hit points             UC  - Unarmed Combat',
+            '',
+            '                 Arm      HP',
+            '-'.repeat(70),
+            'Draconian         --    +10%',
+            '         Black    -1    +10%',
+            '-'.repeat(70),
+            '',
+            '                 Fgt     UC',
+            '-'.repeat(70),
+            'Deep Elf          -2      0',
+          ].join('\n'),
+          'help',
+        ),
+      ]),
+      true,
+    )!;
+    expect(sheet.title).toBe('Table of aptitudes');
+    expect(sheet.text).toEqual([' --  no aptitude (cannot learn this skill at all)']);
+    expect(sheet.items!.map((item) => [item.group, item.label, item.detail])).toEqual([
+      ['General skills, Experience', 'Draconian', 'Armour -- · hit points +10%'],
+      ['General skills, Experience', 'Black Draconian', 'Armour -1 · hit points +10%'],
+      ['Melee and Ranged Combat', 'Deep Elf', 'Fighting -2 · Unarmed Combat 0'],
+    ]);
+  });
+
+  const CHARACTER = [
+    '<yellow>Thumbs the Shield-Bearer (Gnoll Fighter)               Turns: 0, Time: 00:00:17<lightgrey>',
+    '<brown>Health:<lightgrey> 20/20      <brown>AC:<lightgrey>  7    <brown>Str:<lightgrey> 15    <brown>XL:<lightgrey>     1   <brown>Next:<lightgrey> 0%',
+    'Magic:  1/1        EV:  7    Int:  7    God:    Okawaru',
+    'Gold:   0          SH:  4    Dex: 11    Spells: 0/0 levels left',
+    '',
+    'rFire   . . .  (100%)   <white>a<lightgrey> - <green>+0 rapier<lightgrey>',
+    'rCold   . . .  (100%)   <darkgrey>(no helmet)<lightgrey>',
+    'MPRegen 0.07/turn',
+    '',
+    'A: fangs 1, treasure sense, distributed training',
+  ].join('\n');
+
+  it('the character overview: its numbers, then what is worn, a tap describes it', () => {
+    const sheet = sheetFor(playing([page(CHARACTER, 'resists')]), true)!;
+    expect(sheet).toMatchObject({
+      title: 'Thumbs the Shield-Bearer (Gnoll Fighter)',
+      subtitle: 'Turns: 0, Time: 00:00:17',
+      select: 'one',
+    });
+    expect(sheet.text!.map((line) => plain(line).trimEnd())).toEqual([
+      'Health: 20/20      AC:  7    Str: 15',
+      'Magic:  1/1        EV:  7    Int:  7',
+      'Gold:   0          SH:  4    Dex: 11',
+      '',
+      'XL:     1   Next: 0%',
+      'God:    Okawaru',
+      'Spells: 0/0 levels left',
+      '',
+      'rFire   . . .  (100%)',
+      'rCold   . . .  (100%)',
+      'MPRegen 0.07/turn',
+      '',
+      'A: fangs 1, treasure sense, distributed training',
+    ]);
+    expect(sheet.items!.map((item) => [item.key, plain(item.label)])).toEqual([
+      ['a', '+0 rapier'],
+      [undefined, '(no helmet)'],
+    ]);
+    expect(sheet.items![1]!.disabled).toBe('');
+    expect(replyFor(sheet, { type: 'item', id: sheet.items![0]!.id })).toEqual({ keys: [97] });
+  });
+
+  it('the character file: the same parts one under the other; messages and notes stay with the client', () => {
+    const file = ` Dungeon Crawl Stone Soup version 0.35.0 (webtiles) character file.\n\n${CHARACTER.replace('\n', '\n\n')}`;
+    const sheet = sheetFor(playing([page(file, 'dump')]), true)!;
+    expect(sheet.title).toBe('Character file');
+    const lines = sheet.text!.map((line) => plain(line).trimEnd());
+    expect(lines).toContain('a - +0 rapier');
+    expect(lines).toContain('XL:     1   Next: 0%');
+    expect(sheetFor(playing([page(' Welcome, Thumbs the Gnoll Fighter.')]), true)).toBeNull();
+    expect(sheetFor(playing([page('Turn   | Place    | Note', 'notes')]), true)).toBeNull();
   });
 });
 

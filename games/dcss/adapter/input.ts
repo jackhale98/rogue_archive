@@ -966,9 +966,6 @@ export function keySpec(commandId: string): KeySpec | null {
   return found.ctrl ? ctrl(found.key) : key(found.key);
 }
 
-const MAX_LABEL = 22;
-const clip = (label: string) =>
-  label.length > MAX_LABEL ? `${label.slice(0, MAX_LABEL - 1).trimEnd()}…` : label;
 const isEnter = (hint: KeyHint) => hint.key.toLowerCase() === 'enter';
 
 /** Keys of the menus' help with a command of their own here. */
@@ -984,13 +981,11 @@ function hinted(hints: readonly KeyHint[]): TouchAction[] {
     .filter((hint) => !isNavigation(hint) && !isEnter(hint))
     .map((hint) => ({
       command: HINTED[hint.key.toLowerCase()] ?? `${KEY}${hint.key}`,
-      label: clip(hintLabel(hint)),
+      label: hintLabel(hint),
     }));
 }
 
 const a = (command: string, extra: Omit<TouchAction, 'command'> = {}): TouchAction => ({ command, ...extra });
-
-const MAX_QUIVER_LABEL = 20;
 
 /**
  * The Fire button's label from the quivered action: "Throw: 3 darts",
@@ -1003,8 +998,7 @@ export function quiverLabel(desc: string | undefined): string | null {
   // quiver.cc quiver_description(): "<Verb>: [slot) ]<what>".
   const match = /^([^:]{1,24}):\s*(?:[a-zA-Z]\)\s*)?(.+)$/.exec(text);
   if (!match) return null;
-  const label = `${match[1]}: ${match[2]}`;
-  return label.length > MAX_QUIVER_LABEL ? `${label.slice(0, MAX_QUIVER_LABEL - 1).trimEnd()}…` : label;
+  return `${match[1]}: ${match[2]}`;
 }
 
 /** The stairs button: what `<`/`>` would do here (main.cc _can_take_stairs), else Travel. */
@@ -1153,7 +1147,7 @@ function menuControls(menu: MenuInfo | null | undefined, pages = 1): TouchContro
   const enter = keys.find((hint) => isEnter(hint) && hint.label);
   const many = !!menu && (menu.tag === 'pickup' || !!(menu.flags & MenuFlag.MULTISELECT));
   const confirm = a('confirm', {
-    label: enter ? clip(enter.label) : many ? 'Accept' : 'Select',
+    label: enter ? enter.label : many ? 'Accept' : 'Select',
     emphasis: 'primary',
   });
   const hints = hinted(keys).slice(0, 4);
@@ -1233,7 +1227,7 @@ function promptControls(state: ControlState): TouchControlLayout {
   if (state.casting)
     return {
       actions: [
-        a('confirm', { label: clip(`Cast ${state.casting}`), emphasis: 'primary' }),
+        a('confirm', { label: `Cast ${state.casting}`, emphasis: 'primary' }),
         a('list', { label: 'Other spell' }),
         cancel,
       ],
@@ -1252,9 +1246,7 @@ function promptControls(state: ControlState): TouchControlLayout {
   if (prompt?.choices.length)
     return {
       actions: [
-        ...prompt.choices
-          .slice(0, 8)
-          .map((choice) => a(`${KEY}${choice.key}`, { label: clip(choice.label) })),
+        ...prompt.choices.slice(0, 8).map((choice) => a(`${KEY}${choice.key}`, { label: choice.label })),
         ...(prompt.choices.length > 8 ? [type] : []),
         cancel,
       ],
@@ -1293,11 +1285,9 @@ export function controlsFor(context: DcssContext, state: ControlState): TouchCon
         actions: [
           // (This step's two, "Recommended species" and "Random species": the whole-character
           // ones stay at the bottom of the list, leaving room on screen for it.)
-          ...(state.startKeys ?? []).slice(0, 2).map((entry) =>
-            a(`${KEY}${entry.key}`, {
-              label: entry.label.length > 22 ? `${entry.label.slice(0, 21)}…` : entry.label,
-            }),
-          ),
+          ...(state.startKeys ?? [])
+            .slice(0, 2)
+            .map((entry) => a(`${KEY}${entry.key}`, { label: entry.label })),
           ...((state.startKeys ?? []).length ? [] : [a(SHELL_COMMAND.keyboard, { label: 'Type' })]),
           a('cancel', { label: 'Back' }),
           a('confirm', { label: 'OK', emphasis: 'primary' }),

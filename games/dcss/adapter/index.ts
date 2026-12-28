@@ -475,6 +475,15 @@ class DcssAdapter implements GameAdapter {
     if (this.#tracker.waiting) this.#publishSheet();
   }
 
+  /** The status band grows with the lights it shows: the client starts below it. */
+  #updateHud(): void {
+    const hud = this.#hud;
+    if (!hud) return;
+    const before = Math.round(hud.height);
+    hud.update(this.#tracker.player);
+    if (Math.round(hud.height) !== before) this.#applyPresentation();
+  }
+
   /** Phone layout: the status band on top, the client in the space the controls leave. */
   #applyPresentation(): void {
     const frame = this.#frame;
@@ -717,7 +726,7 @@ class DcssAdapter implements GameAdapter {
       }
     }
     if (!changed) return;
-    this.#hud?.update(this.#tracker.player);
+    this.#updateHud();
     this.#publishContext();
   }
 
