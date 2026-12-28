@@ -4,7 +4,16 @@ import type { Grid } from '@rogue-archive/term-view';
 import type { EngineLayer, EnginePlayer, EngineState } from '../adapter/engine.ts';
 import { DRL_COMMANDS, KEY, contextOf, controlsFor, keyToCurses } from '../adapter/input.ts';
 import { importPath } from '../adapter/saves.ts';
-import { ACS, boxRect, glyph, parseHud, playerCell, promptText, screenText } from '../adapter/state.ts';
+import {
+  ACS,
+  boxRect,
+  glyph,
+  parseHud,
+  playerCell,
+  promptText,
+  screenText,
+  withoutPrompt,
+} from '../adapter/state.ts';
 
 const none = { shift: false, ctrl: false, alt: false, meta: false };
 const key = (k: string, modifiers = none) => keyToCurses({ type: 'key', key: k, code: '', modifiers });
@@ -97,13 +106,34 @@ describe('reading the screen', () => {
   });
 
   it('reads the prompt and the hint on the map’s first row, not the map', () => {
-    expect(promptText(grid({ ...HUD, 2: ' ......T.....##....' }))).toBe('');
-    expect(promptText(grid({ ...HUD, 2: ' ........ Hint : press <Space> to move!' }))).toBe(
+    /** A map row, and what DRL writes over it (yellow, or dark yellow), at columns. */
+    const written = (map: string, ...labels: [number, string, number][]) => {
+      const row = [...map.padEnd(80)];
+      for (const [x, text] of labels) row.splice(x, text.length, ...text);
+      const screen = grid({ ...HUD, 2: row.join('') });
+      for (const [x, text, colour] of labels)
+        for (let i = 0; i < text.length; i++) screen.cells[(160 + x + i) * 2 + 1] = colour;
+      return screen;
+    };
+    expect(promptText(written(' ......T.....##....'))).toBe('');
+    expect(promptText(written(' ........', [9, ' Hint : press <Space> to move! ', 11]))).toBe(
       'Hint : press <Space> to move!',
     );
-    expect(promptText(grid({ ...HUD, 2: '  #..  imp (heavily wounded) 74%  ......' }))).toBe(
+    const target = written(
+      '.'.repeat(80),
+      [0, 'Choose fire target:', 11],
+      [40, 'a former human (unhurt) | <', 11],
+      [67, 'm', 15],
+      [68, '>ore', 11],
+    );
+    expect(promptText(target)).toBe('Choose fire target: a former human (unhurt)');
+    expect(screenText(withoutPrompt(target)).split('\n')[2]).toBe(
+      ' '.repeat(19) + '.'.repeat(21) + ' '.repeat(32) + '.'.repeat(8),
+    );
+    expect(promptText(written('..!..', [3, ' imp (heavily wounded) 74% ', 3], [40, '!', 11]))).toBe(
       'imp (heavily wounded) 74%',
     );
+    expect(promptText(written('', [40, ' out of vision ', 3]))).toBe('');
   });
 
   it('finds the player and draws the line characters', () => {

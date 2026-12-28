@@ -150,18 +150,48 @@ export function playerCell(grid: Grid): { x: number; y: number } | null {
   return grid.cursor?.visible ? { x: grid.cursor.x, y: grid.cursor.y } : null;
 }
 
-/** The message lines (rows 0-1), without the prompts DRL also draws there. */
-/** What DRL writes on the map's first row (a hint, a prompt, the target), without the map around it. */
-export function promptText(grid: Grid): string {
-  const words = rowText(grid, 2).match(/\S*[A-Za-z]{3,}.*/)?.[0] ?? '';
-  // What is under the graphical mode's pointer, which a phone does not have.
-  if (words.startsWith('out of vision')) return '';
-  return words
-    .replace(/[\s.#]{4,}$/, '')
-    .replace(/^[^\w<]+/, '')
-    .trim();
+/** The yellow (and dark yellow) DRL writes its hints and prompts in, over the map's first row. */
+const isPromptColour = (attr: number) => (attr & 7) === 3;
+
+/** Where DRL writes on the map's first row: a prompt, a hint, what is targeted or looked at. */
+function promptRuns(grid: Grid): { from: number; to: number; text: string }[] {
+  const row = rowText(grid, MAP_TOP).padEnd(grid.cols);
+  // The keys in it (<m>ore) are of another colour.
+  const keys = new Set<number>();
+  for (const match of row.matchAll(/<\w+>/g))
+    for (let i = 0; i < match[0].length; i++) keys.add(match.index + i);
+  const written = [...row].map((_, x) =>
+    keys.has(x) || isPromptColour(grid.cells[(MAP_TOP * grid.cols + x) * 2 + 1]!) ? row[x]! : ' ',
+  );
+  // The map has yellow things too, none of them a word.
+  return [...written.join('').matchAll(/\S+(?: {1,2}\S+)*/g)]
+    .filter((match) => /[A-Za-z]{3}/.test(match[0]))
+    .map((match) => ({ from: match.index, to: match.index + match[0].length, text: match[0] }));
 }
 
+/** What DRL writes on the map's first row, without the map around it. */
+export function promptText(grid: Grid): string {
+  const words = promptRuns(grid).map((run) => run.text);
+  // What is under the graphical mode's pointer, which a phone does not have.
+  return (
+    words
+      .filter((text) => !text.startsWith('out of vision'))
+      .join(' ')
+      // The Info button.
+      .replace(/\s*\|\s*<m>ore$/, '')
+  );
+}
+
+/** The screen without that text, for the map around the player: the status band has it whole. */
+export function withoutPrompt(grid: Grid): Grid {
+  const runs = promptRuns(grid);
+  if (!runs.length) return grid;
+  const cells = grid.cells.slice();
+  for (const { from, to } of runs) for (let x = from; x < to; x++) cells[(MAP_TOP * grid.cols + x) * 2] = 32;
+  return { ...grid, cells };
+}
+
+/** The message lines (rows 0-1). */
 export function messageLines(grid: Grid): string[] {
   return MESSAGE_ROWS.map((y) => rowText(grid, y).trim()).filter(Boolean);
 }

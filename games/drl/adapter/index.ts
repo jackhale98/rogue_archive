@@ -70,6 +70,7 @@ import {
   glyph,
   messageLines,
   promptText,
+  withoutPrompt,
   parseHud,
   playerCell,
   screenRow,
@@ -568,7 +569,8 @@ class DrlAdapter implements GameAdapter {
     if (player?.x !== this.#lastPlayer?.x || player?.y !== this.#lastPlayer?.y) this.#pan = { x: 0, y: 0 };
     this.#lastPlayer = player;
     this.#shown = grid;
-    this.#renderer?.setGrid(grid);
+    // On phones the band has DRL's prompt whole; the map shows a part of its row.
+    this.#renderer?.setGrid(this.#presentation?.compact && hud && !covered ? withoutPrompt(grid) : grid);
     this.#logMessages(grid);
     this.#layout();
   }

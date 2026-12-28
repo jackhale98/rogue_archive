@@ -158,7 +158,15 @@ function layerSheet(top: EngineLayer, state: EngineState): Omit<GameSheet, 'id'>
         ...(all ? { subtitle: `${top.items.length} carried` } : {}),
         ...(top.items.length
           ? {}
-          : { text: [top.mode === 'swap' ? 'You carry nothing that fits there.' : 'You carry nothing.'] }),
+          : {
+              text: [
+                top.mode === 'swap'
+                  ? 'You carry nothing that fits there.'
+                  : all
+                    ? 'You carry nothing.'
+                    : 'You carry nothing for that.',
+              ],
+            }),
         items: top.items.map(itemRow),
         select: 'one',
         ...(all ? { actions: panels('inventory') } : {}),
