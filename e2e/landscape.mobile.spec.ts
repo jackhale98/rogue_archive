@@ -4,8 +4,9 @@ import { newGameByTaps as startDrl } from './drl-helpers.ts';
 import { openBrogue, waitInGame } from './helpers.ts';
 import { createByTaps as createDcssByTaps, startCharacter } from './dcss-helpers.ts';
 import { openHyperRogue } from './hyperrogue-helpers.ts';
-import { lineAt, startNetHack, toMap, waitForContext as netHackWait } from './nethack-helpers.ts';
+import { startNetHack, toMap, waitForContext as netHackWait } from './nethack-helpers.ts';
 import { startRogue } from './rogue-helpers.ts';
+import { gameSheet, tapInSheet } from './sheet-helpers.ts';
 import { createByTaps as createSilByTaps, openSil } from './sil-q-helpers.ts';
 
 // Phones held sideways: the dock and the thumb pad (under the shell's tools)
@@ -32,22 +33,18 @@ const toGame: Record<string, (page: Page) => Promise<void>> = {
   nethack: async (page) => {
     await startNetHack(page, 'Thumbs');
     await netHackWait(page, 'yn');
-    await page.getByRole('group', { name: 'Actions' }).getByRole('button', { name: 'Let me choose' }).tap();
+    // (Its questions and menus are dialogs on a phone.)
+    await tapInSheet(page, 'Let me choose');
     await netHackWait(page, 'menu');
-    const tapLine = async (pattern: RegExp) => {
-      await expect.poll(() => lineAt(page, pattern).then((at) => at !== null)).toBe(true);
-      const at = (await lineAt(page, pattern))!;
-      await page.touchscreen.tap(at.x, at.y);
-      await page.waitForTimeout(300);
-    };
-    await tapLine(/a Valkyrie/);
-    await tapLine(/dwarf/);
-    await tapLine(/Yes; start game/);
+    await tapInSheet(page, /a Valkyrie/);
+    await tapInSheet(page, /dwarf/);
+    await tapInSheet(page, /Yes; start game/);
     await toMap(
       page,
-      () => page.touchscreen.tap(320, 200),
-      () => tapLine(/No, just start play/),
+      () => tapInSheet(page, /^(Continue|Close)$/),
+      () => tapInSheet(page, /No, just start play/),
     );
+    await expect(gameSheet(page)).toHaveCount(0);
   },
   angband: async (page) => {
     await createByTaps(page, 'Thumbs');

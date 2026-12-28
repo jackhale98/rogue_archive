@@ -53,7 +53,7 @@ NetHack keeps no save file while you play, but it does write checkpoint files (`
 
 - `ra_checkpoint()` calls NetHack's `save_currentstate()` when the game waits for a command (a few milliseconds; two window calls it would make are left out while the page's own call is open). The worker does this every few seconds while the player plays, when the page is hidden and on leaving, and keeps the files in `/locks`, an IndexedDB mount.
 - When the character's next run starts, the files are put back. NetHack finds them and asks "Old game in progress. Destroy [y], Recover [r], or Cancel [n]?"; the worker answers `r`, and the game goes on where it was.
-- A game hidden or closed in the middle of a question goes on from the command before it. The files are removed when the game ends (death, `S`, quitting), so an ended game stays ended.
+- A game hidden or closed in the middle of a question goes on from the command before it. The files are removed when the game ends (death, `S`, quitting), so an ended game stays ended. If NetHack cannot rebuild a game (its files cut short), the start screen says so and the files stay.
 
 Save files can be exported and imported (a desktop file `save/<uid><name>` is renamed for uid 0).
 

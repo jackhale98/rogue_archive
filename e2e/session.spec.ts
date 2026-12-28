@@ -60,10 +60,9 @@ test('the leave dialog keeps the keyboard: no key reaches the game behind it', a
   await expect.poll(() => rogueContext(page)).not.toBe('map');
 });
 
-test('closing the menu, the log or the leave dialog gives the keyboard back to the game', async ({
-  page,
-}) => {
+test('closing the menu or the log gives the keyboard back to a game in a frame', async ({ page }) => {
   // DCSS is a page of its own in a frame; the other games are drawn on a canvas.
+  // (Leaving DCSS asks nothing, as the game is kept: the leave dialog is above, with Rogue.)
   await startDcss(page, 'Keys');
   for (let i = 0; i < 4 && (await dcssContext(page)) === 'start'; i++) {
     await page.keyboard.press('a');
@@ -72,12 +71,11 @@ test('closing the menu, the log or the leave dialog gives the keyboard back to t
   await waitForDcss(page, 'map');
   const closers: [string, () => Promise<void>][] = [
     ['Escape', () => page.keyboard.press('Escape')],
-    ['its button', () => page.getByRole('button', { name: /^(Back to game|Close|Keep playing)$/ }).click()],
+    ['its button', () => page.getByRole('button', { name: /^(Back to game|Close)$/ }).click()],
   ];
   const openers = [
     page.getByRole('button', { name: 'Menu' }),
     page.getByRole('button', { name: 'Message log' }),
-    page.getByRole('link', { name: 'Back to library' }),
   ];
   for (const opener of openers)
     for (const [how, close] of closers) {

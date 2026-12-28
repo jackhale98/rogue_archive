@@ -99,6 +99,21 @@ describe('NetHack questions as dialogs', () => {
     expect(answerFor(menu, { type: 'item', id: '0' })).toBeNull();
   });
 
+  it('says what is chosen so far above the choices, not as a choice', () => {
+    const list = {
+      how: 1,
+      title: 'Pick a role or profession',
+      items: [
+        item(0, '<role> <race> <gender> <alignment>', { key: 0, heading: true }),
+        item(1, '', { key: 0, heading: true }),
+        item(2, 'an Archeologist'),
+      ],
+    };
+    const sheet = sheetFor(source({ context: 'menu', list }))!;
+    expect(sheet.text).toEqual(['<role> <race> <gender> <alignment>']);
+    expect(sheet.items?.map((line) => line.label)).toEqual(['an Archeologist']);
+  });
+
   it('marks several, counts stacks, and confirms with the menu’s own verb', () => {
     const list = {
       how: 2,

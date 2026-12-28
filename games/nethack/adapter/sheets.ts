@@ -201,6 +201,7 @@ function menuSheet(source: SheetSource, options: SheetOptions): GameSheet {
   let group: string | undefined;
   let columns: string[] = [];
   const items: GameSheetItem[] = [];
+  const says: string[] = [];
   for (const item of rest) {
     if (item.heading && item.title) {
       columns = fields(item.text);
@@ -208,6 +209,11 @@ function menuSheet(source: SheetSource, options: SheetOptions): GameSheet {
       continue;
     }
     if (item.heading && !item.text.trim()) continue;
+    // (Above the choices: "Valkyrie <race> <gender> <alignment>", what is chosen so far.)
+    if (item.heading && !reading && !items.length) {
+      says.push(item.text.trim());
+      continue;
+    }
     items.push({
       id: String(item.index),
       key: keyName(item.key),
@@ -227,14 +233,15 @@ function menuSheet(source: SheetSource, options: SheetOptions): GameSheet {
       ...(item.heading && !reading ? { disabled: '' } : {}),
     });
   }
-  if (!many) return { id, title, items, select: reading ? 'none' : 'one', cancel };
+  const text = says.length ? { text: says } : {};
+  if (!many) return { id, title, ...text, items, select: reading ? 'none' : 'one', cancel };
   const marked = rest.some((item) => item.selected);
   const actions: GameSheetAction[] = [
     { id: 'all', label: 'All', key: '.' },
     ...(marked ? [{ id: 'none', label: 'None', key: '-' }] : []),
     { id: 'accept', label: confirmLabel(title), key: 'Enter', primary: true },
   ];
-  return { id, title, items, select: 'many', actions, cancel };
+  return { id, title, ...text, items, select: 'many', actions, cancel };
 }
 
 /**
