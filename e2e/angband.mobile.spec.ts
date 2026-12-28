@@ -97,6 +97,47 @@ test('Angband phone: creation by taps, status band, dock, item prompt, travel, t
   await expect.poll(async () => (await angband(page))?.state?.hp).toBeGreaterThan(0);
 });
 
+test('Angband phone: two fingers on the pad while the stats are set: no direction is left pressed', async ({
+  page,
+}) => {
+  const dock = await openByTaps(page);
+  await dock.getByRole('button', { name: 'New character' }).tap();
+  await tapSheet(page, 'Choose a race', /Human/);
+  await tapSheet(page, 'Choose a class', /Warrior/);
+  await tapSheet(page, 'Choose how to set your stats', /Point-based/);
+  await expect.poll(() => screenText(page)).toContain('left/right to modify');
+  await page.evaluate(() => {
+    const { adapter } = (
+      window as unknown as { __rogueArchive: { adapter: { sendInput(input: unknown): void } } }
+    ).__rogueArchive;
+    const send = adapter.sendInput.bind(adapter);
+    const sent: unknown[] = [];
+    Object.assign(window, { sentInput: sent });
+    adapter.sendInput = (input) => {
+      sent.push(input);
+      send(input);
+    };
+  });
+  const sent = () => page.evaluate(() => (window as unknown as { sentInput: unknown[] }).sentInput.length);
+  const pad = (await page.getByRole('group', { name: 'Movement' }).boundingBox())!;
+  const x = pad.x + pad.width / 2;
+  const client = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchEnd', touchPoints: { x: number; y: number; id: number }[]) =>
+    client.send('Input.dispatchTouchEvent', { type, touchPoints });
+  // Up is held, a second finger (or the edge of the thumb) comes down beside it, and both leave.
+  await touch('touchStart', [{ x, y: pad.y + 20, id: 1 }]);
+  await expect.poll(sent).toBeGreaterThan(2);
+  await touch('touchStart', [
+    { x, y: pad.y + 20, id: 1 },
+    { x: x + 6, y: pad.y + 32, id: 2 },
+  ]);
+  await touch('touchEnd', []);
+  await page.waitForTimeout(200);
+  const before = await sent();
+  await page.waitForTimeout(1500);
+  expect(await sent()).toBe(before);
+});
+
 test('Angband phone: one tap attacks an adjacent monster', async ({ page }) => {
   const dock = await createByTaps(page, 'Fighter');
   // Walk towards the nearest townsperson by tapping it (travel stops when disturbed)
