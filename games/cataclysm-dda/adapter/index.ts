@@ -300,6 +300,7 @@ class CataclysmAdapter implements GameAdapter {
       ],
       default: 'tiles',
       appliesOn: 'next-launch',
+      lowMemory: 'text',
     },
     SHEET_SETTING,
   ];

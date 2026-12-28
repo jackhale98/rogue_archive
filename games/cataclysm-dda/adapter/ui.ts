@@ -246,6 +246,19 @@ const LIST_PLUMBING = new Set([
 /** These act on the item under the game's cursor: the one marked last. */
 const ON_ONE_ITEM = new Set(['EXAMINE', 'EXAMINE_CONTENTS', 'TOGGLE_FAVORITE']);
 
+/** Every action of upstream's named here (checked by tests/conformance/key-coverage.ts). */
+export const NAMED_ACTIONS: readonly string[] = [
+  ...new Set([
+    ...MOVING,
+    ...STANDARD,
+    ...LIST_PLUMBING,
+    ...ON_ONE_ITEM,
+    'UILIST.QUIT',
+    'TEXT.QUIT',
+    'UILIST.FILTER',
+  ]),
+];
+
 /** The screen's own commands, without the ways to move around it. */
 export function ownActions(ui: CddaUi): UiAction[] {
   return (ui.actions ?? []).filter((action) => !MOVING.has(action.id) && !STANDARD.has(action.id));

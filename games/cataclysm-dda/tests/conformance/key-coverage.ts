@@ -9,11 +9,14 @@
 //    reaches everything the keyboard does);
 // 3. every default keyboard key of every context can be sent by the page
 //    (adapter/input.ts strokeForBinding), so the on-screen keyboard and the
-//    commands can drive any screen.
+//    commands can drive any screen;
+// 4. every action the page tells apart by name (adapter/ui.ts, input.ts) is
+//    one of upstream's.
 // Usage: node --experimental-strip-types key-coverage.ts <upstream-checkout>
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CDDA_COMMANDS, COMMAND_BINDINGS, strokeForBinding } from '../../adapter/input.ts';
+import { ALSO, CDDA_COMMANDS, COMMAND_BINDINGS, strokeForBinding, SUGGESTED } from '../../adapter/input.ts';
+import { NAMED_ACTIONS } from '../../adapter/ui.ts';
 
 const root = process.argv[2]!;
 
@@ -69,11 +72,17 @@ for (const action of actions)
   }
 for (const key of unsendable) problems.push(`key ${key}: the page cannot send it`);
 
+// 4. The actions named in the adapter exist.
+const known = new Set(actions.map((action) => action.id));
+const named = new Set([...NAMED_ACTIONS, ...Object.values(ALSO).flat(), ...Object.keys(SUGGESTED)]);
+// ANY_INPUT and the like are the input system's own.
+for (const id of named) if (!known.has(id)) problems.push(`${id}: named in the adapter, not upstream`);
+
 if (problems.length > 0) {
   console.error(`Cataclysm: DDA key coverage: ${problems.length} problem(s)`);
   for (const problem of problems) console.error(`  ${problem}`);
   process.exit(1);
 }
 console.log(
-  `Cataclysm: DDA key coverage: ${CDDA_COMMANDS.length} commands bound as claimed; all ${keyed} keyed normal-play actions offered; all ${keys} default keyboard bindings sendable`,
+  `Cataclysm: DDA key coverage: ${CDDA_COMMANDS.length} commands bound as claimed; all ${keyed} keyed normal-play actions offered; all ${keys} default keyboard bindings sendable; ${named.size} actions named in the adapter exist`,
 );

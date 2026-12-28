@@ -130,6 +130,59 @@ const WATCHED: Watched[] = [
     sha256: '2e23eaa1f678836de8c05f9806bf0234b7f1ff671776e194f52239eeee9fe933',
   },
   {
+    name: 'the wait for input and the save in the background',
+    text: () =>
+      [
+        between(
+          'src/sdltiles.cpp',
+          /^input_event input_manager::get_input_event\( const keyboard_mode/,
+          /^\}$/,
+        ),
+        between('src/sdltiles.cpp', /case SDL_WINDOWEVENT_FOCUS_LOST:/, /break;/),
+        between(
+          'src/input_context.cpp',
+          /^const std::string &input_context::handle_input\( const int timeout \)/,
+          /^\}$/,
+        ),
+      ].join('\n'),
+    why: "port/rogue-archive-web.cpp ends a wait with a text event for the page's answer, and saves under the conditions of upstream's Android build; port/library-page.js replaces the sleep",
+    sha256: '209a0144888947f64e6a0c734649003b9ed367c93f1cdc5fc78dedd2477c7a51',
+  },
+  {
+    name: 'inventory_ui: inventory_input',
+    text: () => between('src/inventory_ui.cpp', /^struct inventory_input \{/, /^\};$/),
+    why: 'port/rogue-archive-ui.cpp repeats this struct (it is private to the file)',
+    sha256: 'b0d1ec4a9f9aa7f18e04bf847fa86ee0bf796e05464c36e3cc8910d8cfd1a780',
+  },
+  {
+    name: 'menus, questions and texts: the functions that show them',
+    text: () =>
+      [
+        lines('src/uilist.h', /^ {8}\S.* query\(/),
+        between('src/uilist.h', /^struct uilist_entry \{/, /^\};$/),
+        lines('src/popup.h', /^ {8}\S.* query_once\(/),
+        lines('src/string_input_popup.h', /^ {8}\S.* query(_string)?\(/),
+        lines('src/input_popup.h', /^ {8}\S+ query\(/),
+        lines('src/inventory_ui.h', /inventory_input get_input\(/),
+        between('src/game.h', /inventory_item_menu\(/, /\);/),
+        between('src/output.h', /draw_item_info\( const std::function/, /\);/),
+        between('src/output.h', /scrollable_text\( const std::function/, /\);/),
+      ].join('\n'),
+    why: "wrapped at link time (scripts/build.sh WRAPPED) to know what is on the screen; port/rogue-archive-ui.cpp then reads these classes' members",
+    sha256: '8612ece4469b0252068673273d63c6e22f2c282452fc56a9b48e1ee66339e1fc',
+  },
+  {
+    name: 'sidebar widths',
+    text: () =>
+      between(
+        'src/panels.cpp',
+        /^int panel_manager::get_width_right\(\) const/,
+        /^int panel_manager::get_width_left/,
+      ),
+    why: "adapter/view.ts shows a phone the columns beside the sidebar (ra_state's sidebar)",
+    sha256: 'ac5809cf3b37a9a42a7c3dcececd8d3dbbd3fccca587d70c9a45fdb7bceabe53',
+  },
+  {
     name: 'keybindings.json',
     text: () => readFileSync(join(root, 'data/raw/keybindings.json'), 'utf8'),
     why: 'adapter/input.ts commands and their keys; UI-INVENTORY.md',

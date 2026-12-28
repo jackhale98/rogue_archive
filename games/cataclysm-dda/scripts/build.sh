@@ -65,16 +65,24 @@ fi
 if [ -z "$RA_CANARY" ] && ! git -C "$SRC" rev-parse --quiet --verify "refs/tags/$UPSTREAM_TAG" > /dev/null; then
   git -C "$SRC" fetch --quiet --depth 1 --filter=blob:none origin "refs/tags/$UPSTREAM_TAG:refs/tags/$UPSTREAM_TAG"
 fi
-# Tracked files as pinned; generated files upstream ignores (version.h, the
-# precompiled header) stay, so a rebuild reuses them.
-git -C "$SRC" checkout --quiet -- .
-git -C "$SRC" clean --quiet -fd
-shopt -s nullglob
-for patch in "$GAME_DIR"/patches/*.patch; do
-  echo "Applying $(basename "$patch")"
-  git -C "$SRC" apply --whitespace=nowarn "$patch"
-done
-shopt -u nullglob
+# Tracked files as pinned, with the patches; generated files upstream ignores
+# (version.h, the precompiled header) stay, so a rebuild reuses them. A source
+# that is exactly that already is left alone: writing the files again would
+# date them after their objects, and make would compile a hundred files anew.
+PATCHES="$(cat "$GAME_DIR"/patches/*.patch 2>/dev/null | sha256sum | cut -c1-16)"
+patched_state() { echo "$PATCHES $(git -C "$SRC" diff | sha256sum | cut -c1-16)$(git -C "$SRC" status --porcelain | grep -v '^ M' || true)"; }
+PATCH_STAMP="$WORK/patched-$UPSTREAM_COMMIT"
+if [ "$(cat "$PATCH_STAMP" 2>/dev/null)" != "$(patched_state)" ]; then
+  git -C "$SRC" checkout --quiet -- .
+  git -C "$SRC" clean --quiet -fd
+  shopt -s nullglob
+  for patch in "$GAME_DIR"/patches/*.patch; do
+    echo "Applying $(basename "$patch")"
+    git -C "$SRC" apply --whitespace=nowarn "$patch"
+  done
+  shopt -u nullglob
+  patched_state > "$PATCH_STAMP"
+fi
 
 # The precompiled header lives in the source tree and make does not rebuild
 # it when the compiler changes: drop it then.

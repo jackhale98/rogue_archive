@@ -378,8 +378,8 @@ export const ALSO: Readonly<Record<string, readonly string[]>> = {
   'ra:down': ['DOWN', 'UILIST.DOWN', 'TEXT.DOWN', 'SCROLL_DOWN'],
   'ra:left': ['LEFT', 'UILIST.LEFT', 'TEXT.LEFT'],
   'ra:right': ['RIGHT', 'UILIST.RIGHT', 'TEXT.RIGHT'],
-  PAGE_UP: ['PAGE_UP', 'UILIST.PAGE_UP', 'TEXT.PAGE_UP'],
-  PAGE_DOWN: ['PAGE_DOWN', 'UILIST.PAGE_DOWN', 'TEXT.PAGE_DOWN'],
+  PAGE_UP: ['PAGE_UP', 'TEXT.PAGE_UP'],
+  PAGE_DOWN: ['PAGE_DOWN', 'TEXT.PAGE_DOWN'],
   CONFIRM: ['CONFIRM', 'TEXT.CONFIRM'],
   QUIT: ['QUIT', 'UILIST.QUIT', 'TEXT.QUIT'],
   'ra:yes': ['YES'],
@@ -435,7 +435,7 @@ const YES_NO = new Set(['YESNO', 'YESNOQUIT', 'YES_NO_ALWAYS_NEVER']);
 /** Buttons on the map for the moment, at most. */
 const SUGGESTIONS = 3;
 /** Names that need no thought on a button, for what the game suggests. */
-const SUGGESTED: Record<string, string> = {
+export const SUGGESTED: Record<string, string> = {
   ignore_enemy: 'Ignore enemy',
   safemode: 'Safe mode off',
   cycle_move: 'Run / walk',
