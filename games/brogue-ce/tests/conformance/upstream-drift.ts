@@ -116,6 +116,37 @@ check(
   'main.c no longer selects webConsole under BROGUE_WEB: review the console selection in scripts/build.sh',
 );
 
+// The functions the port wraps at link time (build.sh WRAPPED): each __real_f() declared in
+// port/*.c must have the signature upstream declares, or the wrapper would call it wrongly.
+const headers = ['Rogue.h', 'GlobalsBase.h'].map((file) => read(`src/brogue/${file}`)).join('\n');
+const signatures = (code: string, prefix: string) =>
+  new Map(
+    [...code.matchAll(new RegExp(`^\\s*([a-z][\\w ]*?[ *]+)${prefix}(\\w+)\\(([^;{]*)\\);`, 'gm'))].map(
+      (m) => [
+        m[2]!,
+        normalize(`${m[1]!}(${m[3]!})`)
+          .replace(/\( /g, '(')
+          .replace(/ ?\* ?/g, ' *'),
+      ],
+    ),
+  );
+const upstreamSignatures = signatures(headers, '');
+const wrapped = signatures(
+  ['save'].map((f) => here(`../../port/rogue-archive-${f}.c`)).join('\n'),
+  '__real_',
+);
+const buildSh = here('../../scripts/build.sh');
+const linked = /WRAPPED=\(([\s\S]*?)\)/.exec(buildSh)?.[1]?.split(/\s+/).filter(Boolean) ?? [];
+check(
+  JSON.stringify([...wrapped.keys()].sort()) === JSON.stringify([...linked].sort()),
+  `build.sh wraps ${linked.join(' ')}, the port declares ${[...wrapped.keys()].join(' ')}`,
+);
+for (const [name, signature] of wrapped)
+  check(
+    upstreamSignatures.get(name) === signature,
+    `${name}() is wrapped as "${signature}" but upstream declares "${upstreamSignatures.get(name)}"`,
+  );
+
 // 5. The message archive read for the message log (port + adapter/messages.ts, worker.ts).
 check(
   define('COLOR_ESCAPE') === '25' && define('COLOR_VALUE_INTERCEPT') === '25',
