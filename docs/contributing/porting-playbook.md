@@ -63,8 +63,8 @@ Implement `GameAdapter` (`packages/game-api`). Feature checklist, with Brogue ex
 | Context detection → `touch-layout` events (dock actions with long-press `alternates`, pad on/off) | `adapter/state.ts` (`detectContext`, `controlsFor`) |
 | `setPresentation` → phone layout (§5) | `adapter/views.ts`, `hud.ts` |
 | `message-log` events | `adapter/messages.ts` |
-| `persist`, `exportSaves`/`importSaves`, `nativeSaveExtensions` (raw files usable by the desktop game) | `adapter/index.ts`, `worker.ts` |
-| `settings` descriptors, `resumeHint`, `exitPrompt`/`exitWith` (leaving: the game's own save and quit), `cycleView` (desktop zoom) | `adapter/index.ts` |
+| `persist`, `exportSaves`/`importSaves` (and `replacesOnImport`, `false` when both files are kept), `nativeSaveExtensions` (raw files usable by the desktop game) | `adapter/index.ts`, `worker.ts` |
+| `settings` descriptors (`lowMemory` on the one that saves memory), `resumeHint`, `exitPrompt`/`exitWith` (leaving: the game's own save and quit; `saved` when `persist` already keeps the game), `cycleView` (desktop zoom) | `adapter/index.ts` |
 | Debug hook (`?debug` / dev only): screen text, context, views, cell↔client mapping | `debug` in `adapter/index.ts` |
 
 Keep the shared platform game-agnostic: if you need something the contract lacks, extend `packages/game-api` (with docs in `docs/architecture/game-api.md`) rather than special-casing a game in `apps/web`.

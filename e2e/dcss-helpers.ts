@@ -119,16 +119,23 @@ export async function chooseInCreation(page: Page, option: Locator): Promise<voi
 /** Phones: through character creation by taking the first option of each step, to the map. */
 export async function createByTaps(page: Page): Promise<void> {
   const frame = page.frameLocator('iframe.dcss-client');
-  const option = frame.locator('.ui-popup .newgame-choice .button').first();
-  for (let i = 0; i < 12 && (await dcssContext(page)) !== 'map'; i++) {
-    // (The context can still read "start" for a moment after the last choice,
-    // and its screen go between the two taps.)
-    if ((await dcssContext(page)) === 'start' && (await option.isVisible())) {
-      await option.tap({ timeout: 5000 }).catch(() => undefined);
-      await page.waitForTimeout(250);
-      if ((await dcssContext(page)) === 'start') await option.tap({ timeout: 5000 }).catch(() => undefined);
+  const options = frame.locator('.ui-popup .newgame-choice .button');
+  for (let i = 0; i < 24 && (await dcssContext(page)) !== 'map'; i++) {
+    // Some first levels open with a message to page through.
+    if ((await dcssContext(page)) === 'more')
+      await page
+        .getByRole('group', { name: 'Actions' })
+        .getByRole('button', { name: /^Continue/ })
+        .tap({ timeout: 3000 })
+        .catch(() => undefined);
+    // (The context can still read "start" for a moment after the last choice.)
+    if ((await dcssContext(page)) === 'start' && (await options.first().isVisible())) {
+      const before = (await options.allTextContents()).join();
+      await chooseInCreation(page, options.first());
+      // Until DCSS has taken the choice the same step stays on screen.
+      await expect.poll(async () => (await options.allTextContents()).join() !== before).toBe(true);
     }
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(500);
   }
   await waitForContext(page, 'map');
 }

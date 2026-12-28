@@ -70,6 +70,10 @@ Done (November 2026): the list below (Aim and Inspect through upstream's touch m
 - **Dock:** Centre (fan: rotate) · Overview `o` (relabel from "o") · Quest (fan: help, new game, menu) · More; Wait only on the pad's centre.
 - Special lands (Camelot, Ivory Tower, Rose Garden, the Princess) need no extra keys.
 
+## The shell (every game)
+
+Done (December 2026): the moments where the site itself lacked a button. Back mid-game asks (it left at once); a page the browser killed offers Continue, less memory, or the library (it started the game again, over and over if memory was the reason); a second tab with the same game offers Play here instead; a page from before a site update offers Reload (trying again cannot work on iPhone); an error during a game also offers Export saves; an export while playing says when the game in progress would be missing; after an import the menu says where the game shows the files; More starts at the commands instead of the preferences; the leave dialog fits a phone held sideways. What each does: [mobile-play.md](mobile-play.md), "The shell's own controls", and [game-api.md](../architecture/game-api.md), "Keeping a game in progress".
+
 ## Where the engines don't give enough context
 
 - **Brogue:** the targeting cursor and the pending item verb are local to their functions; only on-screen prompt text tells them apart. No "level explored" flag (message text only). No "last applied item" for "zap again".

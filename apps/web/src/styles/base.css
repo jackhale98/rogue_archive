@@ -582,10 +582,6 @@ main h1[tabindex='-1']:focus {
   /* Room for the focus ring inside the scroller. */
   padding: 3px;
   margin: -3px;
-  /* A shade at the right edge while there is more to scroll to (covered once there is not). */
-  background:
-    linear-gradient(to left, var(--bg) 40%, transparent) right / 3.5rem 100% no-repeat local,
-    linear-gradient(to left, var(--line), transparent) right / 1.25rem 100% no-repeat scroll;
 }
 .library-chips::-webkit-scrollbar {
   display: none;
@@ -1188,6 +1184,24 @@ p.download-all {
     background: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+    /* The filters get the whole width: search and order above them. */
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .library-toolbar__row {
+    display: contents;
+  }
+  .library-chips {
+    grid-area: 2 / 1 / auto / span 2;
+  }
+  .library-search__icon {
+    left: var(--space-3);
+  }
+  .library-search input {
+    padding: 0 var(--space-1) 0 2.4rem;
+  }
+  .library-toolbar .library-sort select {
+    min-height: 3rem;
   }
   .library-search__hint {
     display: none;

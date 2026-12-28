@@ -22,6 +22,16 @@ The shell is in *compact* mode when touch controls are shown and the viewport's 
 - **Portrait:** the controls float over the game: the dock and the thumb pad along the bottom, the tools (back, keyboard, full screen, log, menu) top-right. `insets.bottom` is the height from the bottom edge to the top of the higher of the two (their margin and the safe area included); `topRightReserve` is the tools' width, and adapters put their status band below the tools.
 - **Landscape:** the dock and the thumb pad sit in **rails** beside the game (the dock on the left, the pad on the right under the tools; swapped with Settings → Direction pad side → Left hand), so nothing the game draws is under a control. The rails keep their width whatever the context shows, so the game is not resized when the pad comes and goes; a dock too long for the rail gives its buttons less height (labels wrap to two lines rather than widening it); the outer edges clear the safe area (a side notch). The game gets the column between them, with zero insets and no `topRightReserve` (its band uses the column's full width). `e2e/landscape.mobile.spec.ts` checks this for every game at 844×390 and 667×375.
 
+## The shell's own controls
+
+The same for every game (`apps/web/src/features/game-shell`):
+
+- **Tools** (top-right): Back to library, Keyboard, Full screen (where the browser has it), Log, Menu. They look small and are 44 px to a finger (40 px wide with the phone held sideways, where four sit side by side over the pad); the keyboard one is lit while the game wants typed text.
+- **More** (dock) opens the menu at the commands, with a field to find one by name or key; **Menu** opens it at the preferences. Links at the top lead to Preferences, Commands, Saves and Leave.
+- **Long-press fans** open toward the middle of the screen for either hand and are moved until they are inside it, with large text and sideways as well; long labels wrap.
+- **Back** (also the swipe) closes the sheet, log or menu that is open, else asks before leaving. The leave dialog, like every panel, scrolls where the screen is too low, and puts its buttons side by side when the phone is held sideways.
+- After the browser closed the page in the middle of a game, the player chooses between **Continue**, **Continue with less memory** (a game with a lighter display) and the library, instead of the game loading again by itself.
+
 ## Brogue's phone layout (`games/brogue-ce/adapter/views.ts`, `hud.ts`)
 
 | Piece | Source | Shown as |

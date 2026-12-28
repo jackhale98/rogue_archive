@@ -15,7 +15,7 @@ import { clearMarker, lastInterruption } from '../features/game-shell/session-ma
 import { CrashedView, OtherTabView } from '../features/game-shell/SessionViews.tsx';
 import { ShellMenu, type MenuSection } from '../features/game-shell/ShellMenu.tsx';
 import { ActionDock, ThumbPad } from '../features/game-shell/TouchControls.tsx';
-import { useGameSession } from '../features/game-shell/useGameSession.ts';
+import { useGameSession, type SessionStart } from '../features/game-shell/useGameSession.ts';
 import { VirtualKeyboard, type VirtualKeyboardHandle } from '../features/game-shell/VirtualKeyboard.tsx';
 import '../styles/shell.css';
 
@@ -73,6 +73,32 @@ function usePortrait(): boolean {
   return portrait;
 }
 
+/** Drawn rather than typed: phones show some of these characters as emoji, or not at all. */
+function ToolIcon({ name }: { name: keyof typeof TOOL_ICONS }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width="18"
+      height="18"
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={TOOL_ICONS[name]} />
+    </svg>
+  );
+}
+
+const TOOL_ICONS = {
+  zoom: 'M4 14 14 4M9.5 4H14v4.5M8.5 14H4V9.5',
+  keyboard: 'M1.5 4.5h15v9h-15zM4.5 7.5h0M7.5 7.5h0M10.5 7.5h0M13.5 7.5h0M5.5 10.8h7',
+  fullscreen: 'M6.5 2.5h-4v4M11.5 2.5h4v4M6.5 15.5h-4v-4M11.5 15.5h4v-4',
+  log: 'M3 4.5h12M3 9h9M3 13.5h11',
+};
+
 /** How long a game's own save and quit may take before the shell gives up waiting. */
 const EXIT_TIMEOUT_MS = 30_000;
 
@@ -83,7 +109,7 @@ function GameShell({ gameId }: { gameId: string }) {
   const keyboardRef = useRef<VirtualKeyboardHandle>(null);
   // How the last session in this tab ended, if not by leaving.
   const [interruption, setInterruption] = useState(() => lastInterruption(gameId));
-  const [start, setStart] = useState({ attempt: 0, takeOver: false });
+  const [start, setStart] = useState<Omit<SessionStart, 'enabled'>>({ attempt: 0, takeOver: false });
   const session = useGameSession(game, mountRef, { ...start, enabled: interruption !== 'crashed' });
   const { settings } = useSettings();
   const coarse = useCoarsePointer();
@@ -221,13 +247,17 @@ function GameShell({ gameId }: { gameId: string }) {
 
   // Give keyboard focus back to the game after shell UI (menu, toolbar) is used,
   // so the next keystroke goes to the game rather than the last button pressed.
+  // (A game with a page of its own is an iframe: it reads its keys itself.)
   const focusGame = () => {
-    mountRef.current?.querySelector<HTMLElement>('canvas, [tabindex]')?.focus({ preventScroll: true });
+    mountRef.current
+      ?.querySelector<HTMLElement>('canvas, iframe, [tabindex]')
+      ?.focus({ preventScroll: true });
   };
 
   const closeExit = () => {
     setExitPrompt(null);
-    focusGame();
+    // Once the dialog is gone: nothing behind it takes the focus before.
+    requestAnimationFrame(focusGame);
   };
 
   // The browser's Back (and iOS's swipe) does what Back means here: it closes
@@ -303,7 +333,7 @@ function GameShell({ gameId }: { gameId: string }) {
           }}
           aria-label="Change zoom"
         >
-          <span aria-hidden="true">⤢</span>
+          <ToolIcon name="zoom" />
           <span className="tool-button__label">{viewLabel ?? 'Zoom'}</span>
         </button>
       ) : null}
@@ -316,7 +346,7 @@ function GameShell({ gameId }: { gameId: string }) {
           // Highlighted (without moving the layout) while the game accepts typed text.
           data-attention={session.inputContext.textEntry ? 'true' : undefined}
         >
-          <span aria-hidden="true">⌨</span>
+          <ToolIcon name="keyboard" />
           <span className="tool-button__label">Keyboard</span>
         </button>
       ) : null}
@@ -330,7 +360,7 @@ function GameShell({ gameId }: { gameId: string }) {
           }}
           aria-label="Toggle full screen"
         >
-          <span aria-hidden="true">⛶</span>
+          <ToolIcon name="fullscreen" />
           <span className="tool-button__label">Full screen</span>
         </button>
       ) : null}
@@ -341,18 +371,7 @@ function GameShell({ gameId }: { gameId: string }) {
           onClick={() => setLogOpen(true)}
           aria-label="Message log"
         >
-          <svg
-            aria-hidden="true"
-            width="18"
-            height="18"
-            viewBox="0 0 18 18"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-          >
-            <path d="M3 4.5h12M3 9h9M3 13.5h11" />
-          </svg>
+          <ToolIcon name="log" />
           <span className="tool-button__label">Log</span>
         </button>
       ) : null}
@@ -465,9 +484,10 @@ function GameShell({ gameId }: { gameId: string }) {
         {interruption === 'crashed' ? (
           <CrashedView
             game={game}
-            onContinue={() => {
+            onContinue={(chosen) => {
               clearMarker();
               setInterruption(null);
+              setStart((current) => ({ ...current, settings: chosen }));
             }}
             onLeave={() => {
               clearMarker();
@@ -490,20 +510,20 @@ function GameShell({ gameId }: { gameId: string }) {
           <OtherTabView
             title={game.title}
             moved={phase === 'moved'}
-            onTakeOver={() => setStart(({ attempt }) => ({ attempt: attempt + 1, takeOver: true }))}
+            onTakeOver={() => setStart((last) => ({ ...last, attempt: last.attempt + 1, takeOver: true }))}
             onLeave={toGamePage}
           />
         ) : null}
         {phase === 'error' && session.error ? (
           <ErrorView
             error={session.error}
-            onRetry={() => setStart(({ attempt }) => ({ attempt: attempt + 1, takeOver: false }))}
+            onRetry={() => setStart((last) => ({ ...last, attempt: last.attempt + 1, takeOver: false }))}
             onExit={() => {
               clearMarker();
               leaveTo('/');
             }}
             onExport={
-              adapter && runtime && adapter.capabilities.saveExport && !session.error.reload
+              adapter && runtime && adapter.capabilities.saveExport && session.error.wasRunning
                 ? () => exportSaves(game, adapter, runtime)
                 : undefined
             }

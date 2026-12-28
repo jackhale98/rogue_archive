@@ -8,6 +8,8 @@
   grid-template-rows: auto minmax(0, 1fr);
   background: #000;
   color: var(--text);
+  /* Nothing in here makes the page itself wider or taller. */
+  overflow: clip;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
   overscroll-behavior: none;
@@ -392,6 +394,9 @@
   right: 0;
 }
 .action-fan li {
+  width: max-content;
+  min-width: 100%;
+  max-width: min(21rem, calc(100vw - 1rem));
   animation: fan-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
   animation-delay: calc(var(--i) * 28ms);
 }
@@ -417,14 +422,15 @@
   width: 100%;
   min-width: 11rem;
   min-height: 2.9rem;
-  padding: 0 0.9rem 0 1.1rem;
+  padding: 0.3rem 0.9rem 0.3rem 1.1rem;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-s);
   background: var(--ink-2);
   color: var(--text);
   font-family: var(--font-mono);
   font-size: 0.88rem;
-  white-space: nowrap;
+  line-height: 1.25;
+  text-align: left;
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.45);
   transition:
     background 90ms ease-out,
@@ -448,6 +454,17 @@
 
 .play__rail .action-dock {
   width: clamp(8rem, 20vmin, 10rem);
+}
+/* Tablets held upright: the dock at the edge, where the other hand is. */
+@media (orientation: portrait) {
+  .play:not(.play--compact) .play__rail--actions {
+    justify-content: flex-start;
+    padding-left: var(--space-4);
+  }
+  .play:not(.play--compact)[data-hand='left'] .play__rail--actions {
+    justify-content: flex-end;
+    padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+  }
 }
 
 /* Compact (phones): upright, the game fills the screen and the controls float
@@ -483,9 +500,9 @@
   border: 0;
   background: transparent;
 }
+/* (Four of them side by side over the pad.) */
 .play__rail-tools :is(.tool-button, .play__back) {
   min-width: 2.5rem;
-  min-height: 2.5rem;
 }
 .play__float--tools :is(.tool-button, .play__back)::before,
 .play__rail-tools :is(.tool-button, .play__back)::before {
@@ -497,7 +514,7 @@
   background: color-mix(in srgb, var(--ink-1) 86%, transparent);
 }
 .play__rail-tools :is(.tool-button, .play__back)::before {
-  inset: 0.125rem;
+  inset: 0.25rem 0.125rem;
 }
 .play .tool-button[data-attention='true']::before {
   border-color: var(--accent);
