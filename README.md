@@ -20,6 +20,7 @@
 
 - Each game is an independent package in `games/<id>/` that builds a **pinned upstream source** to WebAssembly and implements a small adapter contract (`packages/game-api`).
 - The shared web app (`apps/web`, React + Vite) provides the library, launcher, in-game shell, touch controls, settings, save export/import and offline caching. It contains no game-specific logic.
+- One tab plays a game at a time, Back never throws a running game away without asking, and a game that ended with the page says so when you return ([docs/architecture/game-api.md](docs/architecture/game-api.md)).
 - The library is generated from [`games/catalog.json`](games/catalog.json), which is schema-validated in CI.
 - The site is plain static files, deployed to GitHub Pages.
 
@@ -36,6 +37,10 @@ pnpm build:dcss          # build the DCSS WebAssembly runtime (≈15–20 min th
 pnpm build:sil           # build the Sil-Q WebAssembly runtime (<1 min)
 pnpm build:rogue         # build the Rogue WebAssembly runtime (<1 min)
 pnpm build:hyperrogue    # build the HyperRogue WebAssembly runtime (≈3 min the first time, then seconds)
+pnpm build:nethack       # build the NetHack WebAssembly runtime (≈1.5 min)
+pnpm build:angband       # build the Angband WebAssembly runtime (<1 min)
+pnpm build:drl           # build the DRL WebAssembly runtime (needs fpc, clang, libx11-dev; builds FreePascal first)
+pnpm build:cataclysm-dda # build the Cataclysm: DDA WebAssembly runtime (≈45 min the first time, about 6 GB of memory)
 pnpm stage:runtimes      # make built runtimes available to the web app
 pnpm dev                 # http://localhost:5173
 ```

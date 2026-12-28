@@ -92,7 +92,9 @@ kbd {
   padding: var(--space-2) var(--space-4);
   background: var(--accent);
   color: var(--accent-ink);
+  border: 0;
   border-radius: var(--radius-s);
+  font: inherit;
   z-index: 10;
 }
 .skip-link:focus {
@@ -117,6 +119,9 @@ kbd {
   background: var(--surface);
   border-radius: 0 var(--radius-s) var(--radius-s) 0;
 }
+.notice--danger {
+  border-left-color: var(--danger);
+}
 
 /* Layout -------------------------------------------------------------- */
 
@@ -127,6 +132,10 @@ kbd {
 }
 main {
   flex: 1;
+  outline: none;
+}
+/* Focused by the page change itself, not by the visitor. */
+main h1[tabindex='-1']:focus {
   outline: none;
 }
 .page {
@@ -573,6 +582,10 @@ main {
   /* Room for the focus ring inside the scroller. */
   padding: 3px;
   margin: -3px;
+  /* A shade at the right edge while there is more to scroll to (covered once there is not). */
+  background:
+    linear-gradient(to left, var(--bg) 40%, transparent) right / 3.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--line), transparent) right / 1.25rem 100% no-repeat scroll;
 }
 .library-chips::-webkit-scrollbar {
   display: none;
@@ -1223,4 +1236,29 @@ p.download-all {
 
 .facts-table kbd {
   white-space: normal;
+}
+
+/* Fingers: at least 44 px to tap, whatever the pointer sees. */
+@media (pointer: coarse) {
+  .button--small,
+  .offline-button,
+  .back-link,
+  .chip span,
+  .library-chips .chip span,
+  .library-sort select {
+    min-height: 2.75rem;
+  }
+  .offline-button {
+    min-width: 2.75rem;
+  }
+  .site-nav a,
+  .site-footer__links a,
+  .link-button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+  .site-footer__links {
+    gap: 0 var(--space-5);
+  }
 }

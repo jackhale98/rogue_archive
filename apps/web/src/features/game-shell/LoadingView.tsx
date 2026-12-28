@@ -11,10 +11,13 @@ const STAGES: { stage: RuntimeStage; label: string }[] = [
 export function LoadingView({
   title,
   status,
+  note,
   onCancel,
 }: {
   title: string;
   status: RuntimeStatus;
+  /** Why the game is loading again. */
+  note?: string;
   onCancel(): void;
 }) {
   const currentIndex = STAGES.findIndex((entry) => entry.stage === status.stage);
@@ -24,6 +27,7 @@ export function LoadingView({
       <div className="shell-panel">
         <p className="eyebrow">Loading</p>
         <h1 className="shell-panel__title">{title}</h1>
+        {note ? <p>{note}</p> : null}
         <ol className="stage-list">
           {STAGES.map((entry, index) => {
             const state =

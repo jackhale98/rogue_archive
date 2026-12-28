@@ -9,9 +9,18 @@ const NAV = [
 export function SiteHeader({ route }: { route: Route }) {
   return (
     <header className="site-header">
-      <a className="skip-link" href="#main">
+      {/* A button: addresses after "#" are pages here, so a link to #main would leave this one. */}
+      <button
+        type="button"
+        className="skip-link"
+        onClick={() => {
+          const main = document.getElementById('main');
+          main?.focus({ preventScroll: true });
+          main?.scrollIntoView({ block: 'start' });
+        }}
+      >
         Skip to content
-      </a>
+      </button>
       <a className="wordmark" href={href('/')} aria-label="Rogue Archive">
         <img
           className="wordmark__mark wordmark__mark--dark"
