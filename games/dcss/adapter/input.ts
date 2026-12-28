@@ -936,6 +936,8 @@ export interface ControlState {
   caster?: boolean | null;
   /** What the engine says of itself: items to pick up here, what is underfoot, what can be used. */
   here?: { items?: number; feature?: string; memorise?: boolean; abilities?: boolean };
+  /** Kinds of things in the pack (the pages its menus turn through). */
+  pages?: number;
   /** The innermost popup: its type, the keys it offers, a god's altar, its question. */
   popup?: { type: string; keys: readonly KeyHint[]; altar?: boolean; asks?: boolean } | null;
   /** A one-key prompt's choices, from its own words. */
@@ -1129,7 +1131,7 @@ function mapControls(state: ControlState): TouchControlLayout {
 }
 
 /** Menus: the keys their own help names, and paging. */
-function menuControls(menu: MenuInfo | null | undefined): TouchControlLayout {
+function menuControls(menu: MenuInfo | null | undefined, pages = 1): TouchControlLayout {
   const close = a('cancel', { label: 'Close' });
   const type = a(SHELL_COMMAND.keyboard, { label: 'Type' });
   // The interlevel travel prompt (travel.cc TravelPromptMenu): branches are
@@ -1156,16 +1158,21 @@ function menuControls(menu: MenuInfo | null | undefined): TouchControlLayout {
   });
   const hints = hinted(keys).slice(0, 4);
   // The pack and the drop list show one kind of item at a time.
-  const categories = menu?.categories
-    ? [a('category-previous', { label: '◀ Category' }), a('category-next', { label: 'Category ▶' })]
-    : [];
+  const categories =
+    menu?.categories && pages > 1
+      ? [a('category-previous', { label: '◀ Category' }), a('category-next', { label: 'Category ▶' })]
+      : [];
   const page = a('page-down', { alternates: ['page-up', 'line-down', 'line-up'] });
   // Lists to act on (pick up, drop, quaff, read, equip...): the choice nearest the thumb.
   if (many || menu?.tag === 'use_item') {
     return {
       actions: [
         confirm,
-        ...(many ? [a('select-all')] : []),
+        // (invent.cc: "," marks nothing in the drop list; "*" inverts what is marked.)
+        ...(menu?.tag === 'pickup' ? [a('select-all')] : []),
+        ...(menu?.tag === 'inventory' && many && !(menu.flags & MenuFlag.QUIET_SELECT)
+          ? [a(`${KEY}*`, { label: 'All / invert' })]
+          : []),
         ...categories.slice().reverse(),
         ...hints,
         page,
@@ -1362,7 +1369,7 @@ export function controlsFor(context: DcssContext, state: ControlState): TouchCon
         palette: [],
       };
     case 'menu':
-      return menuControls(state.menu);
+      return menuControls(state.menu, state.pages);
     case 'popup':
       return popupControls(state.popup);
     case 'skills':

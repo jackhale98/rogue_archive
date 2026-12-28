@@ -29,11 +29,17 @@ import { formattedToRuns, plainText, PALETTE, type Run } from './messages.ts';
 import { MenuFlag, type GameTracker, type MenuInfo, type SkillMenuState, type SkillRow } from './state.ts';
 
 /** Menus that read better as a list of their own: rows of text in columns, without item tiles. */
-const LISTS = new Set(['spell', 'ability', 'shop', 'acquirement', 'actions']);
+/** Menus that take any key as itself, to record it. */
+const RECORDING = new Set(['macros', 'macro_mapping']);
 
 const LIGHTGREY = 7;
 const ENTER = 13;
 const ESCAPE = 27;
+/** cio.h CK_LEFT, CK_RIGHT. */
+const LEFT = -252;
+const RIGHT = -251;
+const CLEAR_MARKS = 45; // -
+const SPACE = 32;
 /** Ctrl-U and Ctrl-K: clear a field (as upstream's client does before it sends one). */
 const CLEAR = [21, 11];
 
@@ -141,16 +147,24 @@ function textPageSheet(popup: Record<string, unknown>): GameSheet | null {
   return HELP.test(plain) ? helpSheet(popup.text, id) : null;
 }
 
-/** " a + 120 gold   a ring (unknown)": the row's mark and its columns. */
-function rowOf(text: string): { mark: string; columns: Run[][] } {
+/** " a + 120 gold   a ring (unknown)": the row's mark and its columns; `headings` are where the title has its own. */
+function rowOf(text: string, headings: readonly number[]): { mark: string; columns: Run[][] } {
   const runs = formattedToRuns(text);
   const plain = runs.map((run) => run.text).join('');
   const head = /^\s*\S\s([-+$*#])\s/.exec(plain);
-  const columns: Run[][] = [];
   const from = head ? head[0].length : 0;
-  // Columns are set apart by two spaces or more.
-  for (const match of plain.slice(from).matchAll(/\S+(?: \S+)*/g))
-    columns.push(slice(runs, from + match.index, from + match.index + match[0].length));
+  // Columns are set apart by two spaces or more...
+  let starts = [...plain.slice(from).matchAll(/\S+(?: \S+)*/g)].map((match) => from + match.index);
+  // ...or, when a long word leaves only one, stand under their headings.
+  if (headings.length && starts.length !== headings.length + 1) {
+    const words = [...plain.matchAll(/(?<=\s)\S/g)].map((match) => match.index);
+    const under = headings.map((at) => words.find((start) => Math.abs(start - at) <= 2));
+    if (under.every((start) => start !== undefined && start > from)) starts = [from, ...(under as number[])];
+  }
+  const columns = starts.map((start, i) => {
+    const end = starts[i + 1] ?? plain.length;
+    return slice(runs, start, start + plain.slice(start, end).trimEnd().length);
+  });
   return { mark: head?.[1] ?? '-', columns };
 }
 
@@ -190,51 +204,121 @@ function details(columns: readonly Run[][], headings: readonly string[]): string
     .join(' · ');
 }
 
-/** The keys that put an item on the shopping list: its letter's capital. */
-const LISTING = 'listing';
+/**
+ * What a dialog keeps itself, between the game's messages: that the next line
+ * tapped goes on the shopping list or is described, and how many of a stack
+ * were marked (the game's list only says "some": `#`).
+ */
+export interface SheetNotes {
+  mode: 'listing' | 'describing' | null;
+  counts: Readonly<Record<string, number>>;
+}
+export const NO_NOTES: SheetNotes = { mode: null, counts: {} };
 
-function menuSheet(menu: MenuInfo, listing: boolean): GameSheet {
+const LISTING = 'listing';
+const DESCRIBING = 'describing';
+/** A line without a letter of its own is taken with the menu's cursor. */
+const at = (index: number) => `H${index}`;
+
+/** Lists of items (invent.cc InvMenu), whose examine key describes the line under the cursor. */
+const ITEMS = new Set(['inventory', 'pickup', 'use_item']);
+const EXAMINE = 39; // '
+
+/** "Drop what? 5/52 gear slots  1 item", "Visible Items (tap to travel)": the title, and what else it says. */
+function itemTitle(text: string): { title: string; says: string[]; verb: string } {
+  const [, title = text, rest = ''] =
+    /^(.*?(?:\?(?!\))|\.(?=\s*\()|(?=\s\(tap to )))\s*(.*)$/.exec(text) ?? [];
+  const says = rest
+    .replace(/^\((.*)\)$/, '$1')
+    // (What is marked: the button to confirm says it.)
+    .replace(/\s\d+ items?\s*$/, '')
+    .trim();
+  return {
+    title: title.replace(/[:.]$/, ''),
+    says: says ? [capitalise(says)] : [],
+    verb: /^(.+?) (?:what|which)\b/.exec(title)?.[1] ?? 'OK',
+  };
+}
+
+function menuSheet(menu: MenuInfo, { mode, counts }: SheetNotes, pages = 1): GameSheet {
   // "Your spells (cast)     Type     Failure  Level": the title, then the columns' headings.
   const named = parseTitle(menu.title);
-  const [title = '', ...headings] = named.title.split(/\s{2,}/);
+  const [heading = '', ...headings] = named.title.split(/\s{2,}/);
+  const line = plainText(menu.title);
+  let past = line.indexOf(heading) + heading.length;
+  const under = headings.map((name) => (past = line.indexOf(name, past)));
   const shop = menu.tag === 'shop';
+  const ofItems = ITEMS.has(menu.tag);
+  const { title, says, verb } = ofItems
+    ? itemTitle(named.title)
+    : { title: heading.replace(/:$/, ''), says: [], verb: 'OK' };
   const accept = menu.keys.find((hint) => keyCode(hint.key) === ENTER);
   const modes = menu.keys.find((hint) => hint.modes && hint.key === '!');
   const examining = /examine|describe/i.test(modes?.modes?.[modes.current ?? 0] ?? '');
-  const many = !!(menu.flags & MenuFlag.MULTISELECT) && !examining && !listing;
+  const many = !!(menu.flags & MenuFlag.MULTISELECT) && !examining && !mode;
+  const reading = !!(menu.flags & MenuFlag.NOSELECT);
+  const cursor = !!(menu.flags & MenuFlag.ARROWS_SELECT) && !reading;
+  // What is marked takes effect at once (known-items.cc): nothing to accept.
+  const quiet = !!(menu.flags & MenuFlag.QUIET_SELECT);
 
   const items: GameSheetItem[] = [];
   let group: string | undefined;
+  let marked = 0;
   menu.items.forEach((item, i) => {
     if (!item) return;
-    const hotkey = item.hotkeys?.[0];
     if (item.level !== 2) {
-      const heading = plainText(item.text)
+      // "Hand Weapons   (go to first with ))", "Invocations - "
+      const words = plainText(item.text)
+        .replace(/\s+\((?:go to first|select all) with .*$/, '')
         .replace(/[\s-]+$/, '')
         .trim();
-      if (heading) group = heading;
+      if (words) group = words;
       return;
     }
-    const { mark, columns } = rowOf(item.text);
+    const letter = item.hotkeys?.[0] ?? 0;
+    // ("  Esc - Return to game": the dialog's Close.)
+    if (letter === ESCAPE) return;
+    // (Lines only to read have a space for a letter, and keys for their kind.)
+    const hotkey = letter > SPACE || letter < 0 ? letter : undefined;
+    const { mark, columns } = rowOf(item.text, under);
     // A shop puts the price first: " a - 120 gold   a ring".
     const [name = [], ...rest] = shop ? [...columns.slice(1), columns[0] ?? []] : columns;
     const notes = [details(rest, headings), mark === '$' ? 'on your shopping list' : ''].filter(Boolean);
+    const id = mode === 'describing' || !hotkey ? at(i) : press(hotkey);
+    const selected = mark === '+' || mark === '#';
+    if (selected) marked++;
+    const max = item.q ?? 1;
     items.push({
-      id: hotkey ? press(hotkey) : `line:${i}`,
-      ...(hotkey ? { key: String.fromCodePoint(hotkey) } : { disabled: 'Not available now' }),
+      id,
+      ...(hotkey ? { key: String.fromCodePoint(hotkey) } : cursor ? {} : { disabled: 'Not available now' }),
       label: label(name, item.colour),
       ...(notes.length ? { detail: notes.join(' · ') } : {}),
       ...(group ? { group } : {}),
-      ...(many ? { selected: mark === '+' } : {}),
+      ...(many ? { selected } : {}),
+      ...(many && max > 1 && menu.flags & MenuFlag.SELECT_QTY
+        ? { max, count: mark === '+' ? max : mark === '#' ? (counts[id] ?? 1) : 0 }
+        : {}),
     });
   });
 
   // What the menu says besides its keys: the gold left, what is short.
-  const says = plainText(menu.more)
+  for (const text of plainText(menu.more)
     .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line && !/\[[^\]\s]+\]/.test(line));
-  const actions = hintActions([...named.keys, ...menu.keys]);
+    .map((words) => words.trim()))
+    if (text && !/\[[^\]\s]+\]/.test(text)) says.push(text);
+
+  const actions: GameSheetAction[] = [];
+  if (menu.categories && !mode && pages > 1)
+    actions.push(
+      { id: press(LEFT), label: '◀ Category', key: '←' },
+      { id: press(RIGHT), label: 'Category ▶', key: '→' },
+    );
+  // (Keys that act on the line under the game's cursor have buttons of their own here.)
+  actions.push(
+    ...hintActions([...named.keys, ...menu.keys]).filter(
+      (action) => !/^(?:Toggle|Describe) selected$/.test(action.label),
+    ),
+  );
   const describe = actions.find((action) => action.label === DESCRIBE_OR_USE);
   if (describe) describe.label = /describe/i.test(title) ? 'Back to using' : 'Describe…';
   // "[!]/[I] toggle spell headers": the columns it switches to.
@@ -247,16 +331,53 @@ function menuSheet(menu: MenuInfo, listing: boolean): GameSheet {
     /shopping list/i.test(plainText(menu.more)) &&
     /put item on/i.test(plainText(menu.more))
   )
-    actions.push({ id: LISTING, label: listing ? 'Back to buying' : 'Shopping list…', key: 'A-Z' });
-  if (accept && many) actions.push({ id: press(ENTER), label: accept.label, key: 'Enter', primary: true });
+    actions.push({
+      id: LISTING,
+      label: mode === 'listing' ? 'Back to buying' : 'Shopping list…',
+      key: 'A-Z',
+    });
+  // In the pack itself a line is described anyway; some lists switch what a tap does.
+  const pack = menu.categories && !(menu.flags & MenuFlag.MULTISELECT);
+  const switches = actions.some((action) => action.key === '!' && /^→ (?:Examine|Target)/.test(action.label));
+  if (ofItems && !pack && !mode && !quiet && !reading && !switches && items.length)
+    actions.push({ id: DESCRIBING, label: 'Describe…' });
+  if (ofItems && many && !quiet) {
+    if (marked) actions.push({ id: press(CLEAR_MARKS), label: 'None', key: '-' });
+    // (invent.cc: "," marks nothing in the drop list; "*" inverts what is marked.)
+    const all = menu.tag === 'pickup' ? ',' : marked ? null : '*';
+    if (all && marked < items.length) actions.push({ id: press(all.charCodeAt(0)), label: 'All', key: all });
+    // (Other pages of the pack may have marks of their own: "accept (3 chosen)".)
+    const chosen = Number(/(\d+) chosen/.exec(accept?.label ?? '')?.[1] ?? marked);
+    actions.push({
+      id: press(ENTER),
+      label: chosen ? `${verb} (${chosen})` : verb,
+      key: 'Enter',
+      primary: true,
+      ...(chosen ? {} : { disabled: 'Nothing chosen yet' }),
+    });
+  } else if (accept && many && !quiet)
+    actions.push({ id: press(ENTER), label: accept.label, key: 'Enter', primary: true });
+
+  const plain = reading || !items.some((item) => !item.disabled);
   return {
     id: `menu-${menu.id}`,
-    title: listing ? 'Put which item on your shopping list?' : title || 'Choose',
+    title:
+      mode === 'listing'
+        ? 'Put which item on your shopping list?'
+        : mode === 'describing'
+          ? 'Describe which one?'
+          : title || 'Choose',
     ...(says.length ? { text: says } : {}),
-    items,
-    select: many ? 'many' : 'one',
-    ...(actions.length ? { actions } : {}),
-    cancel: listing ? 'Back' : shop ? 'Leave the shop' : 'Close',
+    items: plain ? items.map(({ disabled: _, ...item }) => item) : items,
+    select: many ? 'many' : plain ? 'none' : 'one',
+    ...(actions.length && mode !== 'describing' ? { actions } : {}),
+    cancel: mode
+      ? 'Back'
+      : shop
+        ? 'Leave the shop'
+        : ofItems && !pack && !quiet && !reading && !switches
+          ? 'Cancel'
+          : 'Close',
     size: 'list',
   };
 }
@@ -281,7 +402,7 @@ function travelSheet(menu: MenuInfo): GameSheet {
   add('<', 'Up the nearest stairs');
   if (!actions.some((action) => action.key === '_')) add('_', 'Altars');
   add('?', 'Help');
-  return { ...menuSheet(menu, false), title: title.replace(/\s*\([^()]*\)$/, ''), actions };
+  return { ...menuSheet(menu, NO_NOTES), title: title.replace(/\s*\([^()]*\)$/, ''), actions };
 }
 
 const TRAINING = ['Not trained', 'Trained', 'Focused'];
@@ -536,7 +657,7 @@ function promptSheet(tracker: GameTracker): GameSheet | null {
  * upstream's client draws it. `all`: the player wants dialogs; without it only
  * the skill menu, which upstream's client has no drawing of.
  */
-export function sheetFor(tracker: GameTracker, all: boolean, listing = false): GameSheet | null {
+export function sheetFor(tracker: GameTracker, all: boolean, notes = NO_NOTES): GameSheet | null {
   const context = tracker.context();
   if (context === 'skills')
     return tracker.skills && tracker.menu ? skillSheet(tracker.menu, tracker.skills) : null;
@@ -546,7 +667,9 @@ export function sheetFor(tracker: GameTracker, all: boolean, listing = false): G
   switch (context) {
     case 'menu':
       if (tracker.menu?.tag === 'travel') return travelSheet(tracker.menu);
-      return tracker.menu && LISTS.has(tracker.menu.tag) ? menuSheet(tracker.menu, listing) : null;
+      return tracker.menu && !RECORDING.has(tracker.menu.tag)
+        ? menuSheet(tracker.menu, notes, tracker.engine?.pages)
+        : null;
     case 'popup':
       return tracker.popup ? textPageSheet(tracker.popup) : null;
     case 'yesno':
@@ -562,16 +685,18 @@ export function sheetFor(tracker: GameTracker, all: boolean, listing = false): G
 
 /** What to send the game for the player's answer. */
 export type Reply =
-  | { keys: number[] }
+  /** Keys; `cursor` puts the menu's own cursor on a line first; `counts` is to be remembered. */
+  | { keys: number[]; cursor?: number; counts?: SheetNotes['counts'] }
   /** A whole line for its text field (as upstream's client sends it). */
   | { line: string }
-  /** Nothing to send: the next item tapped goes on the shopping list, or not. */
-  | { listing: boolean };
+  /** Nothing to send: what the next line tapped is for. */
+  | { mode: SheetNotes['mode'] };
 
-export function replyFor(sheet: GameSheet, answer: GameSheetAnswer, listing = false): Reply | null {
+export function replyFor(sheet: GameSheet, answer: GameSheetAnswer, notes = NO_NOTES): Reply | null {
+  const { mode, counts } = notes;
   switch (answer.type) {
     case 'cancel':
-      return listing ? { listing: false } : sheet.cancel ? { keys: [ESCAPE] } : null;
+      return mode ? { mode: null } : sheet.cancel ? { keys: [ESCAPE] } : null;
     case 'text': {
       const text = answer.text.trim();
       if (sheet.id.startsWith('ask-')) return text ? { keys: [...codes(text), ENTER] } : null;
@@ -580,15 +705,28 @@ export function replyFor(sheet: GameSheet, answer: GameSheetAnswer, listing = fa
       return { line: text };
     }
     default: {
-      if (answer.id === LISTING) return { listing: !listing };
+      if (answer.id === LISTING || answer.id === DESCRIBING)
+        return { mode: mode === answer.id ? null : answer.id };
       if (answer.id.startsWith('type:')) return { line: answer.id.slice(5) };
-      const code = /^K(\d+)$/.exec(answer.id);
+      const line = /^H(\d+)$/.exec(answer.id);
+      if (line) {
+        const take = sheet.select === 'many' ? '.'.charCodeAt(0) : ENTER;
+        return { cursor: Number(line[1]), keys: [mode === 'describing' ? EXAMINE : take] };
+      }
+      const code = /^K(-?\d+)$/.exec(answer.id);
       if (!code) return null;
       const key = Number(code[1]);
+      if (answer.type === 'action') return { keys: [key] };
+      if (mode === 'listing') return { keys: [String.fromCharCode(key).toUpperCase().charCodeAt(0)] };
+      const item = sheet.items?.find((other) => other.id === answer.id);
+      if (answer.count === undefined || !item?.max) return { keys: [key] };
+      // Its letter marks the whole stack or unmarks it; a number before it, that many.
+      const { count, id } = answer;
+      const off = item.selected ? [key] : [];
+      if (count <= 0) return { keys: off };
       return {
-        keys: [
-          listing && answer.type === 'item' ? String.fromCharCode(key).toUpperCase().charCodeAt(0) : key,
-        ],
+        keys: [...off, ...(count < item.max ? codes(String(count)) : []), key],
+        counts: { ...counts, [id]: count },
       };
     }
   }

@@ -29,6 +29,7 @@
 #include "env.h"
 #include "files.h"
 #include "initfile.h"
+#include "invent.h"
 #include "item-name.h"
 #include "item-prop.h"
 #include "items.h"
@@ -184,6 +185,14 @@ EMSCRIPTEN_KEEPALIVE void ra_state(void)
         json_append_member(state.node, "training",
                            json_mkbool(skills_being_trained() || !trainable_skills()));
     }
+    // How many pages the pack's menus turn through (invent.cc InvMenu::cycle_page
+    // passes over the empty ones).
+    int pages = 0;
+    for (int selector : { (int) OSEL_GEAR, (int) OBJ_POTIONS, (int) OBJ_SCROLLS,
+                          (int) OSEL_EVOKABLE_ALL })
+        if (any_items_of_type(selector))
+            pages++;
+    json_append_member(state.node, "pages", json_mknumber(pages));
     if (JsonNode *skills = _skill_menu())
         json_append_member(state.node, "skills", skills);
     ra_post_state(state.to_string().c_str());

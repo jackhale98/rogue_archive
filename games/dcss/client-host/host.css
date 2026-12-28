@@ -198,6 +198,17 @@ html.compact .menu li {
   line-height: 30px;
 }
 
+/* Long names and titles wrap instead of running off the screen (lists in
+   columns keep them, and pan; what the key help says is on the dock). */
+html.compact .menu:not(.menu_spell, .menu_ability, .menu_shop) {
+  min-width: 0 !important;
+  width: 100%;
+}
+html.compact .menu:not(.menu_spell, .menu_ability, .menu_shop) :is(.menu_title, li) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Character creation on phones: upstream lays species and backgrounds out in
    columns (Simple, Intermediate, Advanced...) placed with inline
    grid-row/grid-column, wider than a phone. Flow them into one column, column

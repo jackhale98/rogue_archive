@@ -1,6 +1,6 @@
 import type { GameSheet, TextRun } from '@rogue-archive/game-api';
 import { describe, expect, it } from 'vitest';
-import { replyFor, sheetFor } from '../adapter/sheets.ts';
+import { replyFor, sheetFor, type SheetNotes } from '../adapter/sheets.ts';
 import {
   GameTracker,
   InputMode,
@@ -65,6 +65,33 @@ describe('DCSS lists as dialogs', () => {
     expect(replyFor(sheet, { type: 'cancel' })).toEqual({ keys: [27] });
   });
 
+  it('spells to learn: a long school keeps its column', () => {
+    // spl-book.cc SpellLibraryMenu, as the game sends it.
+    const learn = {
+      msg: 'menu',
+      tag: 'spell',
+      flags: 787266,
+      title: {
+        text: '<lightgrey> <white>Spells (Memorise)                   Type                      Failure  Level<lightgrey>',
+      },
+      more: '<lightgreen>5 spell levels left<lightgrey>    \n[<white>Tab<lightgrey>] <white>Memorise<lightgrey>|Describe|Hide|Show   [<white>Ctrl-F<lightgrey>] search   [<white>?<lightgrey>] help       [<white>Esc<lightgrey>] exit',
+      items: [
+        {
+          text: " c - <darkgrey>Iskenderun's Mystic Blast       Conjuration/Translocation </darkgrey><magenta>45%      </magenta>4",
+          colour: 8,
+          hotkeys: [99],
+          level: 2,
+        },
+      ],
+    };
+    const sheet = sheetFor(playing([learn]), true)!;
+    expect(sheet).toMatchObject({ title: 'Spells (Memorise)', text: ['5 spell levels left'] });
+    expect(rows(sheet)).toEqual([
+      "c Iskenderun's Mystic Blast | Conjuration/Translocation · Failure 45% · Level 4",
+    ]);
+    expect(buttons(sheet)).toEqual(['→ Describe', 'Search', 'Help']);
+  });
+
   it('only on phones, or when the player wants them', () => {
     expect(sheetFor(playing([spells]), false)).toBeNull();
   });
@@ -104,12 +131,13 @@ describe('DCSS lists as dialogs', () => {
     ]);
     expect(sheet.items!.map((item) => item.selected)).toEqual([true, false]);
     expect(buttons(sheet)).toEqual(['→ Examine items', 'Sort (type)', 'Shopping list…', 'Buy marked items']);
-    expect(replyFor(sheet, { type: 'action', id: 'listing' })).toEqual({ listing: true });
+    expect(replyFor(sheet, { type: 'action', id: 'listing' })).toEqual({ mode: 'listing' });
     // On the shopping list: the item's capital letter.
-    const listing = sheetFor(tracker, true, true)!;
+    const shopping: SheetNotes = { mode: 'listing', counts: {} };
+    const listing = sheetFor(tracker, true, shopping)!;
     expect(listing).toMatchObject({ title: 'Put which item on your shopping list?', cancel: 'Back' });
-    expect(replyFor(listing, { type: 'item', id: listing.items![1]!.id }, true)).toEqual({ keys: [66] });
-    expect(replyFor(listing, { type: 'cancel' }, true)).toEqual({ listing: false });
+    expect(replyFor(listing, { type: 'item', id: listing.items![1]!.id }, shopping)).toEqual({ keys: [66] });
+    expect(replyFor(listing, { type: 'cancel' }, shopping)).toEqual({ mode: null });
   });
 
   it('travel: the branches, the nearest stairs and where the player last went', () => {
@@ -169,9 +197,190 @@ describe('DCSS lists as dialogs', () => {
     expect(buttons(describing)).toEqual(['Back to using']);
   });
 
-  it('leaves item lists, with their tiles, to the game', () => {
-    const inventory = { msg: 'menu', tag: 'inventory', title: { text: 'Gear' }, more: '', items: [] };
-    expect(sheetFor(playing([inventory]), true)).toBeNull();
+  it('what a search found: where it is, under the headings of the game', () => {
+    const found = {
+      msg: 'menu',
+      tag: 'stash',
+      flags: 4,
+      title: {
+        text: '<white>2 matches<lightgrey>: <w>travel</w> [toggle: <w>!</w>], by <w>dist</w> [<w>/</w>], <w>hide</w> useless & duplicates [<w>=</w>]',
+      },
+      more: '',
+      items: [
+        { text: 'Results at your position', level: 1 },
+        { text: ' a - [right here] a staircase leading out of the dungeon', hotkeys: [97], level: 2 },
+        { text: 'Results elsewhere', level: 1 },
+        { text: ' b - [D:2] a transporter', hotkeys: [98], level: 2 },
+      ],
+    };
+    const sheet = sheetFor(playing([found]), true)!;
+    expect(sheet.title).toBe('2 matches');
+    expect(sheet.items).toMatchObject([
+      { label: '[right here] a staircase leading out of the dungeon', group: 'Results at your position' },
+      { label: '[D:2] a transporter', group: 'Results elsewhere' },
+    ]);
+    expect(buttons(sheet)).toEqual(['→ View', 'Sort', 'Show all']);
+  });
+
+  // As the game sends them (a Minotaur Brigand's drop list, and what lay on the floor).
+  const darts = (mark: string) => ({
+    text: ` d ${mark} 9 poisoned darts (quivered)`,
+    q: 9,
+    colour: 10,
+    hotkeys: [100, 40],
+    level: 2,
+  });
+  const drop = (mark: string, chosen = '') => ({
+    msg: 'menu',
+    tag: 'inventory',
+    flags: 2360140,
+    title: {
+      text: `<white>Drop what? (Left/Right to switch category) 5/52 gear slots (_ for help)${chosen && ' 1 item'}`,
+    },
+    more: `<lightgrey>[<white>Up<lightgrey>|<white>Down<lightgrey>] select  [<white>Esc<lightgrey>] exit\n<lightgrey>Letters toggle    [<white>.<lightgrey>|<white>Space<lightgrey>] toggle selected    ${chosen && '[<white>Enter<lightgrey>] accept (1 chosen)'}<lightgrey>  <lightgrey>[<white>XXX<lightgrey>]<lightgrey>`,
+    items: [
+      { text: 'Hand Weapons   (select all with <w>)</w><blue>)', colour: 1, level: 1 },
+      { text: ' a - a +2 dagger (weapon)', q: 1, colour: 10, hotkeys: [97, 41], level: 2 },
+      { text: 'Missiles       (select all with <w>(</w><blue>)', colour: 1, level: 1 },
+      darts(mark),
+    ],
+  });
+
+  it('dropping: what is marked, how many of a stack, and the way to other categories', () => {
+    const tracker = playing([drop('-')]);
+    // (Only one kind of thing in the pack: no other category to turn to.)
+    tracker.engineWaits({ command: false, pages: 1 });
+    expect(buttons(sheetFor(tracker, true)!)).toEqual(['Describe…', 'All', 'Drop']);
+    tracker.engineWaits({ command: false, pages: 2 });
+    const sheet = sheetFor(tracker, true)!;
+    expect(sheet).toMatchObject({ title: 'Drop what?', select: 'many', cancel: 'Cancel' });
+    expect(sheet.text).toEqual(['5/52 gear slots']);
+    expect(sheet.items).toMatchObject([
+      { key: 'a', group: 'Hand Weapons', selected: false },
+      { key: 'd', group: 'Missiles', selected: false, max: 9, count: 0 },
+    ]);
+    expect(sheet.items![0]!.max).toBeUndefined();
+    expect(sheet.actions!.map((action) => [action.label, action.key, action.disabled])).toEqual([
+      ['◀ Category', '←', undefined],
+      ['Category ▶', '→', undefined],
+      ['Describe…', undefined, undefined],
+      ['All', '*', undefined],
+      ['Drop', 'Enter', 'Nothing chosen yet'],
+    ]);
+    const stack = sheet.items![1]!.id;
+    // A tap marks the whole stack; a count is typed before its letter.
+    expect(replyFor(sheet, { type: 'item', id: stack })).toEqual({ keys: [100] });
+    expect(replyFor(sheet, { type: 'item', id: stack, count: 9 })).toMatchObject({ keys: [100] });
+    const three = replyFor(sheet, { type: 'item', id: stack, count: 3 })!;
+    expect(three).toEqual({ keys: [51, 100], counts: { [stack]: 3 } });
+    // The game then says "some" (#): how many is remembered.
+    const notes: SheetNotes = { mode: null, counts: { [stack]: 3 } };
+    const some = sheetFor(playing([drop('#', '1')]), true, notes)!;
+    expect(some.items![1]).toMatchObject({ selected: true, count: 3, max: 9 });
+    expect(some.actions!.slice(-2)).toMatchObject([
+      { label: 'None', key: '-' },
+      { label: 'Drop (1)', primary: true },
+    ]);
+    // Marks on another page of the pack count too.
+    expect(sheetFor(playing([drop('-', '1')]), true)!.actions!.at(-1)).toMatchObject({
+      label: 'Drop (1)',
+    });
+    expect(sheetFor(playing([drop('-', '1')]), true)!.actions!.at(-1)!.disabled).toBeUndefined();
+    // Another number: the mark off first. None: only that.
+    expect(replyFor(some, { type: 'item', id: stack, count: 5 }, notes)).toMatchObject({
+      keys: [100, 53, 100],
+    });
+    expect(replyFor(some, { type: 'item', id: stack, count: 0 }, notes)).toEqual({ keys: [100] });
+  });
+
+  it('describing an item before choosing: the cursor on its line, then the examine key', () => {
+    const tracker = playing([drop('-')]);
+    const sheet = sheetFor(tracker, true)!;
+    expect(replyFor(sheet, { type: 'action', id: 'describing' })).toEqual({ mode: 'describing' });
+    const notes: SheetNotes = { mode: 'describing', counts: {} };
+    const which = sheetFor(tracker, true, notes)!;
+    expect(which).toMatchObject({ title: 'Describe which one?', select: 'one', cancel: 'Back' });
+    expect(replyFor(which, { type: 'item', id: which.items![1]!.id }, notes)).toEqual({
+      cursor: 3,
+      keys: [39],
+    });
+    expect(replyFor(which, { type: 'cancel' }, notes)).toEqual({ mode: null });
+  });
+
+  it('recognised items: what is marked takes effect at once; the rest are only to read', () => {
+    const known = (flags: number, title: string, items: object[]) => ({
+      msg: 'menu',
+      tag: 'inventory',
+      flags,
+      title: { text: `<white>${title}                    (_ for help)` },
+      more: `[<white>.<lightgrey>|<white>Space<lightgrey>] toggle selected  [<white>-<lightgrey>] unrecognised<lightgrey>    <lightgrey>[<white>XXX<lightgrey>]`,
+      items: [{ text: 'Magical Staves (select all with |)', colour: 1, level: 1 }, ...items],
+    });
+    const wands = { text: ' d + unknown wands', q: 1, hotkeys: [100, 47], level: 2 };
+    const sheet = sheetFor(
+      playing([known(279300, 'Recognised items. (Select to toggle autopickup)', [wands])]),
+      true,
+    )!;
+    expect(sheet).toMatchObject({
+      title: 'Recognised items',
+      text: ['Select to toggle autopickup'],
+      select: 'many',
+      cancel: 'Close',
+      items: [{ key: 'd', group: 'Magical Staves', selected: true }],
+    });
+    expect(buttons(sheet)).toEqual(['Unrecognised']);
+    const air = { text: '     staff of air', hotkeys: [32, 124], level: 2 };
+    const other = sheetFor(playing([known(16897, 'Items not yet recognised:', [air, air])]), true)!;
+    expect(other).toMatchObject({ title: 'Items not yet recognised', select: 'none', cancel: 'Close' });
+    expect(other.items!.map((item) => [item.id, item.key])).toEqual([
+      ['H1', undefined],
+      ['H2', undefined],
+    ]);
+  });
+
+  it('what is in view: a tap travels or examines, as the title says', () => {
+    const sheet = sheetFor(
+      playing([
+        {
+          msg: 'menu',
+          tag: 'pickup',
+          flags: 262738,
+          title: {
+            text: '<white>Visible Features<lightgrey> (select to target/travel, [<white>!<lightgrey>] to examine)<lightgrey>',
+          },
+          more: '',
+          items: [{ text: ' a - (<white><<<lightgrey>) a staircase', hotkeys: [97], level: 2 }],
+        },
+      ]),
+      true,
+    )!;
+    expect(sheet).toMatchObject({
+      title: 'Visible Features',
+      text: ['Tap to target/travel'],
+      select: 'one',
+      cancel: 'Close',
+    });
+    expect(buttons(sheet)).toEqual(['→ Examine']);
+  });
+
+  it('equipping: the modes of the menu; a line without a letter is taken with the cursor', () => {
+    const equip = {
+      msg: 'menu',
+      tag: 'use_item',
+      flags: 270914,
+      title: { text: '<white>Equip or unequip which item?' },
+      more: '[<white>?<lightgrey>] describe selected\n[<white>!<lightgrey>] <white>equip<lightgrey>|wield|wear       [<white>tab<lightgrey>] <white>equip<lightgrey>|unequip  ',
+      items: [
+        { text: ' - - Unarmed', hotkeys: [45], level: 2 },
+        { text: ' b - a +0 robe (worn)', q: 1, colour: 10, hotkeys: [98, 91], level: 2 },
+        { text: '     a +0 cloak', q: 1, level: 2 },
+      ],
+    };
+    const sheet = sheetFor(playing([equip]), true)!;
+    expect(sheet).toMatchObject({ title: 'Equip or unequip which item?', select: 'one' });
+    expect(buttons(sheet)).toEqual(['→ Wield', '→ Unequip', 'Describe…']);
+    expect(replyFor(sheet, { type: 'item', id: sheet.items![0]!.id })).toEqual({ keys: [45] });
+    expect(replyFor(sheet, { type: 'item', id: sheet.items![2]!.id })).toEqual({ cursor: 2, keys: [13] });
   });
 });
 

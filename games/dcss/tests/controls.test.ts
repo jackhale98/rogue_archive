@@ -160,10 +160,16 @@ describe('DCSS prompt and menu docks', () => {
       'shell:keyboard',
     ]);
     expect(menu('pickup')).toContain('select-all');
-    expect(menu('inventory', 0x4)).toContain('select-all');
+    // ("," marks nothing in DCSS's drop list: "*", which inverts, does.)
+    expect(menu('inventory', 0x4)).not.toContain('select-all');
+    expect(menu('inventory', 0x4)).toContain('key:*');
     // Read top to bottom: Page up above Page down, Close nearest the thumb.
     expect(menu('inventory')).toEqual(['shell:keyboard', 'confirm', 'page-up', 'page-down', 'cancel']);
     expect(controlsFor('menu', { ...base, menu: menuInfo({ tag: 'inventory' }) }).reading).toBe(true);
+    // The pack's other categories, when there are any.
+    const pack = menuInfo({ tag: 'inventory', categories: true });
+    expect(commands(controlsFor('menu', { ...base, menu: pack, pages: 1 }))).not.toContain('category-next');
+    expect(commands(controlsFor('menu', { ...base, menu: pack, pages: 3 }))).toContain('category-next');
     // Item menus: describe, and the modes their key help offers.
     const more =
       '<lightgrey>[<white>?<lightgrey>] describe selected\n[<white>!<lightgrey>] <white>equip<lightgrey>|wield|wear          [<white>tab<lightgrey>] <white>equip<lightgrey>|unequip  ';

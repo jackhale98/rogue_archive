@@ -95,23 +95,34 @@ const FOUND =
 export function parseTitle(title: string): { title: string; keys: KeyHint[] } {
   const found = FOUND.exec(plainText(title).trim());
   if (found) {
-    const [, count = '', does, act = '', , sort = '', useless, filter = ''] = found;
+    const [, count = '', does, act = '', , sort = '', others, filter = ''] = found;
     return {
       title: count,
       keys: [
         { key: act, label: does === 'travel' ? '→ View' : '→ Travel' },
         { key: sort, label: 'Sort' },
-        { key: filter, label: useless === 'hide' ? 'Show all' : 'Hide useless' },
+        { key: filter, label: others === 'hide' ? 'Show all' : 'Hide useless' },
       ],
     };
   }
+  const useless = /: (only useless items found); press (\S) to show/.exec(plainText(title));
+  if (useless) return { title: capitalise(useless[1]!), keys: [{ key: useless[2]!, label: 'Show all' }] };
   const keys: KeyHint[] = [];
   const rest = plainText(title)
     .replace(/\s*\(\[(\S)\] to ([^()]+)\)/g, (_, key: string, words: string) => {
       keys.push({ key, label: capitalise(words) });
       return '';
     })
-    .replace(/\s*\(Left\/Right to switch category\)/, '')
+    // "(select to target/travel, [!] to examine)" (directn.cc full_describe_view)
+    .replace(
+      /\s*\(select to ([^(),]+), \[(\S)\] to ([^()]+)\)/,
+      (_, now: string, key: string, words: string) => {
+        keys.push({ key, label: `→ ${capitalise(words)}` });
+        return ` (tap to ${now})`;
+      },
+    )
+    // (Said by buttons, and by a row of the list.)
+    .replace(/\s*\((?:Left\/Right to switch category|_ for help|- for none)\)/g, '')
     .trim();
   return { title: rest, keys };
 }

@@ -78,6 +78,10 @@ describe("DCSS's own key help as buttons", () => {
         { key: '=', label: 'Show all' },
       ],
     });
+    expect(parseTitle('2 matches: only useless items found; press = to show.      ')).toEqual({
+      title: 'Only useless items found',
+      keys: [{ key: '=', label: 'Show all' }],
+    });
   });
 
   it('reads what can be done with an item or a place', () => {

@@ -45,7 +45,7 @@ import {
 import { parseKeyHelp, parseTextKeys } from './keyhelp.ts';
 import { MessageLog, type GameMessage } from './messages.ts';
 import { isAnswer, type FromWorker, type SavedCharacter, type ToWorker } from './protocol.ts';
-import { replyFor, sheetFor } from './sheets.ts';
+import { NO_NOTES, replyFor, sheetFor, type SheetNotes } from './sheets.ts';
 import {
   GameTracker,
   NO_MAP_CONTEXT,
@@ -177,8 +177,8 @@ class DcssAdapter implements GameAdapter {
   /** The skill menu, lists and questions as native dialogs. */
   #sheet: GameSheet | null = null;
   #sheetSignature = '';
-  /** In a shop: the next item tapped goes on the shopping list. */
-  #listing = false;
+  /** What the dialog for the open menu keeps itself (sheets.ts). */
+  #notes: SheetNotes = NO_NOTES;
   /** Leaving: prompts are answered here, nothing is shown. */
   #leaving = false;
   /** Monsters in view and what is underfoot, read by the client host. */
@@ -330,7 +330,7 @@ class DcssAdapter implements GameAdapter {
 
   #launch(name: string): void {
     this.#leaving = false;
-    this.#listing = false;
+    this.#notes = NO_NOTES;
     this.#launcher?.showPreparing(name);
     this.#launchName = name;
     this.#playing = true;
@@ -364,20 +364,25 @@ class DcssAdapter implements GameAdapter {
   #answerSheet(sheetId: string, answer: GameSheetAnswer): void {
     const sheet = this.#sheet;
     if (!sheet || sheet.id !== sheetId) return;
-    const reply = replyFor(sheet, answer, this.#listing);
+    const reply = replyFor(sheet, answer, this.#notes);
     if (!reply) return;
-    if ('listing' in reply) {
-      this.#listing = reply.listing;
+    if ('mode' in reply) {
+      this.#notes = { ...this.#notes, mode: reply.mode };
       this.#publishSheet();
       return;
     }
-    this.#listing = false;
+    this.#notes = {
+      mode: null,
+      counts: ('counts' in reply ? reply.counts : undefined) ?? this.#notes.counts,
+    };
     if ('line' in reply) {
       // As textinput.js does it: clear the field, then the line with its Enter.
       for (const keycode of [21, 11]) this.#send(JSON.stringify({ msg: 'key', keycode }));
       this.#send(JSON.stringify({ msg: 'text_input', text: `${reply.line}\r` }));
       return;
     }
+    if (reply.cursor !== undefined)
+      this.#send(JSON.stringify({ msg: 'menu_hover', hover: reply.cursor, mouse: false }));
     for (const keycode of reply.keys) this.#send(JSON.stringify({ msg: 'key', keycode }));
   }
 
@@ -531,7 +536,7 @@ class DcssAdapter implements GameAdapter {
   /** Shows, updates or closes the native dialog for what the game waits for. */
   #publishSheet(): void {
     const sheet =
-      this.#playing && !this.#leaving ? sheetFor(this.#tracker, this.#sheets(), this.#listing) : null;
+      this.#playing && !this.#leaving ? sheetFor(this.#tracker, this.#sheets(), this.#notes) : null;
     const signature = sheet ? JSON.stringify(sheet) : '';
     if (signature === this.#sheetSignature) return;
     const covered = !!this.#sheet !== !!sheet;
@@ -645,7 +650,7 @@ class DcssAdapter implements GameAdapter {
         break;
       case 'waiting':
         this.#tracker.engineWaits(message.state);
-        if (this.#tracker.context() !== 'menu') this.#listing = false;
+        if (this.#tracker.context() === 'map') this.#notes = NO_NOTES;
         this.#publishContext();
         this.#publishSheet();
         break;
@@ -769,6 +774,7 @@ class DcssAdapter implements GameAdapter {
       escape: tracker.orb || tracker.zotLow,
       caster: tracker.caster,
       ...(tracker.engine?.command ? { here: tracker.engine } : {}),
+      pages: tracker.engine?.pages,
       popup: this.#popupState(),
       prompt: tracker.prompt,
       casting: tracker.casting,

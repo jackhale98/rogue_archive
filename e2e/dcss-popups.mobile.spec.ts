@@ -1,5 +1,6 @@
 import { expect, test, type Frame, type Page } from '@playwright/test';
 import { chooseInCreation, createByTaps, startCharacter, waitForContext } from './dcss-helpers.ts';
+import { gameSheet, tapInSheet } from './sheet-helpers.ts';
 
 test.describe.configure({ timeout: 300_000 });
 
@@ -80,17 +81,24 @@ test('DCSS phone: descriptions fit the width, Page down scrolls a screen, item m
   await page.keyboard.press('Escape');
   await waitForContext(page, 'map');
 
-  // The equip menu (an item menu) gets Describe and its modes, labelled with
+  // The equip menu (a list of items, as a dialog) has its modes, labelled with
   // the mode each switches to; switching follows the game's key help.
   await page.keyboard.press('e');
   await waitForContext(page, 'menu');
-  const dock = page.getByRole('group', { name: 'Actions' });
-  await expect(dock.getByRole('button', { name: /^Describe/ })).toBeVisible();
-  await expect(dock.getByRole('button', { name: /^→ Wield/ })).toBeVisible();
-  await dock.getByRole('button', { name: /^→ Unequip/ }).tap();
-  await expect(frame.locator('.ui-popup').last()).toContainText('Unequip which item');
-  await expect(dock.getByRole('button', { name: /^→ Equip/ })).toBeVisible();
-  await expect(dock.getByRole('button', { name: /^→ Take off/ })).toBeVisible();
-  await dock.getByRole('button', { name: /^Close/ }).tap();
+  const sheet = gameSheet(page);
+  await expect(sheet.getByRole('button', { name: /^→ Wield/ })).toBeVisible();
+  await tapInSheet(page, /^→ Unequip/);
+  await expect(sheet.getByRole('heading', { name: /^Unequip which item/ })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /^→ Equip/ })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /^→ Take off/ })).toBeVisible();
+  // Describe… shows an item without using it, and comes back to the list.
+  await tapInSheet(page, 'Describe…');
+  await expect(sheet.getByRole('heading', { name: 'Describe which one?' })).toBeVisible();
+  await sheet.locator('[role="listitem"] button, li button').first().tap();
+  await waitForContext(page, 'popup');
+  await expect(frame.locator('.ui-popup .describe-item')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await waitForContext(page, 'menu');
+  await tapInSheet(page, 'Cancel');
   await waitForContext(page, 'map');
 });

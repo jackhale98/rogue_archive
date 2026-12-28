@@ -87,19 +87,21 @@ test('DCSS phone: tap through character creation, status band, contextual dock a
     await expect(dock.getByRole('button', { name, exact: true })).toBeVisible();
 
   await dock.getByRole('button', { name: 'Pack (i)' }).tap();
+  // (A dialog; pages of the pack by category.)
   await waitForContext(page, 'menu');
-  await expect(dock.getByRole('button', { name: /Close/ })).toBeVisible();
-  await dock.getByRole('button', { name: /Close/ }).tap();
+  const sheet = gameSheet(page);
+  await expect(sheet.getByRole('heading', { name: /^Gear/ })).toBeVisible();
+  await tapInSheet(page, 'Category ▶');
+  await expect(sheet.getByRole('heading', { name: /^Potions/ })).toBeVisible();
+  await tapInSheet(page, 'Close');
   await waitForContext(page, 'map');
 
   // Long-press fans out related actions; sliding onto one and releasing runs it.
   await chooseFromFan(page, 'Pack (i)', /Quaff/);
-  // Quaffing asks which potion: a prompt or a menu of potions.
-  await expect.poll(() => dcssContext(page), { timeout: 15_000 }).toMatch(/prompt|menu|popup/);
-  await dock
-    .getByRole('button', { name: /Cancel|Close/ })
-    .first()
-    .tap();
+  // Quaffing asks which potion.
+  await waitForContext(page, 'menu');
+  await expect(sheet.getByRole('heading', { name: /^Drink which item/ })).toBeVisible();
+  await tapInSheet(page, 'Cancel');
   await waitForContext(page, 'map');
 
   // Looking around has its own dock (not the firing one).
@@ -127,7 +129,6 @@ test('DCSS phone: tap through character creation, status band, contextual dock a
   if (stairs === 'Travel (G)') await dock.getByRole('button', { name: stairs }).tap();
   else await chooseFromFan(page, stairs, /Travel to a level/);
   await expect.poll(() => dcssMenus(page)).toContain('travel');
-  const sheet = gameSheet(page);
   await expect(sheet.getByRole('heading', { name: 'Where to?' })).toBeVisible();
   for (const name of [/^Dungeon/, /^Down the nearest/, /^Up the nearest/, /^Altars/])
     await expect(sheet.getByRole('button', { name })).toBeVisible();

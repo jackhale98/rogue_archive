@@ -55,7 +55,14 @@ export interface PlayerState {
 }
 
 /** upstream menu.h MenuFlag (enums.js menu_flag). */
-export const MenuFlag = { MULTISELECT: 0x0004 } as const;
+export const MenuFlag = {
+  NOSELECT: 0x0001,
+  MULTISELECT: 0x0004,
+  SELECT_QTY: 0x0008,
+  /** What is marked takes effect at once: nothing to accept. */
+  QUIET_SELECT: 0x4000,
+  ARROWS_SELECT: 0x40000,
+} as const;
 
 /** One line of a menu (menu.cc webtiles_write_item). */
 export interface MenuItem {
@@ -115,6 +122,8 @@ export interface EngineState {
   abilities?: boolean;
   /** False while no skill is being trained (DCSS insists on one). */
   training?: boolean;
+  /** Kinds of things in the pack: the pages its menus turn through. */
+  pages?: number;
   skills?: SkillMenuState;
 }
 

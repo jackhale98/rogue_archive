@@ -136,9 +136,10 @@ test('DCSS phone: spells, places, orders, letters, a search and saving, each as 
   await sheet.getByRole('textbox').press('Enter');
   // (The staircase the character came in by is always found.)
   await waitForContext(page, 'menu');
+  await expect(sheet.getByRole('button', { name: /staircase leading out of the dungeon/ })).toBeVisible();
   for (const name of [/^→ View/, /^Sort/, /^Show all/])
-    await expect(dock.getByRole('button', { name })).toBeVisible();
-  await dock.getByRole('button', { name: /^Close/ }).tap();
+    await expect(sheet.getByRole('button', { name })).toBeVisible();
+  await tapInSheet(page, 'Close');
   await waitForContext(page, 'map');
   // Changing one's mind leaves the field.
   await page.keyboard.press('Control+f');
@@ -164,6 +165,56 @@ test('DCSS phone: spells, places, orders, letters, a search and saving, each as 
   await expect(sheet).toHaveCount(0);
 });
 
+test('DCSS phone: lists of items as dialogs: some of a stack dropped, picked up again, described', async ({
+  page,
+}) => {
+  await newCharacter(page, 'Packer', 'Brigand');
+  const sheet = gameSheet(page);
+  const frame = page.frameLocator('iframe.dcss-client');
+  await page.keyboard.press('d');
+  await waitForContext(page, 'menu');
+  await expect(sheet.getByRole('heading', { name: 'Drop what?' })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Drop', exact: true })).toBeDisabled();
+  // All, and none again.
+  await tapInSheet(page, 'All');
+  const marked = sheet.locator('[role="checkbox"][aria-checked="true"]');
+  const lines = sheet.getByRole('checkbox');
+  await expect.poll(() => marked.count()).toBe(await lines.count());
+  await tapInSheet(page, 'None');
+  await expect(marked).toHaveCount(0);
+  // Three of the poisoned darts, then two.
+  const darts = sheet.getByRole('checkbox', { name: /poisoned darts/ });
+  await darts.tap();
+  await expect(darts).toHaveAttribute('aria-checked', /true|mixed/);
+  const count = sheet.getByRole('textbox', { name: 'Count' }).first();
+  for (const many of ['3', '2']) {
+    await count.fill(many);
+    await count.press('Enter');
+    await expect(count).toHaveValue(many);
+    await expect(sheet.getByRole('button', { name: 'Drop (1)' })).toBeVisible();
+  }
+  await tapInSheet(page, 'Drop (1)');
+  await waitForContext(page, 'map');
+  await expect(frame.locator('#messages')).toContainText('You drop 2 poisoned darts');
+  // Back into the pack (one thing on the floor needs no list).
+  await page.keyboard.press('g');
+  await expect(frame.locator('#messages')).toContainText('gained 2');
+  await waitForContext(page, 'map');
+
+  // Equipping: what the item is, before choosing it.
+  await page.keyboard.press('e');
+  await waitForContext(page, 'menu');
+  await tapInSheet(page, 'Describe…');
+  await tapInSheet(page, /dagger/);
+  await waitForContext(page, 'popup');
+  await expect(frame.locator('.ui-popup .describe-item')).toContainText('dagger');
+  await page.keyboard.press('Escape');
+  await waitForContext(page, 'menu');
+  await expect(sheet.getByRole('heading', { name: 'Equip or unequip which item?' })).toBeVisible();
+  await tapInSheet(page, 'Cancel');
+  await waitForContext(page, 'map');
+});
+
 test('DCSS phone: with menus as the game draws them, the dock has their keys and nothing covers a typed answer', async ({
   page,
 }) => {
@@ -187,6 +238,22 @@ test('DCSS phone: with menus as the game draws them, the dock has their keys and
   await waitForContext(page, 'menu');
   await expect(frame.locator('.ui-popup').last()).toContainText('Magic Dart');
   await expect(dock.getByRole('button', { name: /^Close/ })).toBeVisible();
+  await dock.getByRole('button', { name: /^Close/ }).tap();
+  await waitForContext(page, 'map');
+
+  // A list of items keeps its pictures, and names stay on the screen; the dock
+  // has the menu's modes, labelled with what each switches to.
+  await page.keyboard.press('e');
+  await waitForContext(page, 'menu');
+  await expect(sheet).toHaveCount(0);
+  await expect(dock.getByRole('button', { name: /^Describe/ })).toBeVisible();
+  await expect(dock.getByRole('button', { name: /^→ Wield/ })).toBeVisible();
+  const list = frame.locator('.ui-popup .menu').last();
+  expect(await list.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  await dock.getByRole('button', { name: /^→ Unequip/ }).tap();
+  await expect(frame.locator('.ui-popup').last()).toContainText('Unequip which item');
+  await expect(dock.getByRole('button', { name: /^→ Equip/ })).toBeVisible();
+  await expect(dock.getByRole('button', { name: /^→ Take off/ })).toBeVisible();
   await dock.getByRole('button', { name: /^Close/ }).tap();
   await waitForContext(page, 'map');
 
