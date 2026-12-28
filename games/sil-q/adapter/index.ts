@@ -818,9 +818,10 @@ class SilAdapter implements GameAdapter {
     if (signature === this.#layoutSignature) return;
     this.#layoutSignature = signature;
     this.#host?.emit({ type: 'touch-layout', layout, context });
+    // (The title menu and creation take letters, but nothing is typed there except the name.)
     this.#host?.emit({
       type: 'input-context',
-      context: { textEntry: context === 'text' || context === 'title' || context === 'load', mode: context },
+      context: { textEntry: context === 'text' || context === 'load' || birth === 'name', mode: context },
     });
   }
 

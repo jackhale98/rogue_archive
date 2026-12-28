@@ -734,6 +734,14 @@ const CONTAINER_LABELS = {
 } as const;
 
 /**
+ * Whether the unspent experience buys a point in a skill the player has
+ * trained (skillCost), or in any skill while none is (0: the first point of
+ * each costs 100).
+ */
+const canRaiseSkill = (state: DockState) =>
+  state.skillCost !== undefined && (state.newExp ?? 0) >= (state.skillCost || 100);
+
+/**
  * The context lead on the map: what is underfoot, the flight from Angband,
  * hunger with food at hand, an ability or a skill point the player can afford
  * (with no one about). Null when nothing stands out.
@@ -759,8 +767,7 @@ export function mapLead(state: DockState): TouchAction | null {
   const exp = state.newExp ?? 0;
   if (cost >= 0 && exp >= cost)
     return a('abilities', { label: 'Abilities', alternates: ['raise-skills', 'character'] });
-  if ((state.skillCost ?? 0) > 0 && exp >= state.skillCost!)
-    return a('raise-skills', { alternates: ['abilities', 'character'] });
+  if (canRaiseSkill(state)) return a('raise-skills', { alternates: ['abilities', 'character'] });
   return null;
 }
 
@@ -1107,7 +1114,7 @@ export function controlsFor(
       };
     case 'character': {
       // The sheet's own keys (its last line).
-      const raise = (state.skillCost ?? 0) > 0 && (state.newExp ?? 0) >= state.skillCost!;
+      const raise = canRaiseSkill(state);
       return {
         actions: [
           a(`${CHOOSE}i`, { label: 'Raise skills', ...(raise ? { emphasis: 'primary' } : {}) }),

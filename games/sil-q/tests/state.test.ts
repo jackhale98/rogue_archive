@@ -526,6 +526,9 @@ describe('Sil-Q situational docks', () => {
     // An ability before a skill point; neither with monsters about.
     expect(mapLead({ ...base, newExp: 450, abilityCost: 500, skillCost: 400 })?.command).toBe('raise-skills');
     expect(mapLead({ ...base, newExp: 600, abilityCost: 500, monstersInView: 1 })).toBeNull();
+    // No skill trained yet: the first point of any costs 100.
+    expect(mapLead({ ...base, newExp: 5000, skillCost: 0 })?.command).toBe('raise-skills');
+    expect(mapLead({ ...base, newExp: 50, skillCost: 0 })).toBeNull();
     // Hungry, with something to eat.
     expect(mapLead({ ...base, food: 1500, foodCarried: 2 })).toMatchObject({
       command: 'eat',
