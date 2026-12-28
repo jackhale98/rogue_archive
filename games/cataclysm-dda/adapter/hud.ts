@@ -28,8 +28,6 @@ display:flex;flex-wrap:wrap;gap:0 .75rem;min-height:2.75rem;align-content:center
 .cdda-messages{position:absolute;box-sizing:border-box;margin:0;padding:.25rem .5rem;pointer-events:none;
 border-radius:.5rem;background:rgb(0 0 0/.6);color:#d8d8d8;font:.8125rem/1.35 ui-monospace,Menlo,monospace}
 .cdda-messages p{margin:0;white-space:pre-wrap}
-.cdda-messages:is([data-kind=log],[data-kind=wait]) p{display:-webkit-box;-webkit-box-orient:vertical;
--webkit-line-clamp:3;overflow:hidden}
 .cdda-messages:is([data-kind=log],[data-kind=wait]) p:not(:last-child){opacity:.8}
 .cdda-messages[data-kind=panel]:not([hidden]){display:flex;flex-wrap:wrap;gap:0 2ch}
 .cdda-messages[data-kind=wait] p:last-child{color:#fff;font-weight:600}
@@ -37,6 +35,9 @@ border-radius:.5rem;background:rgb(0 0 0/.6);color:#d8d8d8;font:.8125rem/1.35 ui
 .cdda-overmap>.cdda-hud,.cdda-overmap>.cdda-messages{background:rgb(0 0 0/.9);outline:1px solid #5b6470}
 @media(max-height:430px){.cdda-messages[data-kind=prose]{column-count:2;column-gap:1rem}
 .cdda-messages[data-kind=panel]{font-size:.6875rem}}`;
+
+/** The messages over the map take no more than this (seven lines), in CSS pixels, unless one alone does. */
+const MOST_HEIGHT = 135;
 
 /** The game's dark blue and dark grey are hard to read this small, on black. */
 const LIGHTER: Record<string, string> = {
@@ -139,6 +140,10 @@ export class Hud {
         return line;
       }),
     );
+    // Long messages would cover the map: the oldest leave it, and what stays is whole. (The log has all.)
+    const keep = kind === 'log' ? 1 : kind === 'wait' ? 2 : texts.length;
+    while (this.messages.childElementCount > keep && this.messages.clientHeight > MOST_HEIGHT)
+      this.messages.firstElementChild!.remove();
   }
 
   /** The button over the game's own screens, whose letters are small on a phone. */
