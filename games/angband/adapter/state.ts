@@ -333,6 +333,8 @@ function askContext(ask: Ask): AngbandContext | null {
       if (/press any key/i.test(ask.prompt ?? '')) return 'more';
       // Locate: "Map sector [0,1], which is East of your sector.  Direction?"
       return /Direction\?\s*$/.test(ask.prompt ?? '') ? 'locate' : 'key';
+    case 'character':
+    case 'help':
     case 'other':
       return null;
   }

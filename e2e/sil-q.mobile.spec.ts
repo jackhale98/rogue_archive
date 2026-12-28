@@ -60,10 +60,26 @@ test('Sil-Q phone: title buttons, creation by tap, item prompt, continue a saved
   await tapSheet(page, 'Skills', /^Melee/);
   await expect(skills).toContainText('4,900 experience left');
   await tapSheet(page, 'Skills', 'Accept (4,900 left)');
-  await expect.poll(() => screenText(page)).toMatch(/accept history/);
-  await expect(dock.getByRole('button', { name: /^Reroll/ })).toBeVisible();
-  await tapLead('Accept (Enter)', /accept age/);
-  await tapLead('Accept (Enter)', /accept name/);
+  // The history, another one, or one of the player's own (Sil asks for its three lines).
+  const history = sheet(page, 'Your history');
+  await expect(history).toContainText('You are ');
+  const first = await history.innerText();
+  await expect
+    .poll(async () => {
+      await tapSheet(page, 'Your history', 'Reroll');
+      return history.innerText();
+    })
+    .not.toBe(first);
+  await tapSheet(page, 'Your history', /^Write your own/);
+  await history.getByRole('textbox').fill('Of whom no songs are sung.');
+  for (let line = 0; line < 3; line++) {
+    await page.waitForTimeout(400);
+    await history.getByRole('button', { name: 'OK' }).tap();
+  }
+  await expect(history).toContainText('Of whom no songs are sung.');
+  await tapSheet(page, 'Your history', 'Accept');
+  await expect(sheet(page, 'Your age, height and weight')).toContainText(/Weight +\d+/);
+  await tapSheet(page, 'Your age, height and weight', 'Accept');
   await tapSheet(page, 'Your name', 'Random name');
   const field = sheet(page, 'Your name').getByRole('textbox');
   await expect(field).not.toHaveValue('nameless');
@@ -294,8 +310,21 @@ test('Sil-Q phone: the pack, abilities, options and smithing as sheets', async (
   await sendCommand(page, 'raise-skills');
   await tapSheet(page, 'Skills', /^Melee/);
   await tapSheet(page, 'Skills', `Accept (${(newExp - 100).toLocaleString('en-US')} left)`);
+  // Then the character: every number of Sil's sheet, one under another.
   await waitForContext(page, 'character');
-  await dock.getByRole('button', { name: /^Close/ }).tap();
+  const character = sheet(page, 'Telchar');
+  for (const text of [
+    /Noldor · /,
+    /Health +(\d+):\1/,
+    /Con +\d/,
+    /Smithing +\d+ =/,
+    /Exp Pool +[\d,]+/,
+    /You are /,
+  ])
+    await expect(character).toContainText(text);
+  await tapSheet(page, 'Telchar', /^Abilities/);
+  await tapSheet(page, 'Abilities', 'Close');
+  await tapSheet(page, 'Telchar', 'Close');
   await waitForContext(page, 'map');
   await sendCommand(page, 'abilities');
   await tapSheet(page, 'Abilities', /^a Melee|^Melee/);

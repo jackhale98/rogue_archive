@@ -28,10 +28,16 @@ ask_hook_flags() {
     [ "$1" = "$defined_in" ] || echo "-D$name=$ours"
   done
   # The one kind of wait in each of these files: a menu's, a shop's "any other
-  # key to accept", and looking or targeting with the cursor on a square.
+  # key to accept", looking or targeting with the cursor on a square, the
+  # character sheet's, and the help's (and the files the help opens).
   case "$1" in
     ui-menu.c) echo "-Dinkey_ex=ra_menu_inkey_ex" ;;
     ui-store.c) echo "-Dinkey=ra_store_inkey" ;;
     ui-target.c) echo "-Dinkey_m=ra_target_inkey_m" ;;
+    ui-player.c) echo "-Dinkey_ex=ra_player_inkey_ex" ;;
+    ui-help.c)
+      echo "-Dinkey=ra_help_inkey"
+      echo "-Dfile_open=ra_help_open"
+      ;;
   esac
 }

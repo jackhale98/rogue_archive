@@ -39,6 +39,7 @@ import {
   fitCell,
   fittedView,
   followView,
+  rowRuns,
   rowText,
   usedRect,
   type Grid,
@@ -51,6 +52,7 @@ import {
   askSheet,
   leaveEvent,
   moreSheet,
+  savedSheet,
   parseAsk,
   type Ask,
   type AskScreen,
@@ -92,6 +94,8 @@ import {
 
 /** The shell's tools row over the top of an upright phone (CSS px). */
 const TOOLS_ROW_HEIGHT = 50;
+/** The palette's white (COLOUR_WHITE), which text has that has no colour of its own. */
+const WHITE = 1;
 
 export const GAME_ID = 'angband';
 const FLUSH_TIMEOUT_MS = 8000;
@@ -821,10 +825,18 @@ class AngbandAdapter implements GameAdapter {
   #askScreen(state: AngbandState): AskScreen {
     return {
       row: (y) => (this.#grid ? rowText(this.#grid, y) : ''),
+      runs: (y, from, to) =>
+        this.#grid ? rowRuns(this.#grid, y, (index) => this.#tint(index), from, to) : [],
       color: (index) => this.#palette[index] ?? '#fff',
       gold: state.gold,
       covered: state.screens > 0 || !state.inGame,
+      cursorRow: this.#grid?.cursor?.y,
     };
+  }
+
+  /** The colour of text, undefined for white: the text's own. */
+  #tint(index: number): string | undefined {
+    return index === WHITE ? undefined : this.#palette[index];
   }
 
   /** What the game asks as a sheet, if sheets are wanted and it is one. */
@@ -838,7 +850,15 @@ class AngbandAdapter implements GameAdapter {
     }
     const screen = this.#askScreen(state);
     if (isMore(grid)) {
-      this.#setSheet(screen.covered ? moreSheet(this.#waits, this.#ask, screen) : null, null);
+      // (The pages about a dead character end in -more- too.)
+      const page = this.#ask?.kind === 'any' ? askSheet(this.#ask, screen) : null;
+      if (page) this.#setSheet(page, this.#ask);
+      else this.#setSheet(screen.covered ? moreSheet(this.#waits, this.#ask, screen) : null, null);
+      return;
+    }
+    const saved = this.#ask ? null : savedSheet(screen);
+    if (saved) {
+      this.#setSheet(saved, null);
       return;
     }
     // The savefile menu's few rows are buttons; many saves need a list.

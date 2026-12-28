@@ -162,12 +162,12 @@ export async function createByTaps(page: Page, name: string, race = 'Human', cla
   const naming = sheet(page, 'Enter a name for your character');
   await naming.getByRole('textbox').fill(name);
   await naming.getByRole('button', { name: 'OK' }).tap();
-  await waitForContext(page, 'yesno');
-  await dock.getByRole('button', { name: /^Yes/ }).tap();
-  // The last step: any key but Escape (a step back) and S (start over) starts.
-  await waitForContext(page, 'more');
-  await dock.getByRole('button', { name: /^Start playing/ }).tap();
+  await tapSheet(page, 'Accept character history?', /^Accept/);
+  // The last step: the whole character.
+  await tapSheet(page, name, /^Start playing/);
   await waitForContext(page, 'map');
+  // (Dialogs stay a moment after the game moves on; until then they take the taps.)
+  await expect(sheet(page, name)).toBeHidden();
   return dock;
 }
 

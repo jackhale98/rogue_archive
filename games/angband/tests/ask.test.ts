@@ -18,6 +18,7 @@ import { KC, clickEvent, keyEvent, pickEvent, promptKeys, spokenChoices } from '
 /** The screen a question is drawn on; the colours are named after their index. */
 const screen = (rows: Record<number, string> = {}, extra: Partial<AskScreen> = {}): AskScreen => ({
   row: (y) => rows[y] ?? '',
+  runs: (y, from, to) => (rows[y] ? [{ text: rows[y].slice(from, to) }] : []),
   color: (index) => `colour-${index}`,
   gold: 140,
   covered: false,

@@ -10,6 +10,17 @@
  * pinch) are reported to the adapter. Nothing here knows about any game.
  */
 
+export {
+  fieldLines,
+  fieldOf,
+  paragraph,
+  rowRuns,
+  runsText,
+  trimRuns,
+  type Field,
+  type Run,
+} from './fields.ts';
+
 export interface Rect {
   x: number;
   y: number;
