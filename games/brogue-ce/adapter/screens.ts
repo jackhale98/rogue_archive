@@ -170,7 +170,7 @@ export function readSavedGame(path: string, header: Uint8Array, modifiedAt: numb
   return {
     path,
     name,
-    inProgress: path.endsWith('.broguesave') && /^LastGame( \d+)?$/.test(name),
+    inProgress: path.endsWith('.broguesave') && /^LastGame( \(\d+\))?$/.test(name),
     modifiedAt,
     variant: whole ? (VARIANTS[version.slice(0, 2)] ?? null) : null,
     mode: MODES[header[15] ?? 0] ?? 'normal',

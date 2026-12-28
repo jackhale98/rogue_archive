@@ -265,7 +265,9 @@ describe('saved games', () => {
 
   it('continues the newest game that was played', () => {
     const older = readSavedGame('Old.broguesave', header('CE 1.15.1', { turns: 50 }), at - 1000);
-    const empty = readSavedGame('LastGame 2.broguesave', header('CE 1.15.1'), at + 1000);
+    const empty = readSavedGame('LastGame (2).broguesave', header('CE 1.15.1'), at + 1000);
+    // Brogue's own name for the next game while there is a LastGame (Recordings.c getAvailableFilePath).
+    expect(empty.inProgress).toBe(true);
     const recording = readSavedGame('R.broguerec', header('CE 1.15.1', { turns: 9 }), at + 2000);
     expect(gameToContinue([older, empty, recording, last])?.path).toBe('LastGame.broguesave');
     expect(gameToContinue([empty, recording])).toBeNull();
