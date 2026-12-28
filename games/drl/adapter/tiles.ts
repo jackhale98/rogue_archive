@@ -194,7 +194,16 @@ export class TilesSurface implements TilesPage {
   #window = { width: 1, height: 1 };
   #queue: DomKey[] = [];
   #sending = false;
-  #touch: { id: number; x: number; y: number; moved: boolean; long: boolean; timer: number } | null = null;
+  #touch: {
+    id: number;
+    x: number;
+    y: number;
+    /** When the finger came down (event time). */
+    since: number;
+    moved: boolean;
+    long: boolean;
+    timer: number;
+  } | null = null;
   #observer: MutationObserver | null = null;
   /** DRL's frames drawn (its GL console's uploads, one a frame), and who waits for the next. */
   #drawn = 0;
@@ -443,6 +452,7 @@ export class TilesSurface implements TilesPage {
         id: touch.identifier,
         x: touch.clientX,
         y: touch.clientY,
+        since: event.timeStamp,
         moved: false,
         long: false,
         timer: 0,
@@ -464,7 +474,10 @@ export class TilesSurface implements TilesPage {
     }
     clearTimeout(state.timer);
     this.#touch = null;
-    if (event.type === 'touchend' && !state.moved && !state.long) void this.click(state.x, state.y, 0);
+    if (event.type !== 'touchend' || state.moved || state.long) return;
+    // On a busy page the lift can be handled before the timer: go by how long the finger was down.
+    const held = event.timeStamp - state.since >= LONG_PRESS_MS;
+    void this.click(state.x, state.y, held ? 2 : 0);
   }
 }
 
