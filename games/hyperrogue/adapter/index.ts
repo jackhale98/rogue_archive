@@ -296,7 +296,16 @@ class HyperRogueAdapter implements GameAdapter {
   #context: HyperContext | null = null;
   #layoutSignature = '';
   #logSignature = '';
-  #touch: { id: number; x: number; y: number; moved: boolean; long: boolean; timer: number } | null = null;
+  #touch: {
+    id: number;
+    x: number;
+    y: number;
+    /** When the finger came down (event time). */
+    since: number;
+    moved: boolean;
+    long: boolean;
+    timer: number;
+  } | null = null;
   #stopped = false;
   #hint: HTMLDivElement | null = null;
   #hintSignature = '';
@@ -728,10 +737,17 @@ class HyperRogueAdapter implements GameAdapter {
         const current = this.#touch;
         if (!current || current.moved) return;
         current.long = true;
-        this.#mouse('mousedown', current.x, current.y, 2);
-        this.#mouse('mouseup', current.x, current.y, 2);
+        this.#askAbout(current.x, current.y);
       }, LONG_PRESS_MS);
-      this.#touch = { id: t.identifier, x: t.clientX, y: t.clientY, moved: false, long: false, timer };
+      this.#touch = {
+        id: t.identifier,
+        x: t.clientX,
+        y: t.clientY,
+        since: event.timeStamp,
+        moved: false,
+        long: false,
+        timer,
+      };
       this.#mouse('mousemove', t.clientX, t.clientY);
       return;
     }
@@ -749,6 +765,12 @@ class HyperRogueAdapter implements GameAdapter {
     this.#touch = null;
     this.#updateHint();
     if (event.type === 'touchcancel' || touch.long) return;
+    // The game draws on the page's own thread: while a frame takes long, the
+    // finger's lift can be handled before the timer. It was held all the same.
+    if (!touch.moved && event.timeStamp - touch.since >= LONG_PRESS_MS) {
+      this.#askAbout(touch.x, touch.y);
+      return;
+    }
     this.#mouse('mousemove', t.clientX, t.clientY);
     if (this.#markMode && this.#context === 'map') {
       // `m` acts on the cell under the pointer, which the game works out when
@@ -762,6 +784,12 @@ class HyperRogueAdapter implements GameAdapter {
     }
     this.#mouse('mousedown', t.clientX, t.clientY);
     this.#mouse('mouseup', t.clientX, t.clientY);
+  }
+
+  /** The desktop's right-click: help about what is there. */
+  #askAbout(x: number, y: number): void {
+    this.#mouse('mousedown', x, y, 2);
+    this.#mouse('mouseup', x, y, 2);
   }
 
   // -- State, controls and messages ------------------------------------------
