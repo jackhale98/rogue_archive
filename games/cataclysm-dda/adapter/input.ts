@@ -17,7 +17,7 @@ import type {
   TouchControlLayout,
 } from '@rogue-archive/game-api';
 import { SHELL_COMMAND } from '@rogue-archive/game-api';
-import { ALL_COMMANDS, buttonsFor, DO, padKind, shortName, type CddaUi } from './ui.ts';
+import { ALL_COMMANDS, buttonsFor, DO, padKind, shortName, titleButtons, type CddaUi } from './ui.ts';
 
 /** One key press as SDL sees it. */
 export interface KeyStroke {
@@ -341,7 +341,7 @@ export const COMMAND_BINDINGS: Readonly<Record<string, string>> = Object.fromEnt
 /**
  * Keys for the start screens and menus that are not upstream actions of the
  * map (so not in CDDA_COMMANDS, which the key coverage check holds to
- * upstream's bindings): main menu shortcuts, menu arrows, yes/no.
+ * upstream's bindings): menu arrows, yes/no, character creation.
  */
 const helper = (id: string, label: string, shortLabel: string, keys: string[]): CddaCommand => ({
   id,
@@ -353,12 +353,6 @@ const helper = (id: string, label: string, shortLabel: string, keys: string[]): 
   keys: keys.map(k),
 });
 export const HELPER_COMMANDS: readonly CddaCommand[] = [
-  // The main menu (main_menu.cpp): n New Game, then its sub-menu's d (Play
-  // Now!, default scenario) or o (Play Now!, random scenario); a Load.
-  helper('ra:play-now', 'Play Now! (default scenario, default character)', 'Play Now!', ['n', 'd']),
-  helper('ra:play-now-random', 'Play Now! (random scenario)', 'Random start', ['n', 'o']),
-  helper('ra:new-game', 'New Game (custom, preset or random character)', 'New game', ['n']),
-  helper('ra:load', 'Load a saved game', 'Load', ['a']),
   // Menus take the arrow keys (their letters are often entry hotkeys).
   helper('ra:up', 'Up', '↑', ['UP']),
   helper('ra:down', 'Down', '↓', ['DOWN']),
@@ -367,8 +361,7 @@ export const HELPER_COMMANDS: readonly CddaCommand[] = [
   // Yes/no questions want a capital Y by default (FORCE_CAPITAL_YN: "(Case Sensitive)").
   helper('ra:yes', 'Yes', 'Yes', ['Y']),
   helper('ra:no', 'No', 'No', ['N']),
-  // Character creation (newcharacter.cpp): > finishes on the description tab, * picks at random.
-  helper('ra:finish', 'Finish the character', 'Finish', ['>']),
+  // Character creation (newcharacter.cpp): * picks at random.
   helper('ra:random', 'Random choice', 'Random', ['*']),
 ];
 
@@ -426,6 +419,7 @@ export const MENU_PAD = {
 } as const;
 
 const MORE: TouchAction = { command: SHELL_COMMAND.palette, label: 'More' };
+/** (The shell's tools have a button for the keyboard too: here only where typing is the point.) */
 const TYPE: TouchAction = { command: SHELL_COMMAND.keyboard, label: 'Keyboard' };
 const a = (command: string, extra: Omit<TouchAction, 'command'> = {}): TouchAction => ({ command, ...extra });
 
@@ -475,7 +469,6 @@ export function controlsFor(
           'look',
           'action_menu',
           MORE,
-          TYPE,
           ...(ui?.now ?? []).slice(0, SUGGESTIONS).map((action) =>
             a(DO + action.id, {
               label: SUGGESTED[action.id] ?? shortName(action),
@@ -493,14 +486,7 @@ export function controlsFor(
       };
     case 'title':
       return {
-        directionPad: MENU_PAD,
-        actions: [
-          a('ra:new-game', { label: 'New game' }),
-          a('ra:load', { label: 'Load' }),
-          a('ra:play-now-random', { label: 'Random start' }),
-          a('QUIT', { label: 'Back' }),
-          a('ra:play-now', { label: 'Play Now!', emphasis: 'primary', wide: true }),
-        ],
+        actions: titleButtons(ui?.screen?.tabs ?? []),
         reading: true,
         palette: [],
       };
@@ -531,29 +517,30 @@ export function controlsFor(
           reading: true,
           palette: [],
         };
-      if (inputContext.startsWith('NEW_CHAR_'))
+      if (inputContext.startsWith('NEW_CHAR_')) {
+        const last = inputContext === 'NEW_CHAR_DESCRIPTION';
         return {
           directionPad: MENU_PAD,
           actions: [
-            a('PREV_TAB', { label: '← Tab' }),
-            a('NEXT_TAB', { label: 'Tab →' }),
+            a(`${DO}PREV_TAB`, { label: '← Tab' }),
+            // Past the last tab: "Are you SURE you're finished?"
+            ...(last ? [] : [a(`${DO}NEXT_TAB`, { label: 'Tab →' })]),
             a('ra:random', { label: 'Random' }),
             a(ALL_COMMANDS, { label: 'All…' }),
-            TYPE,
             a('QUIT', { label: 'Back' }),
-            inputContext === 'NEW_CHAR_DESCRIPTION'
-              ? a('ra:finish', { label: 'Finish', emphasis: 'primary', wide: true })
-              : a('CONFIRM', { label: 'OK', emphasis: 'primary' }),
+            a('CONFIRM', { label: 'OK', ...(last ? {} : { emphasis: 'primary' }) }),
+            ...(last ? [a(`${DO}NEXT_TAB`, { label: 'Finish', emphasis: 'primary', wide: true })] : []),
           ],
           reading: true,
           palette: [],
         };
+      }
       const pad = ui ? padKind(ui) : 'menu';
       return {
         ...(pad ? { directionPad: pad === 'eight' ? PAD : MENU_PAD } : {}),
         actions: ui
-          ? [TYPE, ...buttonsFor(ui)]
-          : [TYPE, a('QUIT', { label: 'Back' }), a('CONFIRM', { label: 'OK', emphasis: 'primary' })],
+          ? buttonsFor(ui)
+          : [a('QUIT', { label: 'Back' }), a('CONFIRM', { label: 'OK', emphasis: 'primary' })],
         reading: true,
         palette: [],
       };

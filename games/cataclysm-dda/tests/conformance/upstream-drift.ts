@@ -95,9 +95,15 @@ const WATCHED: Watched[] = [
       [
         lines('src/do_turn.h', /^bool do_turn\(\);/),
         lines('src/main_menu.h', /bool opening_screen\(\);/),
+        between('src/main_menu.cpp', /^enum class main_menu_opts/, /^};$/),
+        lines(
+          'src/main_menu.h',
+          /^\s*(?:input_context ctxt;|int (?:sel1|sel2|sub_opt_off) =|std::vector<std::string> v(?:Menu|NewGameSub|SettingsSub)Items;|std::vector<std::string> vNewGameHints;)/,
+        ),
+        lines('src/main_menu.cpp', /world_tab\( sel2 > 0|load_character_tab\( world_generator/),
       ].join('\n'),
-    why: 'wrapped at link time (in a game / at the main menu)',
-    sha256: '84857e72e528966ff2403668025384bd5aa29f0eeb5c1df81589496c589c7d22',
+    why: 'wrapped at link time (in a game / at the main menu); rogue-archive-ui.cpp write_title reads the main menu and sets its cursor',
+    sha256: '1be863c75fea7c74c819a59e544a95ff5f5c0c129bf0f511d2e0a512cfa62024',
   },
   {
     name: 'options: load, and the renderers on offer',

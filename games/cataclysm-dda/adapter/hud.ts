@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: CC-BY-SA-3.0
 /**
  * What the game's sidebar and message window say, over the map on a phone,
- * where both are off the edge of the screen: the limbs' and stamina bars and
- * whatever is not as it should be (port/rogue-archive-ui.cpp ra_hud), and the
- * latest messages. Pressing the status shows the game's own sidebar.
+ * where both are off the edge of the screen: whatever is not as it should be,
+ * the limbs' and stamina bars among them (port/rogue-archive-ui.cpp ra_hud),
+ * and the latest messages. Pressing the status shows the game's own sidebar.
  */
 import type { TextRun } from '@rogue-archive/game-api';
 import { runsOf, stripTags } from './ui.ts';
@@ -35,6 +35,9 @@ const LIGHTER: Record<string, string> = {
   '#8b3a62': '#d07aa4',
   '#0096b4': '#38bdd6',
 };
+
+/** get_hp_bar at its best (upstream's output.cpp). */
+const FULL_BAR = '|||||';
 
 function spans(runs: readonly TextRun[]): HTMLElement[] {
   return runs.map((run) => {
@@ -87,11 +90,14 @@ export class Hud {
       return;
     }
     this.status.replaceChildren(
-      ...entries.map(([name, text]) => {
-        const entry = document.createElement('span');
-        entry.append(...spans([...(name ? [{ text: `${name} ` }] : []), ...runsOf(text)]));
-        return entry;
-      }),
+      // A full bar says nothing the player must know; the sidebar has them all.
+      ...entries
+        .filter(([, text]) => stripTags(text) !== FULL_BAR)
+        .map(([name, text]) => {
+          const entry = document.createElement('span');
+          entry.append(...spans([...(name ? [{ text: `${name} ` }] : []), ...runsOf(text)]));
+          return entry;
+        }),
     );
   }
 

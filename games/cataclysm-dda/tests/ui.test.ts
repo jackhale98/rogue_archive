@@ -97,7 +97,7 @@ describe('Cataclysm: DDA sheets', () => {
     const sheet = sheetFor(question)!;
     expect(sheet).toMatchObject({ title: 'Really step into the fire?', cancel: null, size: 'question' });
     expect(sheet.actions).toEqual([
-      { id: 'choose:0', label: 'Yes', key: 'Y', primary: true },
+      { id: 'choose:0', label: 'Yes', key: 'Y' },
       { id: 'choose:1', label: 'No', key: 'N' },
     ]);
     expect(engineAnswer(question, { type: 'action', id: 'choose:1' })).toEqual({
@@ -151,12 +151,12 @@ describe('Cataclysm: DDA sheets', () => {
       },
     };
     const sheet = sheetFor(drop)!;
-    expect(sheet).toMatchObject({ select: 'many', subtitle: 'Weight 3.2/ 40.0' });
+    expect(sheet).toMatchObject({ select: 'many', subtitle: 'Weight 3.2/40.0' });
     expect(sheet.items).toMatchObject([
       { selected: true, count: 4, max: 10 },
       { selected: false, count: 0 },
     ]);
-    expect(sheet.actions?.map((action) => action.label)).toEqual(['Done (1 marked)', 'Set item']);
+    expect(sheet.actions?.map((action) => action.label)).toEqual(['Done (1 marked)', 'Filter']);
     expect(engineAnswer(drop, { type: 'item', id: '0', count: 6 })).toEqual({
       call: 'count',
       screen: 5,
@@ -190,9 +190,9 @@ describe('Cataclysm: DDA buttons for its own screens', () => {
     expect(buttons.map((button) => button.label)).toEqual([
       '← Tab',
       'Tab →',
-      'FILTER',
-      'CYCLE_BATCH',
-      'HELP_RECIPE',
+      'Filter',
+      'Batch',
+      'Favorite',
       'All…',
       'Back',
       'OK',

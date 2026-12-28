@@ -113,13 +113,7 @@ describe('Cataclysm: DDA contexts', () => {
     expect(map.directionPad).toEqual(PAD);
     const commands = (layout: ReturnType<typeof controlsFor>) =>
       layout.actions.map((action) => (typeof action === 'string' ? action : action.command));
-    expect(commands(map)).toEqual([
-      'inventory',
-      'look',
-      'action_menu',
-      SHELL_COMMAND.palette,
-      SHELL_COMMAND.keyboard,
-    ]);
+    expect(commands(map)).toEqual(['inventory', 'look', 'action_menu', SHELL_COMMAND.palette]);
     expect(controlsFor('direction').directionPad).toEqual(PAD);
     // Something that takes a while can be stopped; loading has nothing to press.
     expect(commands(controlsFor('busy'))).toEqual(['pause']);
@@ -133,33 +127,53 @@ describe('Cataclysm: DDA contexts', () => {
         { id: 'eat', name: 'Consume item menu' },
       ],
     });
-    expect(now.actions.slice(5)).toEqual([
+    expect(now.actions.slice(4)).toEqual([
       { command: 'do:pickup', label: 'Pick up', emphasis: 'primary' },
       { command: 'do:examine', label: 'Examine', emphasis: 'primary' },
       { command: 'do:toggle_x', label: 'X-ray vision', emphasis: 'primary' },
     ]);
   });
 
-  it('start screens and menus by touch: Play Now!, yes/no, creation tabs, arrows', () => {
+  it('the main menu: its own tabs, the saved game first in reach', () => {
+    const load = { i: 2000, label: 'Load', resume: true, items: [{ i: 2001, label: 'East Haven' }] };
+    const start = { i: 1000, label: 'New Game', items: [{ i: 1000, label: 'Custom Character' }] };
+    const help = { i: 6000, label: 'Help' };
+    const title = (tabs: (typeof load | typeof start | typeof help)[]) =>
+      controlsFor('title', 'MAIN_MENU', { context: 'MAIN_MENU', screen: { id: 0, kind: 'title', tabs } });
+    const primary = { emphasis: 'primary', wide: true };
+    expect(title([start, load, help]).actions).toEqual([
+      { command: 'tab:1000', label: 'New Game' },
+      { command: 'choose:6000', label: 'Help' },
+      { command: 'choose:2001', label: 'Load', ...primary },
+    ]);
+    // More than one world: a list of them.
+    const two = { ...load, items: [...load.items, { i: 2002, label: 'Dover' }] };
+    expect(title([start, two]).actions.at(-1)).toMatchObject({ command: 'tab:2000' });
+    // No saved game yet.
+    expect(title([start, help]).actions.at(-1)).toEqual({
+      command: 'tab:1000',
+      label: 'New Game',
+      ...primary,
+    });
+  });
+
+  it('menus by touch: yes/no, creation tabs, arrows', () => {
     const commands = (layout: ReturnType<typeof controlsFor>) =>
       layout.actions.map((action) => (typeof action === 'string' ? action : action.command));
-    const title = controlsFor('title', 'MAIN_MENU');
-    expect(title.reading).toBe(true);
-    expect(commands(title).at(-1)).toBe('ra:play-now');
-    expect(title.directionPad).toEqual(MENU_PAD);
-    // Play Now!: New Game, then its sub-menu's default scenario.
-    expect(findCommand('ra:play-now')!.keys.map((key) => key.key)).toEqual(['n', 'd']);
     // Menus move with the arrow keys, not the vi letters (entry hotkeys there).
     expect(findCommand(MENU_PAD.n)!.keys[0]!.key).toBe('ArrowUp');
-    expect(commands(controlsFor('menu', 'UILIST'))).toEqual([SHELL_COMMAND.keyboard, 'QUIT', 'CONFIRM']);
+    expect(commands(controlsFor('menu', 'UILIST'))).toEqual(['QUIT', 'CONFIRM']);
     // "Press any key".
     expect(detectContext(state({ waiting: true, rawWait: true }))).toBe('key');
     expect(commands(controlsFor('key'))).toEqual(['CONFIRM']);
     // Yes/no: a capital Y (FORCE_CAPITAL_YN is on by default).
     expect(commands(controlsFor('menu', 'YESNO'))).toEqual(['ra:no', 'ra:yes']);
     expect(findCommand('ra:yes')!.keys[0]!.key).toBe('Y');
-    expect(commands(controlsFor('menu', 'NEW_CHAR_STATS')).slice(0, 2)).toEqual(['PREV_TAB', 'NEXT_TAB']);
-    expect(commands(controlsFor('menu', 'NEW_CHAR_DESCRIPTION')).at(-1)).toBe('ra:finish');
+    expect(commands(controlsFor('menu', 'NEW_CHAR_STATS')).slice(0, 2)).toEqual([
+      'do:PREV_TAB',
+      'do:NEXT_TAB',
+    ]);
+    expect(commands(controlsFor('menu', 'NEW_CHAR_DESCRIPTION')).at(-1)).toBe('do:NEXT_TAB');
     // The helpers stay out of the command list (held to upstream's bindings).
     expect(CDDA_COMMANDS.some((command) => command.id.startsWith('ra:'))).toBe(false);
   });

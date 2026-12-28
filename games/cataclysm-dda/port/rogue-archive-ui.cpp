@@ -17,6 +17,7 @@
 //                                      drop, wear, compare, insert...)
 //   draw_item_info, scrollable_text    texts to read
 //   game::inventory_item_menu          the item a menu of actions is about
+//   main_menu::opening_screen          the main menu (rogue-archive-web.cpp)
 //
 // An answer goes back as if the player had pressed the key: an action of the
 // keybinding context the game waits in (ra_answer_action, used for every
@@ -54,6 +55,7 @@
 #include "item.h"
 #include "item_category.h"
 #include "item_location.h"
+#include "main_menu.h"
 #include "map.h"
 #include "messages.h"
 #include "move_mode.h"
@@ -64,6 +66,7 @@
 #include "veh_type.h"
 #include "vehicle.h"
 #include "vpart_position.h"
+#include "worldfactory.h"
 
 #include "rogue-archive.h"
 
@@ -638,6 +641,92 @@ std::vector<action_id> suggestions()
     return now;
 }
 
+// The main menu's tabs, as main_menu.cpp numbers them (main_menu_opts;
+// tests/conformance/upstream-drift.ts checks that they stay the same).
+enum title_tab { title_motd, title_new, title_load, title_world, title_tutorial, title_settings, title_help, title_credits };
+/** An entry of a tab as one number for ra_answer_choice. */
+constexpr int title_entries = 1000;
+
+/** The main menu if the game waits in it. Its screen has the id 0. */
+main_menu *title_menu( const input_context &ctxt )
+{
+    main_menu *menu = ra_main_menu();
+    return menu && &menu->ctxt == &ctxt ? menu : nullptr;
+}
+
+/** The main menu: its tabs, and the entries of those that have some. */
+void write_title( std::string &out, const main_menu &menu )
+{
+    // "<N|n>ew Game" (the letters are its keys)
+    const auto plain = []( const std::string &name ) {
+        return remove_color_tags( shortcut_text( c_white, name ) );
+    };
+    out += "\"kind\":\"title\",\"tabs\":[";
+    bool first_tab = true;
+    for( size_t tab = 0; tab < menu.vMenuItems.size(); tab++ ) {
+        if( tab == title_tutorial ) {
+            // Its mod is not in upstream's web bundle.
+            continue;
+        }
+        std::string entries;
+        const auto entry = [&]( int index, const std::string &label, const std::string &about ) {
+            entries += entries.empty() ? "{\"i\":" : ",{\"i\":";
+            entries += std::to_string( static_cast<int>( tab ) * title_entries + index );
+            member( entries, "label", label );
+            member( entries, "detail", about );
+            entries += '}';
+        };
+        switch( tab ) {
+            case title_new:
+                for( size_t i = 0; i < menu.vNewGameSubItems.size(); i++ ) {
+                    entry( i, plain( menu.vNewGameSubItems[i] ),
+                           i < menu.vNewGameHints.size() ? menu.vNewGameHints[i] : std::string() );
+                }
+                break;
+            case title_settings:
+                for( size_t i = 0; i < menu.vSettingsSubItems.size(); i++ ) {
+                    entry( i, plain( menu.vSettingsSubItems[i] ), std::string() );
+                }
+                break;
+            case title_load:
+            case title_world: {
+                int index = 0;
+                if( tab == title_world ) {
+                    entry( index++, _( "Create World" ), std::string() );
+                }
+                for( const auto &[name, world] : world_generator->get_all_worlds() ) {
+                    std::string who;
+                    for( const save_t &save : world->world_saves ) {
+                        who += ( who.empty() ? "" : ", " ) + save.decoded_name();
+                    }
+                    if( tab == title_world || !who.empty() ) {
+                        entry( index, name, who );
+                    }
+                    index++;
+                }
+                break;
+            }
+            default:
+                break;
+        }
+        if( entries.empty() && ( tab == title_load ) ) {
+            continue;
+        }
+        out += first_tab ? "{\"i\":" : ",{\"i\":";
+        first_tab = false;
+        out += std::to_string( tab * title_entries );
+        member( out, "label", plain( menu.vMenuItems[tab] ) );
+        if( tab == title_load ) {
+            out += ",\"resume\":true";
+        }
+        if( !entries.empty() ) {
+            out += ",\"items\":[" + entries + ']';
+        }
+        out += '}';
+    }
+    out += ']';
+}
+
 /** Queues an answer for the context the game waits in and wakes it. */
 bool send( const input_context &ctxt, const std::string &action, const input_event &event,
            const std::function<void()> &before = nullptr )
@@ -867,6 +956,10 @@ EMSCRIPTEN_KEEPALIVE const char *ra_ui()
                 break;
         }
         result += '}';
+    } else if( const main_menu *menu = title_menu( *ctxt ) ) {
+        result += ",\"screen\":{\"id\":0,";
+        write_title( result, *menu );
+        result += '}';
     } else if( on_map ) {
         result += ",\"now\":[";
         bool first = true;
@@ -948,6 +1041,14 @@ EMSCRIPTEN_KEEPALIVE bool ra_answer_action( const char *action )
 /** Chooses entry `index` (as ra_ui numbers them) of the screen `id`. */
 EMSCRIPTEN_KEEPALIVE bool ra_answer_choice( int id, int index )
 {
+    const input_context *waiting = ra_waiting_context();
+    if( main_menu *menu = waiting && answers.empty() ? title_menu( *waiting ) : nullptr ) {
+        return id == 0 && index >= 0 && send( *waiting, "CONFIRM", event_for( *waiting, "CONFIRM" ), [menu, index]() {
+            menu->sel1 = index / title_entries;
+            menu->sel2 = index % title_entries;
+            menu->sub_opt_off = 0;
+        } );
+    }
     screen_up *screen = open_screen( id );
     if( !screen || index < 0 ) {
         return false;

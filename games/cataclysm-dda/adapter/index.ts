@@ -54,12 +54,15 @@ import {
 import { detectContext, parseState, type CddaState } from './state.ts';
 import {
   ALL_COMMANDS,
+  CHOOSE,
   commandsSheet,
   DO,
   engineAnswer,
   parseUi,
   runsOf,
   sheetFor,
+  TAB,
+  tabSheet,
   stripTags,
   type CddaUi,
 } from './ui.ts';
@@ -81,7 +84,9 @@ const HUD_MESSAGES = 3;
 const LOOK_MS = 40;
 /** The game counts as busy after this long without waiting for the player. */
 const BUSY_MS = 700;
-const COMMANDS_SHEET = 'cdda:commands';
+const OWN_SHEET = 'cdda:own';
+/** Height of the shell's tools over the game on a phone, with their margins (CSS px). */
+const TOOLS = 52;
 
 interface CddaModule {
   /** Runs main(); resolves only when the game exits. */
@@ -335,7 +340,8 @@ class CataclysmAdapter implements GameAdapter {
   #uiJson = '';
   #sheetJson = 'null';
   /** The page's own list of the commands of the game's screen is open. */
-  #commandsOpen = false;
+  /** The page's own sheet: the commands of this screen, or a tab of the main menu (its number). */
+  #own: 'commands' | number | null = null;
   #looked = 0;
   #look: ReturnType<typeof setTimeout> | undefined;
   /** Since when the game has not waited for the player. */
@@ -608,11 +614,12 @@ class CataclysmAdapter implements GameAdapter {
     this.#resizeObserver.observe(root);
   }
 
-  /** The part of the page the shell leaves free. */
-  #area(): Area {
+  /** The part of the page the shell leaves free; a whole screen also starts below the shell's tools. */
+  #area(shown: Shown): Area {
     const root = this.#root!;
-    const { insets, compact } = this.#presentation;
-    const { top, right, bottom, left } = compact ? insets : { top: 0, right: 0, bottom: 0, left: 0 };
+    const { insets, compact, topRightReserve } = this.#presentation;
+    const { right, bottom, left } = compact ? insets : { right: 0, bottom: 0, left: 0 };
+    const top = (compact ? insets.top : 0) + (compact && topRightReserve && shown === 'all' ? TOOLS : 0);
     return {
       x: left,
       y: top,
@@ -625,7 +632,7 @@ class CataclysmAdapter implements GameAdapter {
   #layout(): void {
     const root = this.#root;
     if (!root) return;
-    this.#size = canvasSize(this.#area(), this.#size);
+    this.#size = canvasSize(this.#area('all'), this.#size);
     root.style.setProperty('--cdda-width', `${this.#size.width}px`);
     root.style.setProperty('--cdda-height', `${this.#size.height}px`);
     if (this.#gestures) this.#gestures.hidden = !this.#presentation.compact;
@@ -638,11 +645,12 @@ class CataclysmAdapter implements GameAdapter {
     const size = this.#size;
     if (!canvas || !size || !this.#root) return;
     const { sidebar, cellW } = this.debug.state ?? {};
-    const area = this.#area();
+    const shown = this.#started ? this.#shown : 'all';
+    const area = this.#area(shown);
     const at = place(
       area,
       size,
-      this.#started ? this.#shown : 'all',
+      shown,
       sidebar && cellW ? { left: sidebar[0], right: sidebar[1], cell: cellW } : null,
       this.#zoom,
       this.#pan,
@@ -757,8 +765,17 @@ class CataclysmAdapter implements GameAdapter {
     }
     if (input.type !== 'command') return;
     if (input.commandId === ALL_COMMANDS) {
-      this.#commandsOpen = true;
+      this.#own = 'commands';
       this.#showSheet();
+      return;
+    }
+    if (input.commandId.startsWith(TAB)) {
+      this.#own = Number(input.commandId.slice(TAB.length));
+      this.#showSheet();
+      return;
+    }
+    if (input.commandId.startsWith(CHOOSE)) {
+      this.#choose(Number(input.commandId.slice(CHOOSE.length)));
       return;
     }
     if (input.commandId.startsWith(DO)) {
@@ -784,17 +801,33 @@ class CataclysmAdapter implements GameAdapter {
     return taken;
   }
 
+  /** Has the game take an entry of the screen it shows. */
+  #choose(index: number): void {
+    const mod = this.#module;
+    const screen = this.#ui?.screen;
+    if (!mod || !screen || this.#stopped || this.#aborted) return;
+    if (mod._ra_answer_choice(screen.id, index)) mod.raWake();
+  }
+
   #answer(sheetId: string, answer: GameSheetAnswer): void {
     const mod = this.#module;
     if (!mod || this.#stopped || this.#aborted) return;
-    if (sheetId === COMMANDS_SHEET) {
-      this.#commandsOpen = false;
-      if (answer.type === 'item') this.#act(answer.id);
+    if (sheetId === OWN_SHEET) {
+      this.#own = null;
+      if (answer.type === 'item') {
+        if (answer.id.startsWith(CHOOSE)) this.#choose(Number(answer.id.slice(CHOOSE.length)));
+        else this.#act(answer.id);
+      }
       this.#showSheet();
       return;
     }
     // Meant for a sheet the game has closed since.
     if (sheetId !== `cdda:${this.#ui?.screen?.id}`) return;
+    if (answer.type === 'action' && answer.id === ALL_COMMANDS) {
+      this.#own = 'commands';
+      this.#showSheet();
+      return;
+    }
     const call = engineAnswer(this.#ui, answer);
     if (!call) return;
     switch (call.call) {
@@ -802,8 +835,8 @@ class CataclysmAdapter implements GameAdapter {
         this.#act(call.action);
         return;
       case 'choice':
-        mod._ra_answer_choice(call.screen, call.index);
-        break;
+        this.#choose(call.index);
+        return;
       case 'count':
         mod._ra_answer_count(call.screen, call.index, call.count);
         break;
@@ -890,7 +923,7 @@ class CataclysmAdapter implements GameAdapter {
       if (json !== this.#uiJson) {
         this.#uiJson = json;
         this.#ui = this.debug.ui = parseUi(json);
-        this.#commandsOpen = false;
+        this.#own = null;
         this.#showSheet();
       }
     } else if (state.rawWait && this.#ui) {
@@ -931,7 +964,7 @@ class CataclysmAdapter implements GameAdapter {
     }
     this.#place();
     // The status and the messages: only where the game's own are off the screen.
-    if (!compact || shown === 'all' || (this.#size && this.#area().width >= this.#size.width)) {
+    if (!compact || shown === 'all' || (this.#size && this.#area(shown).width >= this.#size.width)) {
       hud.hide();
       return;
     }
@@ -964,7 +997,9 @@ class CataclysmAdapter implements GameAdapter {
 
   #showSheet(): void {
     let sheet: GameSheet | null = null;
-    if (this.#commandsOpen && this.#ui) sheet = commandsSheet(this.#ui, COMMANDS_SHEET);
+    const tab = this.#ui?.screen?.tabs?.find(({ i }) => i === this.#own);
+    if (this.#own === 'commands' && this.#ui) sheet = commandsSheet(this.#ui, OWN_SHEET);
+    else if (tab) sheet = tabSheet(tab, OWN_SHEET);
     else if (wantsSheets(this.#menus, this.#presentation.compact)) sheet = sheetFor(this.#ui);
     const json = JSON.stringify(sheet);
     if (json === this.#sheetJson) return;

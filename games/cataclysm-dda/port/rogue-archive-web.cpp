@@ -93,7 +93,7 @@ struct waiting_context {
 std::vector<waiting_context> contexts;
 int raw_waits = 0;
 bool in_game = false;
-bool at_main_menu = false;
+main_menu *at_main_menu = nullptr;
 unsigned long input_waits = 0;
 
 // The screen as text: one UTF-8 string per cell.
@@ -188,6 +188,11 @@ void ra_json_string( std::string &out, const std::string &text )
 const input_context *ra_waiting_context()
 {
     return contexts.empty() ? nullptr : contexts.back().ctxt;
+}
+
+main_menu *ra_main_menu()
+{
+    return at_main_menu;
 }
 
 bool ra_in_game()
@@ -436,7 +441,7 @@ bool __wrap__Z13handle_resizeii( int w, int h )
 bool __wrap__Z7do_turnv()
 {
     in_game = true;
-    at_main_menu = false;
+    at_main_menu = nullptr;
     const bool over = __real__Z7do_turnv();
     if( over ) {
         in_game = false;
@@ -447,9 +452,9 @@ bool __wrap__Z7do_turnv()
 bool __wrap__ZN9main_menu14opening_screenEv( main_menu *self )
 {
     in_game = false;
-    at_main_menu = true;
+    at_main_menu = self;
     const bool start = __real__ZN9main_menu14opening_screenEv( self );
-    at_main_menu = false;
+    at_main_menu = nullptr;
     return start;
 }
 

@@ -7,12 +7,16 @@
 #include <string>
 
 class input_context;
+class main_menu;
 
 /** Appends text as a JSON string. */
 void ra_json_string( std::string &out, const std::string &text );
 
 /** The keybinding context the game waits in, or nullptr. */
 const input_context *ra_waiting_context();
+
+/** The main menu while it is up, or nullptr. */
+main_menu *ra_main_menu();
 
 /** In a game (not at the main menu). */
 bool ra_in_game();
