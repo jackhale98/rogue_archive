@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
+const catalog = JSON.parse(readFileSync(new URL('../games/catalog.json', import.meta.url), 'utf8')) as {
+  games: { id: string; title: string; notice?: string; sourceRevision?: string }[];
+};
+
 test('landing page lists games without downloading any game runtime', async ({ page }) => {
   const runtimeRequests: string[] = [];
   page.on('request', (request) => {
@@ -47,15 +51,13 @@ test('game detail shows provenance, controls and limitations', async ({ page }) 
   await page.goto('#/games/brogue-ce');
   await expect(page.getByRole('heading', { name: 'Brogue', level: 1 })).toBeVisible();
   await expect(page.getByText('AGPL-3.0-or-later')).toBeVisible();
-  await expect(page.getByText('1ba4240b7a', { exact: false })).toBeVisible();
+  const { sourceRevision } = catalog.games.find((game) => game.id === 'brogue-ce')!;
+  await expect(page.getByText(sourceRevision!.slice(0, 10), { exact: false })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Known limitations' })).toBeVisible();
   await expect(page.getByText(/MB download/)).toBeVisible();
 });
 
 test('a notice about a game is on its card, its page and where it is continued', async ({ page }) => {
-  const catalog = JSON.parse(readFileSync(new URL('../games/catalog.json', import.meta.url), 'utf8')) as {
-    games: { id: string; title: string; notice?: string }[];
-  };
   const noticed = catalog.games.filter((game) => game.notice);
   test.skip(noticed.length === 0, 'No game has a notice at the moment.');
   for (const { id, title, notice } of noticed) {
