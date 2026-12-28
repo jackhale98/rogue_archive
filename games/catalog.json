@@ -342,7 +342,7 @@
         },
         {
           "keys": "Phone",
-          "action": "Dock that follows the situation (what is underfoot, monsters in view or adjacent, low health; long-press for related actions), thumb pad, songs, lists and item prompts as buttons, long-press the map to look at a cell, status band with stealth, song, hunger and conditions, More lists every command"
+          "action": "Dock that follows the situation (what is underfoot, monsters in view or adjacent, low health; long-press for related actions), thumb pad; menus, songs, the pack and questions as lists of the site's; long-press the map to look at a cell, status band with stealth, song, hunger and conditions, More lists every command"
         },
         {
           "keys": "Menu → Save files for desktop",
@@ -363,7 +363,7 @@
         {
           "environment": "Chromium with touch emulation (automated)",
           "result": "partial",
-          "notes": "Title buttons, character creation by tap, status band (song shown), item prompt dock, context leads (pick up, abilities), song buttons, direction prompts without a target, long-press to look at a cell and continuing a saved character, and the tiled map exercised by end-to-end tests; not a substitute for a real device."
+          "notes": "Title buttons, character creation by tap, status band (song shown), item prompts, the pack, abilities, options and smithing as sheets, context leads (pick up, abilities), songs, direction prompts without a target, long-press to look at a cell, continuing a saved character, a page closed in the background and the tiled map exercised by end-to-end tests; not a substitute for a real device."
         },
         {
           "environment": "Firefox desktop",
@@ -843,7 +843,7 @@
         },
         {
           "keys": "Phone",
-          "action": "Dock that follows the situation (stairs, shops and objects underfoot; monsters in view or adjacent, with one tap to fire or attack; low health), thumb pad, item prompts, stores and menus as buttons, tap the map to travel there, long-press to look, status band with health, mana, depth and Angband's status line, More lists every command"
+          "action": "Dock that follows the situation (stairs, shops and objects underfoot; monsters in view or adjacent, with one tap to fire or attack; low health), thumb pad; the pack, spells, stores, menus and questions as lists of the site's; tap the map to travel there, long-press to look, status band with health, mana, depth and Angband's status line, More lists every command"
         },
         {
           "keys": "Menu → Settings → Display",
@@ -857,7 +857,7 @@
       "knownLimitations": [
         "One tileset: Adam Bolt's 16x16 tiles. David Gervais' tiles are not shipped yet (see LICENSES.md); Shockbolt's may not be used by other projects without permission; Nomad's and the original 8x8 tiles have no licence statement upstream.",
         "No sound (Angband's sounds are not shipped).",
-        "The 80×24 screen is shown whole on desktop (with tiles, the map in square cells at the size that fits); on phones the map is zoomed around the player and the sidebar is replaced by a status band. Stores and other full-screen pages open fitted whole on phones, which is small: pinch to zoom in; their choices are also buttons.",
+        "The 80×24 screen is shown whole on desktop (with tiles, the map in square cells at the size that fits); on phones the map is zoomed around the player and the sidebar is replaced by a status band. The character sheet, the map and some knowledge pages open fitted whole on phones, which is small: pinch to zoom in; their choices are also buttons.",
         "The Borg (an automatic player some upstream builds include) is not compiled in."
       ],
       "compatibility": [
@@ -869,7 +869,7 @@
         {
           "environment": "Chromium with touch emulation (automated)",
           "result": "partial",
-          "notes": "Creation by taps, the savefile menu, the map dock, travel and attack by touch and tiles exercised by end-to-end tests; not a substitute for a real device."
+          "notes": "Creation by taps, the savefile menu, the map dock, travel and attack by touch, the pack, spells and options as sheets, a page closed in the background and tiles exercised by end-to-end tests; not a substitute for a real device."
         },
         {
           "environment": "Firefox desktop",

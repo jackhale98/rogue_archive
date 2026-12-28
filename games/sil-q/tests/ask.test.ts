@@ -524,7 +524,7 @@ describe('Sil-Q typed answers', () => {
     expect(moreSheet(3, screen({ 0: 'You cannot do that. -more-' }))).toMatchObject({
       id: 'more-3',
       text: ['You cannot do that.'],
-      actions: [{ id: 'continue', label: 'Continue', primary: true }],
+      cancel: 'Continue',
     });
   });
 

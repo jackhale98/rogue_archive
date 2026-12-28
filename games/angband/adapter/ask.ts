@@ -559,7 +559,6 @@ export function moreSheet(count: number, ask: Ask | null, screen: AskScreen): Ga
         .replace(/\s*-more-\s*$/, '')
         .trim(),
     ],
-    actions: [{ id: 'continue', label: 'Continue', primary: true }],
     cancel: 'Continue',
     size: 'question',
   };

@@ -1,4 +1,7 @@
 import { expect, type Page } from '@playwright/test';
+import { sheet, tapSheet } from './sheets.ts';
+
+export { hidePage, sheet, showPage, tapSheet } from './sheets.ts';
 
 interface AngbandDebug {
   context: string | null;
@@ -142,19 +145,6 @@ export async function openByTaps(page: Page) {
   return dock;
 }
 
-/** The sheet on show (one of Angband's menus or questions as a dialog of the site's). */
-export function sheet(page: Page, title: string | RegExp) {
-  return page.getByRole('dialog', { name: title });
-}
-
-/** Taps a row or a button of a sheet, once the sheet is ready for taps (the first 180 ms are ignored). */
-export async function tapSheet(page: Page, title: string | RegExp, name: string | RegExp): Promise<void> {
-  const button = sheet(page, title).getByRole('button', { name }).first();
-  await expect(button).toBeVisible();
-  await page.waitForTimeout(250);
-  await button.tap();
-}
-
 /** A new character by taps (Angband's defaults, or the race and class named), as far as the town. */
 export async function createByTaps(page: Page, name: string, race = 'Human', className = 'Warrior') {
   const dock = await openByTaps(page);
@@ -190,23 +180,4 @@ export async function mapCells(page: Page, code: number): Promise<{ x: number; y
       for (let x = 13; x < 80; x++) if (debug.codeAt(x, y) === wanted) found.push({ x, y });
     return found;
   }, code);
-}
-
-/** The page is hidden, as when the phone switches to another app. */
-export async function hidePage(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
-    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-    window.dispatchEvent(new Event('pagehide'));
-  });
-}
-
-/** ... and shown again. */
-export async function showPage(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
-    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
 }

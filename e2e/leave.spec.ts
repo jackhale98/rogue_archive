@@ -98,7 +98,7 @@ test('Save and leave (Sil-Q): "Saving game... done." before leaving', async ({ p
   }
   await waitSil(page, 'map');
   const dialog = await leaveDialog(page);
-  await expect(dialog).toContainText('saves when you take the stairs');
+  await expect(dialog).toContainText('Save and leave keeps everything up to now');
   await dialog.getByRole('button', { name: 'Save and leave' }).click();
   await expect(page).toHaveURL(/#\/games\/sil-q$/, { timeout: 30_000 });
   // The saved character opens from Sil's title menu.
@@ -132,7 +132,7 @@ test('Save and leave (Angband): "Saving game... done.", then the character is in
 }) => {
   await newAngband(page, 'Leaver');
   const dialog = await leaveDialog(page);
-  await expect(dialog).toContainText('saves when you take the stairs');
+  await expect(dialog).toContainText('Save and leave keeps everything up to now');
   await expect(dialog.getByRole('button', { name: 'Leave without saving' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Save and leave' }).click();
   await expect(page).toHaveURL(/#\/games\/angband$/, { timeout: 30_000 });

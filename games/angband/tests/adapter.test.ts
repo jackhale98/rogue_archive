@@ -17,6 +17,7 @@ import {
   keyToAngband,
   mapLead,
   promptKeys,
+  spokenChoices,
   textToAngband,
   type DockState,
 } from '../adapter/input.ts';
@@ -35,6 +36,7 @@ import {
   screenChoices,
   statusLine,
 } from '../adapter/state.ts';
+import type { Ask } from '../adapter/ask.ts';
 // Event scripts of the conformance replays use the same encoding as the worker.
 import { parseEvents } from './conformance/events.mjs';
 
@@ -56,7 +58,7 @@ function grid(lines: string[], cursor?: Grid['cursor']): Grid {
 }
 
 const raw = (fields: Partial<Record<number, number>>) => {
-  const values = new Int32Array(39);
+  const values = new Int32Array(51);
   values[10] = 13;
   values[11] = 1;
   values[13] = 1;
@@ -108,6 +110,24 @@ describe('state snapshot', () => {
       monstersInView: 2,
       mouseMovement: true,
       generated: true,
+    });
+  });
+
+  it('carries what the situation calls for', () => {
+    const fields = { 39: 1, 40: 3, 41: 2, 42: 1, 43: 2, 44: 4, 45: 1, 46: 1, 47: 1, 48: 2, 49: 1, 50: 1 };
+    expect(parseState(raw({ ...TOWN_STATE, ...fields }))).toMatchObject({
+      canStudy: true,
+      potions: 3,
+      scrolls: 2,
+      food: 1,
+      hunger: 2,
+      throwing: 4,
+      canSteal: true,
+      trapsAdjacent: 1,
+      chestsAdjacent: 1,
+      diggableAdjacent: 2,
+      autoexplore: true,
+      autoMore: true,
     });
   });
 
@@ -197,6 +217,31 @@ describe('context detection', () => {
     expect(detectContext(grid(TOWN), inTown)).toBe('map');
     expect(mapOverlay(grid(TOWN), inTown)).toBeNull();
     expect(detectContext(grid(TOWN), { ...inTown, waiting: false })).toBe('busy');
+  });
+
+  it('goes by what the game says it asks', () => {
+    const context = (ask: Partial<Ask> & Pick<Ask, 'kind'>, where = asking, top = '') =>
+      detectContext(grid(withTop(top)), where, { id: 1, depth: 1, ...ask });
+    expect(context({ kind: 'menu', scope: 'item' })).toBe('item');
+    expect(context({ kind: 'menu', scope: 'death' }, notInGame)).toBe('death');
+    expect(context({ kind: 'menu', scope: 'birth' }, notInGame)).toBe('birth');
+    expect(context({ kind: 'menu', store: 'General Store', depth: 1 })).toBe('store');
+    expect(context({ kind: 'text' })).toBe('read');
+    expect(context({ kind: 'quantity' })).toBe('text');
+    expect(context({ kind: 'check' })).toBe('yesno');
+    expect(context({ kind: 'char' })).toBe('choice');
+    expect(context({ kind: 'accept' })).toBe('accept');
+    expect(context({ kind: 'direction' })).toBe('direction');
+    expect(context({ kind: 'aim' })).toBe('aim');
+    expect(context({ kind: 'look' })).toBe('targeting');
+    expect(context({ kind: 'any' })).toBe('more');
+    expect(context({ kind: 'key', prompt: 'Command: ' })).toBe('key');
+    expect(
+      context({ kind: 'key', prompt: 'Map sector [0,1], which is East of your sector.  Direction?' }),
+    ).toBe('locate');
+    // A message can stand over any question, and a map command is a map command.
+    expect(context({ kind: 'menu', scope: 'item' }, asking, 'You have no room. -more-')).toBe('more');
+    expect(context({ kind: 'menu', scope: 'item' }, inTown)).toBe('map');
   });
 
   it('a pack of monster letters is the map: the game says it waits for a command', () => {
@@ -321,6 +366,93 @@ describe('docks', () => {
     expect(actions(hurt)[0]).toMatchObject({ command: 'quaff', emphasis: 'primary' });
     const running = controlsFor('map', { ...base, run: true });
     expect(actions(running)[0]).toMatchObject({ command: 'run', active: true });
+  });
+
+  it('offers what the place and the character call for, and nothing that would do nothing', () => {
+    const exploring = (extra: Partial<DockState>) => ids(controlsFor('map', { ...base, ...extra }));
+    expect(exploring({ hunger: 1, food: 2 })[0]).toBe('eat');
+    expect(exploring({ hunger: 1, food: 0 })).not.toContain('eat');
+    expect(exploring({ canStudy: true })[0]).toBe('study');
+    expect(exploring({ trapsAdjacent: 1 })[0]).toBe('disarm');
+    expect(exploring({ diggableAdjacent: 1 })[0]).toBe('tunnel');
+    expect(actions(controlsFor('map', { ...base, chestsAdjacent: 1 }))[0]).toMatchObject({
+      command: 'open',
+      label: 'Open chest',
+    });
+    // Two at most, the most pressing first.
+    expect(
+      exploring({ hunger: 2, food: 1, canStudy: true, trapsAdjacent: 1, doorsAdjacent: 1 }).slice(0, 3),
+    ).toEqual(['eat', 'study', 'rest']);
+    // Blind, confused or in the dark: no casting.
+    expect(exploring({ caster: true, canCast: false })).not.toContain('cast');
+    const near = { monstersInView: 1, monstersAdjacent: 1, attackDir: 4 };
+    expect(exploring({ ...near, canSteal: true })[1]).toBe('steal');
+    // Nothing made for throwing: no Throw; with something, it leads.
+    expect(exploring({ monstersInView: 1, throwing: 0 })).toEqual(['look', 'inventory', 'shell:palette']);
+    expect(actions(controlsFor('map', { ...base, monstersInView: 1, throwing: 2 }))[0]).toMatchObject({
+      command: 'throw',
+      emphasis: 'primary',
+    });
+    // Badly hurt with nothing to drink or read: neither button.
+    expect(exploring({ ...near, hp: 3, potions: 0, scrolls: 0 })).toEqual([
+      `${ATTACK}4`,
+      'inventory',
+      'shell:palette',
+    ]);
+  });
+
+  it("offers Angband's own exploring only to those who turned it on", () => {
+    expect(ids(controlsFor('map', base))).not.toContain('explore');
+    const on = actions(controlsFor('map', { ...base, autoexplore: true }));
+    expect(on.slice(0, 2)).toMatchObject([
+      { command: 'explore', emphasis: 'primary' },
+      { command: 'downstairs', label: 'To stairs >' },
+    ]);
+    // Wounded, resting comes first; standing on the stairs, they lead already.
+    expect(ids(controlsFor('map', { ...base, autoexplore: true, hp: 15, underFeature: 'down' }))).toEqual(
+      expect.arrayContaining(['downstairs', 'explore', 'rest']),
+    );
+    const stairs = ids(controlsFor('map', { ...base, autoexplore: true, underFeature: 'down' }));
+    expect(stairs.filter((id) => id === 'downstairs')).toHaveLength(1);
+  });
+
+  it('says the answers of a question in words', () => {
+    expect(spokenChoices('Dump as (H)TML or (F)orum text?', 'hf').map(({ label }) => label)).toEqual([
+      'HTML',
+      'Forum text',
+    ]);
+    expect(
+      spokenChoices('Change back and Read a scroll (y/n) or (r)eturn to normal?', 'ynr').map(
+        ({ label }) => label,
+      ),
+    ).toEqual(['Yes', 'No', 'Return to normal']);
+    const layout = controlsFor('choice', { ...base, prompt: 'Swap? (y/n) or (r)eturn?', options: 'ynr' });
+    expect(ids(layout)).toEqual([`${CHOOSE}y`, `${CHOOSE}n`, `${CHOOSE}r`, 'cancel']);
+  });
+
+  it('names what a yes would do, and gives pages a way out', () => {
+    expect(
+      actions(controlsFor('accept', { ...base, prompt: 'Buy a Ration of Food? [ESC, any other key]' }))[0],
+    ).toMatchObject({ command: 'yes', label: 'Buy' });
+    expect(ids(controlsFor('read', base))[0]).toBe('cancel');
+    expect(ids(controlsFor('key', base))).toEqual(['shell:keyboard', 'cancel']);
+    expect(controlsFor('locate', base).directionPad).toBeDefined();
+    expect(ids(controlsFor('text', { ...base, quantity: true }))).toContain('all');
+  });
+
+  it('look mode goes on, travels and finds the stairs; aiming takes the target', () => {
+    expect(ids(controlsFor('targeting', base))).toEqual([
+      'next-target',
+      'select-target',
+      'recall',
+      'go-there',
+      'look-down',
+      'cancel',
+    ]);
+    expect(actions(controlsFor('targeting', { ...base, aiming: true }))[0]).toMatchObject({
+      command: 'select-target',
+      emphasis: 'primary',
+    });
   });
 
   it('prompts', () => {

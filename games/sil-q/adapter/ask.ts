@@ -762,7 +762,6 @@ export function moreSheet(count: number, screen: AskScreen): GameSheet {
         .replace(/\s*-more-\s*$/, '')
         .trim(),
     ],
-    actions: [{ id: 'continue', label: 'Continue', primary: true }],
     cancel: 'Continue',
     size: 'question',
   };

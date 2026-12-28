@@ -1,4 +1,4 @@
-# Touch controls audit (November 2026)
+# Touch controls audit (November and December 2026)
 
 An audit of every port's phone controls against the game's full command set and what matters over a whole run (not just the first levels), from the pinned upstream source and community guides. It complements [mobile-play.md](mobile-play.md), which describes what is implemented. "New field" means a new **read-only** value the port's platform layer would add to its state snapshot (never game state written).
 
@@ -57,6 +57,21 @@ Done (November 2026): the list below. The keysets are followed by sending map co
 - **Context leads** (new fields): on stairs (`cave_feat` FEAT_MORE/LESS) → Down/Up; at a forge → Smith; item underfoot → Pick up; the Iron Crown underfoot → Prise (`k`, today palette-only); `on_the_run` (escaping with a Silmaril) → Up; unspent experience → Abilities.
 - **Docks:** exploring (context lead · Stealth toggle · Rest · Pack · Look · More; a door adjacent turns Rest into Door `/`); monster in view (Fire with quiver, else Throw · Sing showing the song · Stealth · Look with Recall `r`); adjacent (Hold · Sing · Throw · Exchange); low health (Quaff · Eat herbs · Stairs if on them).
 - Flasks of oil have no THROWING flag, so "throw at nearest" never throws them: Throw `t` then the flask.
+
+Second audit (December 2026), done. The site took a prompt or a screen from its text, and packs of monster letters could look like a menu; now the engine says when it waits for a map command and what it asks (`port/ask.c`), and its menus, questions and texts open as sheets.
+
+- **Buttons that did nothing useful:** Exchange places, Sing, Quaff and Eat are there only when they can do something; Door ran Sil's alternate action, which bashes: it opens now; a tap on a row of the pack ran whatever command its letter is.
+- **Buttons that were missing:** Eat when hungry; Raise skills (`@` then `i`) when a point can be bought; Open chest, Disarm chest and Search bones (`/` then 5); Throw at the nearest with a throwing weapon; the keys of the character sheet, the monster and object lists, the knowledge browsers, looking around the level and help; Options during creation, the only time Sil's challenge options can be changed.
+- **Said too little:** Accept during creation now says how many points would be left unspent.
+- **Left to the keyboard and the drawn screen on purpose:** the squelch menus and the colour, macro and visual editors.
+
+## Angband
+
+Second audit (December 2026), done: the engine says when it waits for a map command and what it asks (`port/ask.c`), so its menus, questions and texts open as sheets, with whole lists.
+
+- **Buttons that did nothing useful:** Cast while blind, confused or in the dark; Quaff and Read with nothing to drink or read; Throw with nothing made for throwing.
+- **Buttons that were missing:** Eat when hungry; Study with a spell to learn; Open chest; Disarm and Tunnel for what is next to the player; Steal; travel from look mode (Go there, the stairs); All in amounts; the letters a question names; pages to close.
+- **Settings:** Angband's own auto-explore and auto-more options, off as Angband has them.
 
 ## HyperRogue
 
