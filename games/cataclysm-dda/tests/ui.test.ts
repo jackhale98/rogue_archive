@@ -126,6 +126,40 @@ describe('Cataclysm: DDA sheets', () => {
       text: [],
     });
   });
+  it('reads a menu drawn as a table', () => {
+    const hand: CddaUi = {
+      context: 'UILIST',
+      actions: [{ id: 'UILIST.QUIT' }],
+      screen: {
+        id: 4,
+        kind: 'list',
+        text: '  Stop wielding jackhammer?    | Moves  ',
+        items: [
+          { i: 0, label: 'Store in inventory           |', key: '1', off: true },
+          { i: 1, label: 'Drop item                    | 0      ', key: '2' },
+        ],
+      },
+    };
+    expect(sheetFor(hand)).toMatchObject({
+      title: 'Stop wielding jackhammer?',
+      items: [
+        { label: 'Store in inventory', disabled: 'Not possible now' },
+        { label: 'Drop item', detail: 'Moves: 0' },
+      ],
+    });
+    // A bar in one entry only is part of its name.
+    const other = {
+      ...hand,
+      screen: {
+        ...hand.screen!,
+        items: [
+          { i: 0, label: 'a | b' },
+          { i: 1, label: 'c' },
+        ],
+      },
+    };
+    expect(sheetFor(other)!.items!.map((item) => item.label)).toEqual(['a | b', 'c']);
+  });
   it('lists a command that is an entry of the menu once', () => {
     const vehicle: CddaUi = {
       context: 'UILIST',

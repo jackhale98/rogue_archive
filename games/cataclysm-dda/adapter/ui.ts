@@ -387,6 +387,23 @@ export function reportSheet(report: string, wait: number): GameSheet {
   };
 }
 
+/**
+ * A menu drawn as a table (what to do with the thing in hand): the heading of
+ * its second column ends the title, and each entry has its value after a bar.
+ */
+function table(title: string, items: readonly UiItem[]): { title: string; items: readonly UiItem[] } {
+  const heading = /^\s*(.*?\S)\s+\|\s*([^|]+?)\s*$/s.exec(stripTags(title));
+  const cells = items.map((item) => /^\s*(.*?\S)\s*\|([^|]*)$/s.exec(item.label ?? ''));
+  if (!heading || !cells.length || cells.some((cell) => !cell)) return { title, items };
+  return {
+    title: heading[1]!,
+    items: items.map((item, i) => {
+      const value = cells[i]![2]!.trim();
+      return { ...item, label: cells[i]![1]!, ...(value ? { detail: `${heading[2]}: ${value}` } : {}) };
+    }),
+  };
+}
+
 /** The game's screen as a sheet; null for what stays as the game draws it. */
 export function sheetFor(ui: CddaUi | null): GameSheet | null {
   const screen = ui?.screen;
@@ -445,7 +462,9 @@ export function sheetFor(ui: CddaUi | null): GameSheet | null {
       };
     case 'list': {
       if (screen.beside) return null;
-      const items = (screen.items ?? []).map((item) => sheetItem(item, false));
+      // A menu without a title starts with its question.
+      const { title, items: entries } = table(screen.title ?? textOf(text.shift() ?? ''), screen.items ?? []);
+      const items = entries.map((item) => sheetItem(item, false));
       // Commands that are the list's entries by another name have the same keys (what to do with a vehicle).
       const actions = (screen.actions ?? [])
         .filter((action) => !action.key || !items.some((item) => item.key === action.key))
@@ -459,8 +478,6 @@ export function sheetFor(ui: CddaUi | null): GameSheet | null {
       }
       if (screen.find)
         actions.push({ id: `do:${FIND}`, label: screen.find.trim() ? `Find: ${screen.find}` : 'Find…' });
-      // A menu without a title starts with its question.
-      const title = screen.title ?? textOf(text.shift() ?? '');
       const subtitle = [
         categories.length > 1 ? stripTags(categories[screen.category ?? 0]!) : '',
         stripTags(screen.footer ?? '').replace(/\n+/g, ' '),

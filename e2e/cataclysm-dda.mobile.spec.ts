@@ -155,7 +155,11 @@ const backToMapByTouch = async (page: Page) => {
 
 /** Throws something of the character's, as far as the game asking where. */
 async function startThrowing(page: Page): Promise<void> {
-  const answer = sheet(page).getByRole('button', { name: /^(\d? ?(Store|Drop) |Y? ?Yes)/ });
+  // (What is too large to store is dropped.)
+  const answer = sheet(page).getByRole('button', {
+    name: /^(\d? ?(Store|Drop) |Y? ?Yes)/,
+    disabled: false,
+  });
   const items = sheet(page).getByRole('listitem').getByRole('button');
   // Not all of it can be thrown (what is worn below something else, what is too heavy).
   for (let item = 0; item < 6; item++) {
