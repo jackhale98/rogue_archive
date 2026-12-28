@@ -79,7 +79,10 @@ async function click(name: string, within?: ParentNode) {
 }
 const openDialog = () => container.querySelector('dialog[open]');
 async function back() {
+  // (Going back takes as long as it takes on a busy machine.)
+  const gone = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }));
   window.history.back();
+  await gone;
   await flush();
 }
 const hash = () => window.location.hash;

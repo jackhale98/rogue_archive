@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { cddaDebug, openCataclysm, waitForContext, waitForInputContext } from './cataclysm-dda-helpers.ts';
+import {
+  cddaDebug,
+  engineMemories,
+  openCataclysm,
+  waitForContext,
+  waitForInputContext,
+} from './cataclysm-dda-helpers.ts';
 
 test.describe.configure({ timeout: 900_000 });
 
@@ -51,7 +57,7 @@ test('Cataclysm: DDA phone: a game by touch, from the game’s own menus', async
     await expect(dock(page).getByRole('button', { name })).toBeVisible();
   // The status, over the map; pressing it shows the game's own sidebar.
   const status = page.getByRole('button', { name: /^Status: / });
-  await expect(status).toContainText('AM');
+  await expect(status).toContainText('Wield');
   await status.tap();
   await expect(status).toContainText('Back to the map');
   await status.tap();
@@ -73,7 +79,7 @@ test('Cataclysm: DDA phone: a game by touch, from the game’s own menus', async
   // Looking describes what is under the cursor, over the map.
   await dock(page).getByRole('button', { name: /^Look/ }).tap();
   await waitForInputContext(page, 'LOOK');
-  await expect(page.locator('.cdda-messages')).toContainText('Look around');
+  await expect(page.locator('.cdda-messages')).toContainText('Concealment');
   await dock(page).getByRole('button', { name: /^Back/ }).tap();
   await waitForContext(page, 'map');
 
@@ -104,6 +110,8 @@ test('Cataclysm: DDA phone: a game by touch, from the game’s own menus', async
   await page.getByRole('link', { name: 'Back to library' }).tap();
   await sheet(page).getByRole('button', { name: 'Save and leave' }).tap();
   await expect(page).toHaveURL(/#\/(games\/cataclysm-dda)?$/, { timeout: 60_000 });
+  // Nothing of the game stays: a phone has no room for a second one.
+  await expect.poll(() => engineMemories(page), { timeout: 30_000 }).toEqual([]);
 
   await openCataclysm(page);
   await dock(page).getByRole('button', { name: /^Load/ }).tap();

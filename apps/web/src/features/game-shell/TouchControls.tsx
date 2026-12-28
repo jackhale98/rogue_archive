@@ -394,7 +394,13 @@ export function ActionDock({
               onTouchEnd={(event) => event.preventDefault()}
             >
               <span className="dock-button__label">{label}</span>
-              {command?.shortcut ? <kbd className="dock-button__key">{command.shortcut}</kbd> : null}
+              {command?.shortcut ? (
+                <kbd
+                  className={`dock-button__key${command.shortcut.length > 2 ? ' dock-button__key--word' : ''}`}
+                >
+                  {command.shortcut}
+                </kbd>
+              ) : null}
               {alternates.length > 0 ? <span className="dock-button__more" aria-hidden="true" /> : null}
             </button>
             {isOpen ? (

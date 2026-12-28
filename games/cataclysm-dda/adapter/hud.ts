@@ -22,7 +22,7 @@ display:flex;flex-wrap:wrap;gap:0 .75rem;min-height:2.75rem;align-content:center
 .cdda-hud span{white-space:pre}
 .cdda-messages{position:absolute;box-sizing:border-box;margin:0;padding:.25rem .5rem;pointer-events:none;
 color:#d8d8d8;font:.8125rem/1.35 ui-monospace,Menlo,monospace;text-shadow:0 0 3px #000,0 1px 2px #000,0 0 6px #000}
-.cdda-messages p{margin:0}
+.cdda-messages p{margin:0;white-space:pre-wrap}
 .cdda-messages p:not(:last-child){opacity:.7}`;
 
 /** The game's dark blue and dark grey are hard to read this small, on black. */

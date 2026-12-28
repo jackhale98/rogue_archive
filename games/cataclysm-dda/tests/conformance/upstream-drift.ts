@@ -106,6 +106,16 @@ const WATCHED: Watched[] = [
     sha256: '1be863c75fea7c74c819a59e544a95ff5f5c0c129bf0f511d2e0a512cfa62024',
   },
   {
+    name: 'the aiming panel',
+    text: () =>
+      [
+        lines('src/cursesdef.h', /^window newwin\(/),
+        between('src/ranged.cpp', /^void target_ui::init_window_and_input\(\)/, /^\s*ctxt = input_context/),
+      ].join('\n'),
+    why: 'newwin is wrapped at link time: on a screen 80 columns wide the 55-column panel keeps to the sidebar’s columns',
+    sha256: '6e39b7300669211fcb45c3ed767fafe393a92efd15570079f57aa7f9a7be0651',
+  },
+  {
     name: 'options: load, and the renderers on offer',
     text: () =>
       [

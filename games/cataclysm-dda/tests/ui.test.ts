@@ -12,7 +12,7 @@ import {
   stripTags,
   type CddaUi,
 } from '../adapter/ui.ts';
-import { canvasSize, place, shownFor } from '../adapter/view.ts';
+import { canvasSize, describedText, place, shownFor } from '../adapter/view.ts';
 
 describe('Cataclysm: DDA text', () => {
   it('turns colour tags into runs, nested ones too', () => {
@@ -245,5 +245,32 @@ describe('Cataclysm: DDA on a phone', () => {
     expect(shownFor(true, 'DEFAULTMODE')).toBe('map');
     expect(shownFor(true, 'CRAFTING')).toBe('all');
     expect(shownFor(false, 'DEFAULTMODE')).toBe('all');
+  });
+});
+
+describe('what the game says of the place under the cursor', () => {
+  it('is the panel over the sidebar, not the sidebar below it', () => {
+    const rows = ['┌─ Look ───┐', '│Floor     │', '│          │', '│A bench.  │', '└──────────┘', 'Sidebar'];
+    expect(describedText(rows, false)).toEqual(['Floor', 'A bench.']);
+  });
+
+  it('leaves out the keys an aiming panel ends with', () => {
+    const rows = [
+      '┌─< Throwing rock >┐',
+      '│Range: 2/6        │',
+      '│                  │',
+      '│[++|             ]│',
+      '│                  │',
+      '│Move cursor with..│',
+      '│[TAB] Cycle       │',
+      '└──────────────────┘',
+    ];
+    expect(describedText(rows, true)).toEqual(['Range: 2/6', '[++|             ]']);
+    // Nothing but keys: better those than nothing.
+    expect(describedText(['┌──┐', '│a │', '└──┘'], true)).toEqual(['a']);
+  });
+
+  it('is everything there when there is no panel', () => {
+    expect(describedText(['  one ', '', ' two'], false)).toEqual(['one', 'two']);
   });
 });

@@ -1026,7 +1026,11 @@ EMSCRIPTEN_KEEPALIVE const char *ra_hud()
     }
     say( _( "Wield" ), u.weapname() );
     say( "", u.move_mode->name() );
-    say( "", display::time_string( u ) );
+    const std::string time = display::time_string( u );
+    if( time != _( "???" ) ) {
+        // (No watch, and no sky to tell it by.)
+        say( "", time );
+    }
     result += ']';
     return result.c_str();
 }

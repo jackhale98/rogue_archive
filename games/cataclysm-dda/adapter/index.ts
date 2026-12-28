@@ -66,7 +66,7 @@ import {
   stripTags,
   type CddaUi,
 } from './ui.ts';
-import { canvasSize, DESCRIBED, place, shownFor, type Area, type Shown } from './view.ts';
+import { canvasSize, DESCRIBED, describedText, place, shownFor, type Area, type Shown } from './view.ts';
 import { attachGestures } from '@rogue-archive/term-view';
 
 export { stripTags };
@@ -339,7 +339,6 @@ class CataclysmAdapter implements GameAdapter {
   #ui: CddaUi | null = null;
   #uiJson = '';
   #sheetJson = 'null';
-  /** The page's own list of the commands of the game's screen is open. */
   /** The page's own sheet: the commands of this screen, or a tab of the main menu (its number). */
   #own: 'commands' | number | null = null;
   #looked = 0;
@@ -983,16 +982,15 @@ class CataclysmAdapter implements GameAdapter {
   /** What the game writes in the sidebar's place (what the cursor is on). */
   #sidebarText(state: CddaState): string[] {
     const [left, right] = state.sidebar ?? [0, 0];
-    const lines = this.#screenText()
-      .split('\n')
-      .map((line) => {
-        const cells = [...line];
-        return (left > right ? cells.slice(0, left) : cells.slice(cells.length - right))
-          .join('')
-          .replace(/[│─└┌┐┘├┴┤┬┼]/g, ' ')
-          .trim();
-      });
-    return lines.filter((line) => line !== '').slice(0, 14);
+    return describedText(
+      this.#screenText()
+        .split('\n')
+        .map((line) => {
+          const cells = [...line];
+          return (left > right ? cells.slice(0, left) : cells.slice(cells.length - right)).join('');
+        }),
+      state.context === 'TARGET',
+    );
   }
 
   #showSheet(): void {
@@ -1208,8 +1206,9 @@ class CataclysmAdapter implements GameAdapter {
       // Best effort: the game syncs after each write.
     }
     this.#stopped = true;
-    // The game's loop never returns: abort the runtime so its pending
-    // wake-up is ignored (port/rogue-archive-web.cpp ra_stop).
+    // The game's loop never returns: abort the runtime, so that its pending
+    // wake-up is ignored (port/rogue-archive-web.cpp ra_stop); raRelease below
+    // then ends its suspended stack, or its memory would never be freed.
     if (this.#module && !this.#aborted)
       try {
         this.#module._ra_stop();
@@ -1219,13 +1218,17 @@ class CataclysmAdapter implements GameAdapter {
     clearInterval(this.#poll);
     clearTimeout(this.#look);
     this.#detachGestures?.();
+    this.#detachGestures = null;
     this.#module?.raRelease();
     cancelAnimationFrame(this.#resizeFrame);
     this.#resizeObserver?.disconnect();
     this.#listeners.removeAll();
     const gl = this.#canvas?.getContext('webgl2') ?? this.#canvas?.getContext('webgl');
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    this.#root?.replaceChildren();
     this.#root?.remove();
+    // (Emscripten puts a getContext of the module's own on its canvas.)
+    if (this.#canvas) delete (this.#canvas as Partial<HTMLCanvasElement>).getContext;
     const upstream = window as unknown as UpstreamWindow;
     delete upstream.setFsNeedsSync;
     delete upstream.game_unsaved;
@@ -1233,6 +1236,9 @@ class CataclysmAdapter implements GameAdapter {
     this.#hud = null;
     this.#module = null;
     this.#memory = null;
+    // Anything of the module's kept here would keep all of its memory.
+    this.#sdlResize = null;
+    this.#saved = null;
   }
 }
 

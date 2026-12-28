@@ -159,6 +159,7 @@ WRAPPED=(
   _ZN10ImDrawList7AddTextERK6ImVec2jPKcS4_
   _ZN5ImGui8NewFrameEv
   _Z13handle_resizeii
+  _ZN10catacurses6newwinEiiRK5point
   _Z7do_turnv
   _ZN9main_menu14opening_screenEv
   _ZN15options_manager4loadEv

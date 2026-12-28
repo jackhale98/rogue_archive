@@ -108,6 +108,25 @@ const ON_THE_MAP = new Set(['DEFAULTMODE', 'LOOK', 'TARGET']);
 /** The game describes what the cursor is on in the sidebar, off a phone's screen. */
 export const DESCRIBED = new Set(['LOOK', 'TARGET']);
 
+/** More of it than this covers the map. */
+const MOST_LINES = 12;
+
+/**
+ * The text of the panel at the top of the sidebar, which the game draws over
+ * it: `rows` are the sidebar's columns of the screen. `help`: the panel ends
+ * with the keys it takes, which the page's buttons already are.
+ */
+export function describedText(rows: readonly string[], help: boolean): string[] {
+  const top = rows.findIndex((row) => row.startsWith('┌'));
+  const bottom = rows.findIndex((row, i) => i > top && row.startsWith('└'));
+  const panel = top >= 0 && bottom > top ? rows.slice(top + 1, bottom) : rows;
+  const lines = panel.map((row) => row.replace(/[│─└┌┐┘├┴┤┬┼]/g, ' ').trim());
+  const before = help ? lines.slice(0, Math.max(0, lines.lastIndexOf(''))) : [];
+  return (before.some((line) => line !== '') ? before : lines)
+    .filter((line) => line !== '')
+    .slice(0, MOST_LINES);
+}
+
 /** What a keybinding context is about: the map, or a screen of its own. */
 export function shownFor(inGame: boolean, context: string): Shown {
   return inGame && ON_THE_MAP.has(context) ? 'map' : 'all';

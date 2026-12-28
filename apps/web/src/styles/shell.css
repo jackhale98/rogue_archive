@@ -602,6 +602,11 @@
   padding: 0 0.55rem 0 0.8rem;
 }
 /* Long labels take two lines rather than widening the rail. */
+/* No room beside the label for the name of a key ("Enter"). */
+.play--rails .dock-button__key--word {
+  display: none;
+}
+
 .play--rails .dock-button__label {
   min-width: 0;
   display: -webkit-box;

@@ -202,6 +202,10 @@ bool ra_in_game()
 
 // A character no keyboard types and no action is bound to (private use area).
 static constexpr int wake_key = 0xE000;
+// Columns of upstream's aiming panel (ranged.cpp init_window_and_input), and
+// the fewest it takes beside a narrow sidebar.
+static constexpr int aiming_panel = 55;
+static constexpr int narrow_panel = 34;
 
 void ra_wake()
 {
@@ -250,6 +254,8 @@ void __real__ZN10ImDrawList7AddTextERK6ImVec2jPKcS4_( ImDrawList *self, const Im
         ImU32 col, const char *text_begin, const char *text_end );
 void __real__ZN5ImGui8NewFrameEv();
 bool __real__Z7do_turnv();
+catacurses::window __real__ZN10catacurses6newwinEiiRK5point( int lines, int columns,
+        const point &begin );
 bool __real__ZN9main_menu14opening_screenEv( main_menu *self );
 
 static const std::string &wait_in( input_context *self, int timeout, bool with_timeout )
@@ -436,6 +442,23 @@ bool __wrap__Z13handle_resizeii( int w, int h )
         ui_manager::redraw_invalidated();
     }
     return resized;
+}
+
+// Upstream's aiming panel is 55 columns wide unless the sidebar is a narrow
+// one: with the screen as wide as a phone's (80 columns) it covers a third of
+// the map, targets included. Here it keeps to the sidebar's own columns. It
+// folds and trims its text to its width, as with narrow sidebars.
+catacurses::window __wrap__ZN10catacurses6newwinEiiRK5point( int lines, int columns,
+        const point &begin )
+{
+    if( in_game && columns == aiming_panel && begin == point( TERMX - aiming_panel, 0 ) &&
+        TERMX < 2 * aiming_panel ) {
+        const int sidebar = panel_manager::get_manager().get_width_right();
+        if( sidebar >= narrow_panel && sidebar < columns ) {
+            return __real__ZN10catacurses6newwinEiiRK5point( lines, sidebar, point( TERMX - sidebar, 0 ) );
+        }
+    }
+    return __real__ZN10catacurses6newwinEiiRK5point( lines, columns, begin );
 }
 
 bool __wrap__Z7do_turnv()
@@ -639,13 +662,15 @@ EMSCRIPTEN_KEEPALIVE unsigned ra_heap_used()
 }
 
 /**
- * Asks the game to save now, on its own stack, as it waits. False when there
- * is nothing to save (no game, or a raw wait). The page calls raWake after it
- * and stores the files once the game waits again.
+ * Asks the game to save on its own stack: at the wait it is in, or, while it
+ * redraws or an activity goes on, at its next one. False when there is
+ * nothing to save (no game) or it waits for a key and nothing else (a raw
+ * wait). The page calls raWake after it and stores the files once the game
+ * waits again.
  */
 EMSCRIPTEN_KEEPALIVE bool ra_save()
 {
-    if( contexts.empty() || !can_save() ) {
+    if( !can_save() || ( contexts.empty() && raw_waits > 0 ) ) {
         return false;
     }
     save_due = true;
