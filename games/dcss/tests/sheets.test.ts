@@ -502,6 +502,22 @@ describe('DCSS questions and typed answers as dialogs', () => {
     expect(search).toMatchObject({ title: 'Find items and places', input: { submit: 'Find' } });
     expect(buttons(search)).toEqual(['Again: potion', 'What is nearby', 'Search help']);
     expect(replyFor(search, { type: 'text', text: 'altar' })).toEqual({ line: 'altar' });
+    // A lookup says what can be typed, then asks.
+    const lookup = sheetFor(
+      playing([
+        {
+          msg: 'ui-push',
+          type: 'msgwin-get-line',
+          prompt:
+            'Describe a monster; partial names and regexps are fine. Enter a single letter\nto list monsters displayed by that symbol.\nDescribe what? ',
+        },
+      ]),
+      true,
+    )!;
+    expect(lookup.title).toBe('Describe what?');
+    expect(lookup.text).toEqual([
+      'Describe a monster; partial names and regexps are fine. Enter a single letter to list monsters displayed by that symbol.',
+    ]);
   });
 
   it('a word to confirm with is one button, marked as drastic', () => {

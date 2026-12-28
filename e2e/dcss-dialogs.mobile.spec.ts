@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  backToMap,
   chooseInCreation,
   createByTaps,
   dcssContext,
@@ -77,8 +78,7 @@ test('DCSS phone: skills can be read, trained and left; without any, the reason 
   await tapInSheet(page, 'Back');
   await expect(sheet.getByRole('heading', { name: 'Skills' })).toBeVisible();
   await tapInSheet(page, 'Close');
-  await waitForContext(page, 'map');
-  await expect(sheet).toHaveCount(0);
+  await backToMap(page);
 });
 
 test('DCSS phone: spells, places, orders, letters, a search and saving, each as a dialog', async ({
@@ -102,7 +102,7 @@ test('DCSS phone: spells, places, orders, letters, a search and saving, each as 
   await expect.poll(() => dcssContext(page)).toMatch(/^(aim|look|prompt|map)$/);
   await expect(sheet).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await waitForContext(page, 'map');
+  await backToMap(page);
 
   // Orders: one key each, from the question's own words.
   await page.keyboard.press('t');
@@ -110,7 +110,7 @@ test('DCSS phone: spells, places, orders, letters, a search and saving, each as 
   await expect(sheet.getByRole('heading', { name: 'What are your orders?' })).toBeVisible();
   await expect(sheet.getByRole('button', { name: /Stop attacking/ })).toBeVisible();
   await tapInSheet(page, /Guard the area/);
-  await waitForContext(page, 'map');
+  await backToMap(page);
 
   // Changing letters: which kind, then the game's own list of items.
   await page.keyboard.press('=');
@@ -127,6 +127,7 @@ test('DCSS phone: spells, places, orders, letters, a search and saving, each as 
       return dcssContext(page);
     })
     .toBe('map');
+  await backToMap(page);
 
   // A search: typed in a field of the dialog, its finds in the game's list.
   await page.keyboard.press('Control+f');
@@ -140,12 +141,12 @@ test('DCSS phone: spells, places, orders, letters, a search and saving, each as 
   for (const name of [/^→ View/, /^Sort/, /^Show all/])
     await expect(sheet.getByRole('button', { name })).toBeVisible();
   await tapInSheet(page, 'Close');
-  await waitForContext(page, 'map');
+  await backToMap(page);
   // Changing one's mind leaves the field.
   await page.keyboard.press('Control+f');
   await waitForContext(page, 'text');
   await tapInSheet(page, 'Cancel');
-  await waitForContext(page, 'map');
+  await backToMap(page);
 
   // The overview flows to the width of the phone, with its keys as buttons.
   await page.keyboard.press('Control+o');
@@ -154,15 +155,14 @@ test('DCSS phone: spells, places, orders, letters, a search and saving, each as 
   const text = sheet.locator('.game-sheet__text');
   expect(await text.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await tapInSheet(page, 'Close');
-  await waitForContext(page, 'map');
+  await backToMap(page);
 
   // Saving: DCSS's question with its answers; No goes on.
   await command(page, /^Save and exit/);
   await waitForContext(page, 'yesno');
   await expect(sheet).toContainText('Save game and exit?');
   await tapInSheet(page, 'No');
-  await waitForContext(page, 'map');
-  await expect(sheet).toHaveCount(0);
+  await backToMap(page);
 });
 
 test('DCSS phone: lists of items as dialogs: some of a stack dropped, picked up again, described', async ({
@@ -174,7 +174,7 @@ test('DCSS phone: lists of items as dialogs: some of a stack dropped, picked up 
   await page.keyboard.press('d');
   await waitForContext(page, 'menu');
   await expect(sheet.getByRole('heading', { name: 'Drop what?' })).toBeVisible();
-  await expect(sheet.getByRole('button', { name: 'Drop', exact: true })).toBeDisabled();
+  await expect(sheet.getByRole('button', { name: 'Drop Nothing chosen yet' })).toBeDisabled();
   // All, and none again.
   await tapInSheet(page, 'All');
   const marked = sheet.locator('[role="checkbox"][aria-checked="true"]');
@@ -194,12 +194,12 @@ test('DCSS phone: lists of items as dialogs: some of a stack dropped, picked up 
     await expect(sheet.getByRole('button', { name: 'Drop (1)' })).toBeVisible();
   }
   await tapInSheet(page, 'Drop (1)');
-  await waitForContext(page, 'map');
+  await backToMap(page);
   await expect(frame.locator('#messages')).toContainText('You drop 2 poisoned darts');
   // Back into the pack (one thing on the floor needs no list).
   await page.keyboard.press('g');
   await expect(frame.locator('#messages')).toContainText('gained 2');
-  await waitForContext(page, 'map');
+  await backToMap(page);
 
   // Equipping: what the item is, before choosing it.
   await page.keyboard.press('e');
@@ -212,7 +212,7 @@ test('DCSS phone: lists of items as dialogs: some of a stack dropped, picked up 
   await waitForContext(page, 'menu');
   await expect(sheet.getByRole('heading', { name: 'Equip or unequip which item?' })).toBeVisible();
   await tapInSheet(page, 'Cancel');
-  await waitForContext(page, 'map');
+  await backToMap(page);
 });
 
 test('DCSS phone: with menus as the game draws them, the dock has their keys and nothing covers a typed answer', async ({
@@ -231,7 +231,7 @@ test('DCSS phone: with menus as the game draws them, the dock has their keys and
   for (const name of ['Down > (>)', 'Up < (<)', 'Repeat (Tab)', 'Altars (_)'])
     await expect(dock.getByRole('button', { name, exact: true })).toBeVisible();
   await dock.getByRole('button', { name: /Close/ }).tap();
-  await waitForContext(page, 'map');
+  await backToMap(page);
 
   // The spell list: what its own help names.
   await page.keyboard.press('I');
@@ -239,7 +239,7 @@ test('DCSS phone: with menus as the game draws them, the dock has their keys and
   await expect(frame.locator('.ui-popup').last()).toContainText('Magic Dart');
   await expect(dock.getByRole('button', { name: /^Close/ })).toBeVisible();
   await dock.getByRole('button', { name: /^Close/ }).tap();
-  await waitForContext(page, 'map');
+  await backToMap(page);
 
   // A list of items keeps its pictures, and names stay on the screen; the dock
   // has the menu's modes, labelled with what each switches to.
@@ -248,14 +248,22 @@ test('DCSS phone: with menus as the game draws them, the dock has their keys and
   await expect(sheet).toHaveCount(0);
   await expect(dock.getByRole('button', { name: /^Describe/ })).toBeVisible();
   await expect(dock.getByRole('button', { name: /^→ Wield/ })).toBeVisible();
-  const list = frame.locator('.ui-popup .menu').last();
-  expect(await list.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  const lines = frame.locator('.ui-popup .menu li');
+  await expect(lines.first()).toBeVisible();
+  expect(
+    await lines.evaluateAll((nodes) =>
+      nodes.every((node) => {
+        const box = node.getBoundingClientRect();
+        return box.left >= 0 && box.right <= innerWidth && node.scrollWidth <= node.clientWidth + 1;
+      }),
+    ),
+  ).toBe(true);
   await dock.getByRole('button', { name: /^→ Unequip/ }).tap();
   await expect(frame.locator('.ui-popup').last()).toContainText('Unequip which item');
   await expect(dock.getByRole('button', { name: /^→ Equip/ })).toBeVisible();
   await expect(dock.getByRole('button', { name: /^→ Take off/ })).toBeVisible();
   await dock.getByRole('button', { name: /^Close/ }).tap();
-  await waitForContext(page, 'map');
+  await backToMap(page);
 
   // A one-key question: a button for each key it names.
   await page.keyboard.press('t');
@@ -263,7 +271,7 @@ test('DCSS phone: with menus as the game draws them, the dock has their keys and
   await expect(dock.getByRole('button', { name: /^Guard the area/ })).toBeVisible();
   await expect(dock.getByRole('button', { name: /^Stop attacking/ })).toBeVisible();
   await dock.getByRole('button', { name: /^Cancel/ }).tap();
-  await waitForContext(page, 'map');
+  await backToMap(page);
 
   // A typed answer: its field is clear of the dock.
   await page.keyboard.press('Control+f');
@@ -278,12 +286,12 @@ test('DCSS phone: with menus as the game draws them, the dock has their keys and
     );
   }).toPass({ timeout: 10_000 });
   await dock.getByRole('button', { name: /^Cancel/ }).tap();
-  await waitForContext(page, 'map');
+  await backToMap(page);
 
   // The skill menu is a dialog all the same: the game's own client shows nothing of it.
   await page.keyboard.press('m');
   await waitForContext(page, 'skills');
   await expect(sheet.getByRole('heading', { name: 'Skills' })).toBeVisible();
   await tapInSheet(page, 'Close');
-  await waitForContext(page, 'map');
+  await backToMap(page);
 });

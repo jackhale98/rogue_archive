@@ -1,5 +1,5 @@
 import { expect, test, type Frame, type Page } from '@playwright/test';
-import { chooseInCreation, createByTaps, startCharacter, waitForContext } from './dcss-helpers.ts';
+import { chooseInCreation, createByTaps, startCharacter, waitForContext, backToMap } from './dcss-helpers.ts';
 import { gameSheet, tapInSheet } from './sheet-helpers.ts';
 
 test.describe.configure({ timeout: 300_000 });
@@ -56,7 +56,7 @@ test('DCSS phone: descriptions fit the width, Page down scrolls a screen, item m
   expect(god.outer!.scrollWidth).toBeLessThanOrEqual(god.outer!.width + 20);
   expect(god.outer!.overflowX).toBe('hidden');
   await page.keyboard.press('Escape');
-  await waitForContext(page, 'map');
+  await backToMap(page);
 
   // An item description longer than the screen: Page down moves its own
   // scroller by about a screen (not straight to the end), Page up back.
@@ -64,6 +64,8 @@ test('DCSS phone: descriptions fit the width, Page down scrolls a screen, item m
   await waitForContext(page, 'menu');
   await page.keyboard.press('a');
   await expect(frame.locator('.ui-popup .describe-item')).toBeVisible();
+  // (The pack was a dialog; upstream's description is on the game's own screen.)
+  await expect(gameSheet(page)).toHaveCount(0);
   const before = (await popupBoxes(client)).scroller!;
   expect(before.scrollHeight).toBeGreaterThan(before.height);
   expect(before.top).toBe(0);
@@ -79,7 +81,7 @@ test('DCSS phone: descriptions fit the width, Page down scrolls a screen, item m
 
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await waitForContext(page, 'map');
+  await backToMap(page);
 
   // The equip menu (a list of items, as a dialog) has its modes, labelled with
   // the mode each switches to; switching follows the game's key help.
@@ -100,5 +102,5 @@ test('DCSS phone: descriptions fit the width, Page down scrolls a screen, item m
   await page.keyboard.press('Escape');
   await waitForContext(page, 'menu');
   await tapInSheet(page, 'Cancel');
-  await waitForContext(page, 'map');
+  await backToMap(page);
 });

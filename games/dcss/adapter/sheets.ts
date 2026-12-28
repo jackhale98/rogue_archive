@@ -261,6 +261,7 @@ function menuSheet(menu: MenuInfo, { mode, counts }: SheetNotes, pages = 1): Gam
   // What is marked takes effect at once (known-items.cc): nothing to accept.
   const quiet = !!(menu.flags & MenuFlag.QUIET_SELECT);
 
+  const shortTitle = title.replace(/:.*$/, '');
   const items: GameSheetItem[] = [];
   let group: string | undefined;
   let marked = 0;
@@ -272,7 +273,8 @@ function menuSheet(menu: MenuInfo, { mode, counts }: SheetNotes, pages = 1): Gam
         .replace(/\s+\((?:go to first|select all) with .*$/, '')
         .replace(/[\s-]+$/, '')
         .trim();
-      if (words) group = words;
+      // ("Potions" on the page of that name.)
+      if (words) group = words === shortTitle ? undefined : words;
       return;
     }
     const letter = item.hotkeys?.[0] ?? 0;
@@ -611,12 +613,18 @@ function textSheet(tracker: GameTracker): GameSheet | null {
         ],
       };
     }
-    default:
+    default: {
+      // (Lookups explain themselves first: "Describe a monster; partial names... Describe what?")
+      const lines = prompt.split('\n').map((line) => line.trim());
+      const question = lines.pop()!.replace(/:$/, '');
+      const about = lines.join(' ').trim();
       return {
         ...base,
-        title: prompt.replace(/:$/, '') || 'Type your answer',
+        title: question || 'Type your answer',
+        ...(about ? { text: [about] } : {}),
         input: field,
       };
+    }
   }
 }
 

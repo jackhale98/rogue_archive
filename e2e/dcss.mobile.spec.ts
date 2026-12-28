@@ -9,6 +9,7 @@ import {
   waitForContext,
   type DcssMapContext,
   createByTaps,
+  backToMap,
 } from './dcss-helpers.ts';
 import { gameSheet, tapInSheet } from './sheet-helpers.ts';
 
@@ -94,7 +95,7 @@ test('DCSS phone: tap through character creation, status band, contextual dock a
   await tapInSheet(page, 'Category ▶');
   await expect(sheet.getByRole('heading', { name: /^Potions/ })).toBeVisible();
   await tapInSheet(page, 'Close');
-  await waitForContext(page, 'map');
+  await backToMap(page);
 
   // Long-press fans out related actions; sliding onto one and releasing runs it.
   await chooseFromFan(page, 'Pack (i)', /Quaff/);
@@ -102,7 +103,7 @@ test('DCSS phone: tap through character creation, status band, contextual dock a
   await waitForContext(page, 'menu');
   await expect(sheet.getByRole('heading', { name: /^Drink which item/ })).toBeVisible();
   await tapInSheet(page, 'Cancel');
-  await waitForContext(page, 'map');
+  await backToMap(page);
 
   // Looking around has its own dock (not the firing one).
   await dock.getByRole('button', { name: 'Look (x)' }).tap();
@@ -110,7 +111,7 @@ test('DCSS phone: tap through character creation, status band, contextual dock a
   for (const name of ['Select (Enter)', 'Info (v)', 'Cancel (Esc)'])
     await expect(dock.getByRole('button', { name, exact: true })).toBeVisible();
   await dock.getByRole('button', { name: 'Cancel (Esc)' }).tap();
-  await waitForContext(page, 'map');
+  await backToMap(page);
 
   // The Attack latch (Ctrl + direction) shows as pressed in the lead slot until tapped again.
   await chooseFromFan(page, 'Explore (o)', /Attack without moving/);
@@ -123,7 +124,7 @@ test('DCSS phone: tap through character creation, status band, contextual dock a
 
   // Casting stays a long press away ("You don't know any spells.").
   await chooseFromFan(page, magic, /Cast a spell/);
-  await waitForContext(page, 'map');
+  await backToMap(page);
 
   // Interlevel travel (G) is a dialog with its own keys as buttons.
   if (stairs === 'Travel (G)') await dock.getByRole('button', { name: stairs }).tap();
@@ -133,7 +134,7 @@ test('DCSS phone: tap through character creation, status band, contextual dock a
   for (const name of [/^Dungeon/, /^Down the nearest/, /^Up the nearest/, /^Altars/])
     await expect(sheet.getByRole('button', { name })).toBeVisible();
   await tapInSheet(page, 'Close');
-  await waitForContext(page, 'map');
+  await backToMap(page);
 
   // Explore until a monster comes into view (dungeons are random, so this may
   // not happen within the tries): the dock then turns into the combat dock.

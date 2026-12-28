@@ -95,6 +95,12 @@ export async function waitForContext(page: Page, context: string, timeout = 120_
     .toBe(context);
 }
 
+/** The map, with no dialog in front of it: keys reach the game again. */
+export async function backToMap(page: Page): Promise<void> {
+  await waitForContext(page, 'map');
+  await expect(page.locator('dialog.game-sheet[open]')).toHaveCount(0);
+}
+
 /** Opens DCSS and starts a new character from the start screen. */
 export async function startCharacter(page: Page, name: string): Promise<void> {
   await page.goto('?debug=1#/play/dcss');
@@ -131,7 +137,17 @@ export async function createByTaps(page: Page): Promise<void> {
     // (The context can still read "start" for a moment after the last choice.)
     if ((await dcssContext(page)) === 'start' && (await options.first().isVisible())) {
       const before = (await options.allTextContents()).join();
-      await chooseInCreation(page, options.first());
+      // (The last screen can go between the two taps.)
+      await options
+        .first()
+        .tap({ timeout: 5000 })
+        .catch(() => undefined);
+      await page.waitForTimeout(250);
+      if ((await dcssContext(page)) === 'start')
+        await options
+          .first()
+          .tap({ timeout: 5000 })
+          .catch(() => undefined);
       // Until DCSS has taken the choice the same step stays on screen.
       await expect.poll(async () => (await options.allTextContents()).join() !== before).toBe(true);
     }
