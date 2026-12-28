@@ -161,6 +161,8 @@ class AngbandAdapter implements GameAdapter {
   #grid: Grid | null = null;
   #tiles: Uint16Array | null = null;
   #state: AngbandState | null = null;
+  /** Times the game has stopped to wait for input: grows with each key it has acted on. */
+  #waits = 0;
   #palette: string[] = [];
   #context: AngbandContext | null = null;
   #layoutSignature = '';
@@ -451,18 +453,25 @@ class AngbandAdapter implements GameAdapter {
     };
   }
 
+  /**
+   * Closes whatever is open, one Escape (or Enter, at a -more-) at a time, until
+   * Angband waits for a map command. Each key waits for Angband's answer to the
+   * last one, so that none is left over for the map.
+   */
+  async #toMap(): Promise<boolean> {
+    for (let i = 0; i < 40; i++) {
+      if (this.#state?.waiting && this.#state.command) return true;
+      const before = this.#waits;
+      this.#send([keyEvent(this.#context === 'more' ? KC.ENTER : KC.ESCAPE)]);
+      await waitUntil(() => this.#waits !== before, 3000, 'Closing a menu').catch(() => {});
+    }
+    return false;
+  }
+
   /** Save and leave: Angband's own save (Ctrl-S), from the map, then wait for "Saving game... done.". */
   async exitWith(optionId: string): Promise<void> {
     if (optionId !== 'save') return;
-    for (let i = 0; i < 12 && this.#context !== 'map' && this.#context !== 'store'; i++) {
-      if (this.#context !== 'busy') this.#send([keyEvent(this.#context === 'more' ? KC.ENTER : KC.ESCAPE)]);
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-    if (this.#context === 'store') {
-      this.#send([keyEvent(KC.ESCAPE)]);
-      await waitUntil(() => this.#context === 'map', 5000, 'Leaving the store');
-    }
-    if (this.#context !== 'map') throw new Error('Angband is not ready for a command.');
+    if (!(await this.#toMap())) throw new Error('Angband is not ready for a command.');
     this.#send([keyEvent(19)]);
     await waitUntil(
       () => {
@@ -577,6 +586,7 @@ class AngbandAdapter implements GameAdapter {
         this.#grid = grid;
         this.#tiles = message.tiles;
         this.#state = parseState(message.state);
+        if (this.#state.waiting) this.#waits++;
         this.debug.state = this.#state;
         this.debug.inGame = this.#state.inGame;
         const player = playerCell(this.#state);
@@ -737,7 +747,7 @@ class AngbandAdapter implements GameAdapter {
     const inMap = !!state?.inGame && this.#context !== 'store';
     if (!presentation?.compact) {
       this.#setBand(null);
-      const covered = !!state && !!mapOverlay(grid, state);
+      const covered = !!state?.over && this.#context !== 'map';
       if (!this.#tiledNow || !inMap || covered || !state) {
         renderer.setViews([fittedView('screen', whole, { x: 0, y: 0, width, height })]);
         return;
@@ -776,7 +786,8 @@ class AngbandAdapter implements GameAdapter {
       return;
     }
     const insets = presentation.insets;
-    const bandHeight = this.#setBand(inMap && state ? state : null);
+    const page = !inMap || !state || (state.page && this.#context !== 'map');
+    const bandHeight = this.#setBand(page ? null : state);
     // Without the band, full-screen pages start below the shell's tools when they
     // are above the game (an upright phone), so nothing drawn is under them.
     const mount = this.#mount;
@@ -792,9 +803,8 @@ class AngbandAdapter implements GameAdapter {
     // Full-screen text (the savefile menu, character creation, stores): the
     // whole screen fitted (pinch to zoom); its choices are also large buttons in the dock.
     const overlay = inMap && state && this.#context !== 'map' ? mapOverlay(grid, state) : null;
-    // A page drawn over the whole map (the character sheet, knowledge menus) is shown as
-    // a page too: cropped to the map it would lose its left columns.
-    const page = !inMap || !state || (!!overlay && overlay.width >= 0.8 * (grid.cols - state.colMap));
+    // A page (the character sheet, knowledge, options) hides the map and the sidebar:
+    // it is shown whole too, not cropped to the map.
     this.#showingPage = page;
     if (page) {
       renderer.setViews([this.#pageView(usedRect(grid), area)]);

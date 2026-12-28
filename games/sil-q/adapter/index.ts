@@ -152,6 +152,8 @@ class SilAdapter implements GameAdapter {
   #mount: HTMLElement | null = null;
   #grid: Grid | null = null;
   #state: SilState | null = null;
+  /** Times the game has stopped to wait for a key: grows with each key it has acted on. */
+  #waits = 0;
   #palette: string[] = [];
   #context: SilContext | null = null;
   #layoutSignature = '';
@@ -364,14 +366,25 @@ class SilAdapter implements GameAdapter {
     };
   }
 
+  /**
+   * Closes whatever is open, one Escape (or Space, at a -more-) at a time, until
+   * Sil waits for a map command. Each key waits for Sil's answer to the last
+   * one: at the map, one Escape too many opens the main menu.
+   */
+  async #toMap(): Promise<boolean> {
+    for (let i = 0; i < 40; i++) {
+      if (this.#state?.waiting && this.#state.command) return true;
+      const before = this.#waits;
+      this.#send([this.#context === 'more' ? 32 : 27]);
+      await waitUntil(() => this.#waits !== before, 3000, 'Closing a menu').catch(() => {});
+    }
+    return false;
+  }
+
   /** Save and leave: Sil's own save (Ctrl+S), from the map, then wait for "Saving game... done.". */
   async exitWith(optionId: string): Promise<void> {
     if (optionId !== 'save') return;
-    for (let i = 0; i < 12 && this.#context !== 'map'; i++) {
-      if (this.#context !== 'busy') this.#send([this.#context === 'more' ? 32 : 27]);
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-    if (this.#context !== 'map') throw new Error('Sil-Q is not ready for a command.');
+    if (!(await this.#toMap())) throw new Error('Sil-Q is not ready for a command.');
     const top = () => this.debug.rowText(0);
     this.#send(this.#commandKeys([19]));
     await waitUntil(
@@ -483,6 +496,7 @@ class SilAdapter implements GameAdapter {
         this.#grid = grid;
         this.#terrain = message.terrain ?? null;
         this.#state = parseState(message.state);
+        if (this.#state.waiting) this.#waits++;
         this.debug.state = this.#state;
         this.debug.inDungeon = this.#state.inDungeon;
         const player = playerCell(this.#state);
@@ -581,7 +595,8 @@ class SilAdapter implements GameAdapter {
       this.#opening = null;
     }
     // Lettered choices: on title and creation screens anywhere, in menus within the list.
-    const overlay = grid && (context === 'menu' || context === 'item') ? mapOverlay(grid) : null;
+    const overlay =
+      grid && state && (context === 'menu' || context === 'item') ? mapOverlay(grid, state) : null;
     let choices =
       grid && (context === 'title' || context === 'death' || context === 'menu' || context === 'item')
         ? screenChoices(grid, overlay ?? undefined)
@@ -701,14 +716,15 @@ class SilAdapter implements GameAdapter {
 
   /** Text drawn over the map (a menu, a list), lifted into a sheet over the dimmed map. */
   #sheetOver(map: View, area: Rect, grid: Grid, dpr: number, views: View[]): void {
-    const overlay = mapOverlay(grid);
+    const overlay = this.#state ? mapOverlay(grid, this.#state) : null;
     if (!overlay || this.#context === 'map') return;
     const margin = Math.round(8 * dpr);
     map.dim = 0.62;
+    const left = Math.max(0, overlay.x - 1);
     const src = {
-      x: Math.max(0, overlay.x - 1),
+      x: left,
       y: overlay.y,
-      width: Math.min(grid.cols, overlay.width + 2),
+      width: Math.min(grid.cols, overlay.x + overlay.width + 1) - left,
       height: overlay.height,
     };
     views.push(
@@ -736,7 +752,10 @@ class SilAdapter implements GameAdapter {
     const dpr = renderer.dpr;
     const whole: Rect = { x: 0, y: 0, width: grid.cols, height: grid.rows };
     const presentation = this.#presentation;
-    const tiled = this.#tiled();
+    // A page (the character sheet, abilities, smithing, options) hides the map
+    // and the sidebar: it is shown whole, not cropped to the map.
+    const page = !!this.#state?.page && this.#context !== 'map';
+    const tiled = !page && this.#tiled();
     if (!presentation?.compact) {
       this.#setBand(null);
       if (!tiled) {
@@ -778,7 +797,7 @@ class SilAdapter implements GameAdapter {
     }
     const state = this.#state;
     const insets = presentation.insets;
-    const bandHeight = this.#setBand(state?.inDungeon ? state : null);
+    const bandHeight = this.#setBand(state?.inDungeon && !page ? state : null);
     // Without the band, full-screen pages start below the shell's tools when they
     // are above the game (an upright phone), so nothing drawn is under them.
     const mount = this.#mount;
@@ -793,7 +812,7 @@ class SilAdapter implements GameAdapter {
     };
     // Full-screen text (title, character creation, the tombstone): the part
     // of the screen in use, fitted; its choices are also large buttons in the dock.
-    if (!state?.inDungeon || this.#context === 'title') {
+    if (!state?.inDungeon || this.#context === 'title' || page) {
       renderer.setViews([fittedView('screen', usedRect(grid), area)]);
       return;
     }

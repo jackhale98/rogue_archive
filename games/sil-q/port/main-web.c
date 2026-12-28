@@ -111,6 +111,19 @@ enum
     ST_ICON_ALERT_CHAR,
     ST_ICON_GLOW_ATTR,
     ST_ICON_GLOW_CHAR,
+    /* Waiting for a map command (inkey_flag, which only request_command
+     * sets), and how many saved screens lie under this one (character_icky:
+     * a menu, a list or a page is open). */
+    ST_COMMAND,
+    ST_SCREENS,
+    /* With a screen open: where it differs from the map it covers, below the
+     * prompt line (x, y, width, height; 0 wide if nowhere), and whether it is
+     * a page (the sidebar is gone too) rather than a list over the map. */
+    ST_OVER_X,
+    ST_OVER_Y,
+    ST_OVER_WIDTH,
+    ST_OVER_HEIGHT,
+    ST_PAGE,
     ST_FIELDS
 };
 static int state[ST_FIELDS];
@@ -349,6 +362,47 @@ static void read_context(void)
         }
 }
 
+/* What is drawn over the map: the cells that differ from the screen the
+ * game saved before opening a menu, a list or a page. Reads only. */
+static void read_screens(void)
+{
+    term *t = &data.t;
+    int left = cols, right = -1, top = rows, bottom = -1;
+    int sidebar = 0, kept = 0;
+
+    state[ST_COMMAND] = (waiting && inkey_flag) ? 1 : 0;
+    state[ST_SCREENS] = character_icky;
+    state[ST_OVER_X] = state[ST_OVER_Y] = 0;
+    state[ST_OVER_WIDTH] = state[ST_OVER_HEIGHT] = 0;
+    state[ST_PAGE] = 0;
+    if (!state[ST_IN_DUNGEON] || character_icky <= 0 || !t->scr || !t->mem)
+        return;
+    for (int y = ROW_MAP; y < rows; y++)
+        for (int x = 0; x < cols; x++)
+        {
+            bool same = t->scr->a[y][x] == t->mem->a[y][x] && t->scr->c[y][x] == t->mem->c[y][x];
+            if (x < COL_MAP && t->mem->c[y][x] != ' ' && t->mem->c[y][x] != 0)
+            {
+                sidebar++;
+                kept += same;
+            }
+            if (same)
+                continue;
+            left = MIN(left, x);
+            right = MAX(right, x);
+            top = MIN(top, y);
+            bottom = MAX(bottom, y);
+        }
+    if (right < 0)
+        return;
+    state[ST_OVER_X] = left;
+    state[ST_OVER_Y] = top;
+    state[ST_OVER_WIDTH] = right - left + 1;
+    state[ST_OVER_HEIGHT] = bottom - top + 1;
+    /* Letters of a page can fall on the same ones of the sidebar. */
+    state[ST_PAGE] = kept * 4 < sidebar ? 1 : 0;
+}
+
 static void present(void)
 {
     /* character_dungeon stays set at the title menu after a game ends. */
@@ -365,6 +419,7 @@ static void present(void)
     state[ST_MSG_COUNT] = message_num();
     state[ST_WAITING] = waiting ? 1 : 0;
     read_context();
+    read_screens();
     if (character_generated)
         send_messages();
     state[ST_GRAPHICS] = graphics ? 1 : 0;
@@ -384,13 +439,20 @@ static void send_palette(void)
     ra_palette(&angband_color_table[0][0], 256);
 }
 
-/* Moves queued keys into the term's key queue. */
+/*
+ * Moves queued keys into the term's key queue. Escape goes in as a back-quote,
+ * which inkey() turns into Escape: pref-gcu.prf has macros for terminals whose
+ * arrow keys start with Escape, so on Escape itself the game would wait half a
+ * second for the rest of one. (The macro editor reads keys as they are.)
+ */
 static bool take_keys(void)
 {
     bool any = FALSE;
     int key;
     while ((key = ra_poll_key()) != 0)
     {
+        if (key == ESCAPE && !inkey_base)
+            key = '`';
         Term_keypress(key);
         any = TRUE;
     }

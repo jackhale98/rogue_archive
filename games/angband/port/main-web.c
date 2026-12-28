@@ -39,6 +39,7 @@
 #include "ui-birth.h"
 #include "ui-display.h"
 #include "ui-game.h"
+#include "ui-input.h"
 #include "ui-map.h"
 #include "ui-output.h"
 #include "ui-prefs.h"
@@ -125,6 +126,19 @@ enum
 	ST_IS_DEAD,
 	/* A character is loaded or being created (character_generated). */
 	ST_GENERATED,
+	/* Waiting for a map command (inkey_flag, which only textui_get_command
+	 * sets), and how many saved screens lie under this one
+	 * (screen_save_depth: a menu, a list or a page is open). */
+	ST_COMMAND,
+	ST_SCREENS,
+	/* With a screen open: where it differs from the map it covers, below the
+	 * prompt line (x, y, width, height; 0 wide if nowhere), and whether it is
+	 * a page (the sidebar is gone too) rather than a list over the map. */
+	ST_OVER_X,
+	ST_OVER_Y,
+	ST_OVER_WIDTH,
+	ST_OVER_HEIGHT,
+	ST_PAGE,
 	ST_FIELDS
 };
 static int state[ST_FIELDS];
@@ -313,6 +327,46 @@ static void read_context(void)
 		}
 }
 
+/* What is drawn over the map: the cells that differ from the first screen
+ * the game saved (the map), before opening menus, lists or pages. Reads only. */
+static void read_screens(void)
+{
+	term *t = &data.t;
+	term_win *map = t->mem;
+	int left = cols, right = -1, top = rows, bottom = -1;
+	int sidebar = 0, kept = 0;
+
+	state[ST_COMMAND] = (waiting && inkey_flag) ? 1 : 0;
+	state[ST_SCREENS] = screen_save_depth;
+	if (!state[ST_IN_GAME] || screen_save_depth <= 0 || !t->scr || !map)
+		return;
+	while (map->next)
+		map = map->next;
+	for (int y = MAX(1, state[ST_ROW_MAP]); y < rows; y++)
+		for (int x = 0; x < cols; x++) {
+			bool same = t->scr->a[y][x] == map->a[y][x] && t->scr->c[y][x] == map->c[y][x];
+			if (x < state[ST_COL_MAP] && map->c[y][x] != L' ' && map->c[y][x] != 0) {
+				sidebar++;
+				kept += same;
+			}
+			if (same)
+				continue;
+			left = MIN(left, x);
+			right = MAX(right, x);
+			top = MIN(top, y);
+			bottom = MAX(bottom, y);
+		}
+	if (right < 0)
+		return;
+	state[ST_OVER_X] = left;
+	state[ST_OVER_Y] = top;
+	state[ST_OVER_WIDTH] = right - left + 1;
+	state[ST_OVER_HEIGHT] = bottom - top + 1;
+	/* Letters of a page can fall on the same ones of the sidebar. Without a
+	 * sidebar, a page is as wide as the screen. */
+	state[ST_PAGE] = (sidebar ? kept * 4 < sidebar : (right - left + 1) * 10 >= cols * 8) ? 1 : 0;
+}
+
 static void present(void)
 {
 	bool have_player = player && player->upkeep;
@@ -341,6 +395,7 @@ static void present(void)
 		state[ST_PLAYER_X] = player->grid.x;
 		state[ST_PLAYER_Y] = player->grid.y;
 		read_context();
+		read_screens();
 	}
 	if (character_generated)
 		send_messages();

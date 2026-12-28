@@ -4,7 +4,7 @@
  * with each frame, and what the game is waiting for (from that snapshot and
  * the prompts Angband prints, mostly on the top line).
  */
-import { findText, rowText, type Grid, type Rect } from '@rogue-archive/term-view';
+import { rowText, type Grid, type Rect } from '@rogue-archive/term-view';
 import type { AngbandContext } from './input.ts';
 
 export interface AngbandState {
@@ -48,6 +48,14 @@ export interface AngbandState {
   isDead: boolean;
   /** A character is loaded or being created. */
   generated: boolean;
+  /** Waiting for a map command: nothing is open and nothing is asked. */
+  command: boolean;
+  /** Saved screens under this one: a menu, a list or a page is open. */
+  screens: number;
+  /** What is drawn over the map (screen cells below the prompt line), if anything. */
+  over: Rect | null;
+  /** It is a page (drawn over the sidebar too), not a list over the map. */
+  page: boolean;
 }
 
 const UNDER_FEATURE = ['none', 'down', 'up', 'shop'] as const;
@@ -88,6 +96,10 @@ export function parseState(raw: Int32Array): AngbandState {
     mouseMovement: at(29) !== 0,
     isDead: at(30) !== 0,
     generated: at(31) !== 0,
+    command: at(32) !== 0,
+    screens: at(33),
+    over: at(36) > 0 ? { x: at(34), y: at(35), width: at(36), height: at(37) } : null,
+    page: at(38) !== 0,
   };
 }
 
@@ -104,14 +116,28 @@ export function playerCell(state: AngbandState): { x: number; y: number } | null
   return { x: state.playerX - state.offsetX + state.colMap, y: state.playerY - state.offsetY + state.rowMap };
 }
 
-/** Text drawn over the map (a menu, list or description), if any. */
+/**
+ * What the game has drawn over the map (a list, a description, a page), if
+ * anything: the cells that differ from the screen it saved, without the blank
+ * margins (lists blank the rest of their lines).
+ */
 export function mapOverlay(grid: Grid, state: AngbandState): Rect | null {
-  const text = findText(grid, mapRect(grid, state), 2);
-  if (!text) return null;
-  // Lists label each line "a) " before the text proper ("a) 3 Rations": the
-  // first word found is "Rations", five columns after "a").
-  const x = Math.max(state.colMap, text.x - 6);
-  return { x, y: text.y, width: text.x + text.width - x, height: text.height };
+  const over = state.over;
+  if (!over) return null;
+  let left = Infinity;
+  let right = -Infinity;
+  let top = Infinity;
+  let bottom = -Infinity;
+  for (let y = over.y; y < Math.min(grid.rows, over.y + over.height); y++)
+    for (let x = over.x; x < Math.min(grid.cols, over.x + over.width); x++) {
+      const code = grid.cells[(y * grid.cols + x) * 2]!;
+      if (code === 32 || code === 0) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+  return right < 0 ? null : { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
 }
 
 export interface Choice {
@@ -242,6 +268,9 @@ export function isDeathMenu(grid: Grid): boolean {
 
 export function detectContext(grid: Grid, state: AngbandState): AngbandContext {
   if (!state.waiting) return 'busy';
+  // The game says when it waits for a map command; whatever else it waits for
+  // is a prompt, a menu or a page, however little of it is recognised here.
+  if (state.command) return 'map';
   const top = rowText(grid, 0);
   if (saveMenu(grid)) return 'select';
   // Retiring (or committing suicide) asks for '@' after its yes/no question.
@@ -261,8 +290,7 @@ export function detectContext(grid: Grid, state: AngbandState): AngbandContext {
   if (!state.inGame) return textField ? 'text' : isDeathMenu(grid) ? 'death' : 'birth';
   if (isStore(grid)) return textField ? 'text' : 'store';
   if (textField) return 'text';
-  if (mapOverlay(grid, state)) return 'menu';
-  return 'map';
+  return 'menu';
 }
 
 export type StatusTone = 'good' | 'info' | 'warn' | 'bad';

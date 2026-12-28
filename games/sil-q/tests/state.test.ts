@@ -48,7 +48,7 @@ function grid(lines: string[], cursor?: Grid['cursor']): Grid {
 
 const state = (fields: Partial<Record<number, number>>) => {
   // Defaults as the port sends them for an ordinary character: no song, fed, light that does not burn out.
-  const raw = new Int32Array(38);
+  const raw = new Int32Array(50);
   raw[14] = raw[15] = 100;
   raw[16] = 3000;
   raw[24] = 2;
@@ -57,7 +57,11 @@ const state = (fields: Partial<Record<number, number>>) => {
   for (const [i, v] of Object.entries(fields)) raw[Number(i)] = v!;
   return parseState(raw);
 };
-const inDungeon = state({ 0: 1, 1: 20, 2: 28, 5: 1, 6: 40, 7: 10, 8: 0, 9: 0, 11: 1 });
+const DUNGEON = { 0: 1, 1: 20, 2: 28, 5: 1, 6: 40, 7: 10, 8: 0, 9: 0, 11: 1 };
+/** Waiting for a map command (ST_COMMAND). */
+const inDungeon = state({ ...DUNGEON, 43: 1 });
+/** Waiting for something else: a prompt, a menu, a page. */
+const asking = state(DUNGEON);
 
 // Screens as the game draws them (from the conformance harness's output).
 const TITLE = grid([
@@ -232,7 +236,7 @@ describe('Sil-Q state', () => {
     expect(detectContext(TITLE, waitingTitle)).toBe('title');
     expect(detectContext(grid(MAP), inDungeon)).toBe('map');
     const top = (text: string, cursor?: Grid['cursor']) =>
-      detectContext(grid([text, ...MAP.slice(1)], cursor), inDungeon);
+      detectContext(grid([text, ...MAP.slice(1)], cursor), asking);
     expect(top('The Orc skirmisher hits you. -more-')).toBe('more');
     expect(top('Are you sure you want to step on the trap? [y/n]')).toBe('yesno');
     expect(top("Direction ('f' for closest, '*' to choose a target, ESC to cancel)? ")).toBe('aim');
@@ -248,8 +252,31 @@ describe('Sil-Q state', () => {
       'nameless                       a) 3 Fragments of Lembas',
       '                               b) 2 Wooden Torches (2000 turns)',
     ]);
-    // The list, its "a) " labels included.
-    expect(mapOverlay(list)).toMatchObject({ x: 30, y: 1, height: 2 });
+    // The list, its "a) " labels included, without the blanks it cleared beside it.
+    const open = state({ ...DUNGEON, 44: 1, 45: 29, 46: 1, 47: 51, 48: 3 });
+    expect(mapOverlay(list, open)).toEqual({ x: 31, y: 1, width: 32, height: 2 });
+    expect(mapOverlay(list, inDungeon)).toBeNull();
+  });
+
+  it('takes a pack of monster letters for the map: the game says it waits for a command', () => {
+    const packs = [
+      ...MAP.slice(0, 4),
+      '                          ###########',
+      '                          #.CCCC....#',
+      '                          #.@CCC.ooo#',
+    ];
+    expect(detectContext(grid(packs), inDungeon)).toBe('map');
+    // The same screen while a page or prompt is open is not the map, whatever is drawn.
+    expect(detectContext(grid(packs), asking)).toBe('menu');
+  });
+
+  it('knows pages with little or no text (the skills list, an empty file)', () => {
+    const page = { 44: 1, 45: 0, 46: 1, 47: 80, 48: 23, 49: 1 };
+    const skills = grid(['', ' Skills', '', ' a) Melee', ' b) Archery']);
+    const abilities = state({ ...DUNGEON, ...page });
+    expect(abilities).toMatchObject({ page: true, screens: 1 });
+    expect(detectContext(skills, abilities)).toBe('menu');
+    expect(detectContext(grid([...Array(22).fill(''), ' (press ESC to exit)']), abilities)).toBe('menu');
   });
 });
 
@@ -530,7 +557,7 @@ describe('the start and end of a game by touch', () => {
   it("answers the '@' verification of killing the character with a button", () => {
     const top = "Please verify ABORTING by typing the '@' sign: ";
     const screen = grid([top, ...Array(23).fill('')], { x: top.length, y: 0, visible: true });
-    expect(detectContext(screen, inDungeon)).toBe('verify');
+    expect(detectContext(screen, asking)).toBe('verify');
     const layout = actions(controlsFor('verify', { hp: 1, maxHp: 1, run: false }));
     expect(layout.map((action) => action.command)).toEqual([`${CHOOSE}@`, 'cancel']);
     expect(SIL_COMMANDS.find((command) => command.id === 'suicide')?.keys).toEqual(['Q'.charCodeAt(0)]);

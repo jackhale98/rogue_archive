@@ -56,7 +56,7 @@ function grid(lines: string[], cursor?: Grid['cursor']): Grid {
 }
 
 const raw = (fields: Partial<Record<number, number>>) => {
-  const values = new Int32Array(32);
+  const values = new Int32Array(39);
   values[10] = 13;
   values[11] = 1;
   values[13] = 1;
@@ -65,9 +65,11 @@ const raw = (fields: Partial<Record<number, number>>) => {
   return values;
 };
 /** A Human Warrior in the town, as the conformance replay prints it (state 1 20 20 0 0 0 32 1 0 0 13 1 5 1 ...). */
-const inTown = parseState(
-  raw({ 0: 1, 1: 20, 2: 20, 6: 32, 7: 1, 12: 5, 15: 1, 16: 140, 18: 1, 20: 2, 31: 1 }),
-);
+const TOWN_STATE = { 0: 1, 1: 20, 2: 20, 6: 32, 7: 1, 12: 5, 15: 1, 16: 140, 18: 1, 20: 2, 31: 1 };
+/** Waiting for a map command (ST_COMMAND). */
+const inTown = parseState(raw({ ...TOWN_STATE, 32: 1 }));
+/** Waiting for something else: a prompt, a menu, a page. */
+const asking = parseState(raw(TOWN_STATE));
 const notInGame = parseState(raw({ 31: 1 }));
 
 const key = (k: string, extra: Partial<Extract<GameInput, { type: 'key' }>> = {}) =>
@@ -168,7 +170,7 @@ describe('context detection', () => {
       ['You see a squint-eyed rogue (unhurt, asleep), 4 S, 0 E.', 'targeting'],
       ['Buy a Ration of Food? [ESC, any other key to accept]', 'more'],
     ];
-    for (const [top, context] of cases) expect(detectContext(grid(withTop(top)), inTown), top).toBe(context);
+    for (const [top, context] of cases) expect(detectContext(grid(withTop(top)), asking), top).toBe(context);
   });
 
   it('pages waiting for any key, by their bottom line', () => {
@@ -188,10 +190,24 @@ describe('context detection', () => {
       'Rookie       b) a Potion of Berserk Strength      0.4 lb',
       ...TOWN.slice(3),
     ];
-    expect(detectContext(grid(list), inTown)).toBe('item');
-    expect(mapOverlay(grid(list), inTown)).toMatchObject({ x: 13, y: 1 });
+    const open = parseState(raw({ ...TOWN_STATE, 33: 1, 34: 13, 35: 1, 36: 67, 37: 3 }));
+    expect(detectContext(grid(list), open)).toBe('item');
+    expect(mapOverlay(grid(list), open)).toMatchObject({ x: 13, y: 1, height: 3 });
+    expect(detectContext(grid(['', ...list.slice(1)]), open)).toBe('menu');
     expect(detectContext(grid(TOWN), inTown)).toBe('map');
+    expect(mapOverlay(grid(TOWN), inTown)).toBeNull();
     expect(detectContext(grid(TOWN), { ...inTown, waiting: false })).toBe('busy');
+  });
+
+  it('a pack of monster letters is the map: the game says it waits for a command', () => {
+    const swarm = [
+      ...TOWN.slice(0, 5),
+      '                          #.SSSSSS.....#',
+      '                          #.SSS@SS..###',
+      '                          #...SSS.....#',
+    ];
+    expect(detectContext(grid(swarm), inTown)).toBe('map');
+    expect(detectContext(grid(swarm), asking)).toBe('menu');
   });
 
   it('a store', () => {
@@ -206,7 +222,7 @@ describe('context detection', () => {
       " Press '?' for help.                                  Gold Remaining:       140",
     ]);
     expect(isStore(store)).toBe(true);
-    expect(detectContext(store, inTown)).toBe('store');
+    expect(detectContext(store, asking)).toBe('store');
     expect(screenChoices(store)).toEqual([
       { key: 'a', label: 'a Mushroom of Stoneskin {unseen}' },
       { key: 'c', label: '40 Rations of Food' },
@@ -396,7 +412,7 @@ describe('the start and end of a game by touch', () => {
   it("answers the '@' verification of retiring with a button", () => {
     const top = "Please verify RETIRING THIS CHARACTER by typing the '@' sign: ";
     const screen = grid([top], { x: top.length, y: 0, visible: true });
-    expect(detectContext(screen, inTown)).toBe('verify');
+    expect(detectContext(screen, asking)).toBe('verify');
     expect(ids(controlsFor('verify', base))).toEqual([`${CHOOSE}@`, 'cancel']);
   });
 

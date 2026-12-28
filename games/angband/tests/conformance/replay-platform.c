@@ -55,7 +55,7 @@ static unsigned int rng_hash(void)
 static uint8_t last_cells[160 * 64 * 2];
 static uint16_t last_tiles[160 * 64 * 2];
 static int last_cols = 0, last_rows = 0, last_cx = 0, last_cy = 0, last_cursor = 0;
-static int last_state[64];
+static int last_state[128];
 static int last_state_len = 0;
 
 time_t time(time_t *t)
@@ -130,7 +130,7 @@ void ra_present(const uint8_t *cells, const uint16_t *tile_cells, int cols, int 
 	last_cx = cx;
 	last_cy = cy;
 	last_cursor = cursor;
-	last_state_len = stateLen < 64 ? stateLen : 64;
+	last_state_len = stateLen < 128 ? stateLen : 128;
 	memcpy(last_state, state, sizeof(int) * last_state_len);
 	if (getenv("RA_REPLAY_TRACE"))
 		printf("-- present rng %08x\n", rng_hash());

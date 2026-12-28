@@ -4,7 +4,7 @@
  * with each frame, and what the game is waiting for (from that snapshot and
  * the prompts Sil prints on the top line).
  */
-import { findText, rowText, type Grid, type Rect } from '@rogue-archive/term-view';
+import { rowText, type Grid, type Rect } from '@rogue-archive/term-view';
 import { SONG_NAMES, type SilContext } from './input.ts';
 
 /** Screen layout (defines.h): message line, sidebar, map, status line. */
@@ -62,6 +62,14 @@ export interface SilState {
   /** The alert and glow icons' tiles (attr, char as the game maps them). */
   iconAlert: { attr: number; char: number };
   iconGlow: { attr: number; char: number };
+  /** Waiting for a map command: nothing is open and nothing is asked. */
+  command: boolean;
+  /** Saved screens under this one: a menu, a list or a page is open. */
+  screens: number;
+  /** What is drawn over the map (screen cells below the prompt line), if anything. */
+  over: Rect | null;
+  /** It is a page (drawn over the sidebar too), not a list over the map. */
+  page: boolean;
 }
 
 /** SNG_NOTHING: no song. */
@@ -118,6 +126,11 @@ export function parseState(raw: Int32Array): SilState {
     graphics: (raw[38] ?? 0) !== 0,
     iconAlert: { attr: raw[39] ?? 0, char: raw[40] ?? 0 },
     iconGlow: { attr: raw[41] ?? 0, char: raw[42] ?? 0 },
+    command: (raw[43] ?? 0) !== 0,
+    screens: raw[44] ?? 0,
+    over:
+      (raw[47] ?? 0) > 0 ? { x: raw[45] ?? 0, y: raw[46] ?? 0, width: raw[47]!, height: raw[48] ?? 1 } : null,
+    page: (raw[49] ?? 0) !== 0,
   };
 }
 
@@ -204,14 +217,28 @@ export function playerCell(state: SilState): { x: number; y: number } | null {
   return { x: state.playerX - state.panelX + COL_MAP, y: state.playerY - state.panelY + ROW_MAP };
 }
 
-/** Text drawn over the map (a menu, list or description), if any, with its "a) " labels. */
-export function mapOverlay(grid: Grid): Rect | null {
-  const text = findText(grid, mapRect(grid), 2);
-  if (!text) return null;
-  // Lists label each line "a) " before the text proper.
-  // ("a) 3 Fragments": the word found is "Fragments", six columns after "a").
-  const x = Math.max(COL_MAP, text.x - 6);
-  return { x, y: text.y, width: text.x + text.width - x, height: text.height };
+/**
+ * What the game has drawn over the map (a list, a description, a page), if
+ * anything: the cells that differ from the screen it saved, without the blank
+ * margins (lists blank the rest of their lines).
+ */
+export function mapOverlay(grid: Grid, state: SilState): Rect | null {
+  const over = state.over;
+  if (!over) return null;
+  let left = Infinity;
+  let right = -Infinity;
+  let top = Infinity;
+  let bottom = -Infinity;
+  for (let y = over.y; y < Math.min(grid.rows, over.y + over.height); y++)
+    for (let x = over.x; x < Math.min(grid.cols, over.x + over.width); x++) {
+      const code = grid.cells[(y * grid.cols + x) * 2]!;
+      if (code === 32 || code === 0) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+  return right < 0 ? null : { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
 }
 
 export interface Choice {
@@ -337,6 +364,9 @@ const TARGETING = /\[[^\]]*(<dir>|\(t\)arget|\(m\)anual|ESC)[^\]]*\]\s*$/;
 
 export function detectContext(grid: Grid, state: SilState): SilContext {
   if (!state.waiting) return 'busy';
+  // The game says when it waits for a map command; whatever else it waits for
+  // is a prompt, a menu or a page, however little of it is recognised here.
+  if (state.command) return 'map';
   const top = rowText(grid, 0);
   // Look/target first: its prompt can carry a "-more-" of its own (Space shows more).
   if (TARGETING.test(top.trimEnd())) return 'targeting';
@@ -351,6 +381,5 @@ export function detectContext(grid: Grid, state: SilState): SilContext {
   if (!state.inDungeon) return isLoadPrompt(grid) ? 'load' : isDeathMenu(grid) ? 'death' : 'title';
   // A text field (inscriptions, notes, quantities): the cursor waits on the prompt line.
   if (grid.cursor?.visible && grid.cursor.y === 0 && top.trim().length > 0) return 'text';
-  if (mapOverlay(grid)) return 'menu';
-  return 'map';
+  return 'menu';
 }

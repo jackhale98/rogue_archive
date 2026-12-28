@@ -78,7 +78,9 @@ CPPFLAGS=(
   -Dinit_gcu=init_web
   -Dhelp_gcu=help_web
 )
-CFLAGS=(-O2 -w -std=gnu17)
+# Assertions name their source file: without the checkout's path, so that the
+# build is the same wherever it is made.
+CFLAGS=(-O2 -w -std=gnu17 "-ffile-prefix-map=$SRC/=")
 
 rm -rf "$OBJ" && mkdir -p "$OBJ"
 objects=()
