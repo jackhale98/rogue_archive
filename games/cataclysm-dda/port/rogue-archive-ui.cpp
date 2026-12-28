@@ -18,6 +18,9 @@
 //   draw_item_info, scrollable_text    texts to read
 //   game::inventory_item_menu          the item a menu of actions is about
 //   main_menu::opening_screen          the main menu (rogue-archive-web.cpp)
+//   ImGui::Begin                       (display only) the note while time
+//                                      passes, out of the way where the page
+//                                      shows it itself
 //
 // An answer goes back as if the player had pressed the key: an action of the
 // keybinding context the game waits in (ra_answer_action, used for every
@@ -32,6 +35,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -42,6 +46,7 @@
 
 #include "action.h"
 #include "avatar.h"
+#include "cata_imgui.h"
 #include "cata_utility.h"
 #include "bodypart.h"
 #include "color.h"
@@ -67,6 +72,7 @@
 #include "vehicle.h"
 #include "vpart_position.h"
 #include "worldfactory.h"
+#include "third-party/imgui/imgui.h"
 
 #include "rogue-archive.h"
 
@@ -151,14 +157,34 @@ size_t digest_of( const uilist &menu )
 }
 
 
-/** The key event a player would send for an action: the first one bound to it that fits. */
+/** What a key types: nothing (0: Esc, an arrow), a character (1) or a letter (2). */
+int types( const input_event &event )
+{
+    const int key = event.get_first_input();
+    if( ( key >= 'a' && key <= 'z' ) || ( key >= 'A' && key <= 'Z' ) ) {
+        return 2;
+    }
+    return key >= ' ' && key < 0x7f ? 1 : 0;
+}
+
+/**
+ * The key event a player would send for an action. Several screens look at the
+ * character typed before the action it stands for, and take it for one of
+ * their entries (q for the item with that letter, not for Back): so, of the
+ * keys bound to it that fit, the first that types nothing if there is one,
+ * and a letter only if there is no other.
+ */
 input_event event_for( const input_context &ctxt, const std::string &action,
                        const std::function<bool( const input_event & )> &fits = nullptr )
 {
-    for( const input_event &event : ctxt.keys_bound_to( action, -1 ) ) {
-        if( !fits || fits( event ) ) {
-            return event;
+    std::optional<input_event> best;
+    for( const input_event &event : ctxt.keys_bound_to( action, -1, false ) ) {
+        if( ( !fits || fits( event ) ) && ( !best || types( event ) < types( *best ) ) ) {
+            best = event;
         }
+    }
+    if( best ) {
+        return *best;
     }
     if( fits ) {
         // "Capital letter only" questions: the bound letter, typed with Shift.
@@ -776,6 +802,30 @@ bool ra_has_answer()
     return !answers.empty();
 }
 
+// The game's note while time passes: do_turn.cpp shows it for every activity
+// that has something to say (waiting, crafting, reading, travelling...) and
+// for sleep, and takes it down when the player's turn comes.
+ra_wait_note ra_wait()
+{
+    ra_wait_note note;
+    if( !ra_in_game() || !g->wait_popup ) {
+        return note;
+    }
+    note.text = g->wait_popup->text;
+    // Its turning bar comes first (query_popup::wait_text).
+    static const std::string bar_ends = "</color> ";
+    const size_t bar = note.text.find( bar_ends );
+    if( bar != std::string::npos ) {
+        note.text.erase( 0, bar + bar_ends.size() );
+    }
+    const std::string how = string_format( _( "\n%s to interrupt" ), press_x( ACTION_PAUSE ) );
+    if( string_ends_with( note.text, how ) ) {
+        note.text.erase( note.text.size() - how.size() );
+        note.stops = true;
+    }
+    return note;
+}
+
 // --- Link-time wrappers ------------------------------------------------------
 
 #pragma clang diagnostic ignored "-Wreturn-type-c-linkage"
@@ -891,6 +941,24 @@ void __wrap__Z15scrollable_textRKNSt3__28functionIFN10catacurses6windowEvEEERKNS
     const on_show shown( kind::reading, const_cast<std::string *>( &text ), std::hash<std::string>()( text ), title, text );
     __real__Z15scrollable_textRKNSt3__28functionIFN10catacurses6windowEvEEERKNS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEESE_(
         init, title, text );
+}
+
+bool __real__ZN5ImGui5BeginEPKcPbi( const char *name, bool *p_open, ImGuiWindowFlags flags );
+
+// The note while time passes stands at the top of the screen, where the page
+// has its buttons on a phone. The page shows it there with the messages
+// (ra_wait), so the game's own is drawn above the screen's edge.
+bool __wrap__ZN5ImGui5BeginEPKcPbi( const char *name, bool *p_open, ImGuiWindowFlags flags )
+{
+    if( ra_shows_map_alone() && g && g->wait_popup ) {
+        // (query_popup_impl is private to popup.cpp: a cataimgui::window first.)
+        const cataimgui::window *note = reinterpret_cast<const cataimgui::window *>
+                                        ( g->wait_popup->ui.get() );
+        if( note && note->id == name ) {
+            ImGui::SetNextWindowPos( ImVec2( 0.0f, -2.0f * ImGui::GetMainViewport()->Size.y ) );
+        }
+    }
+    return __real__ZN5ImGui5BeginEPKcPbi( name, p_open, flags );
 }
 
 // --- Exports for the page ----------------------------------------------------

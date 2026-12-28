@@ -160,7 +160,9 @@ WRAPPED=(
   _ZN10ImDrawList7AddTextEP6ImFontfRK6ImVec2jPKcS6_fPK6ImVec4
   _ZN10ImDrawList7AddTextERK6ImVec2jPKcS4_
   _ZN5ImGui8NewFrameEv
+  _ZN5ImGui5BeginEPKcPbi
   _Z13handle_resizeii
+  _Z21get_window_dimensionsRK5pointS1_
   _ZN10catacurses6newwinEiiRK5point
   _Z7do_turnv
   _ZN9main_menu14opening_screenEv
@@ -204,7 +206,7 @@ RSP="$OBJ/rogue-archive-link.rsp"
   echo "-sMODULARIZE=1"
   echo "-sEXPORT_ES6=1"
   echo "-sEXPORT_NAME=createCataclysm"
-  echo "-sEXPORTED_FUNCTIONS=_main,_ra_state,_ra_screen_text,_ra_messages,_ra_message_count,_ra_stop,_ra_heap_used,_ra_save,_ra_saving,_ra_ui,_ra_hud,_ra_answer_action,_ra_answer_choice,_ra_answer_count,_ra_answer_text"
+  echo "-sEXPORTED_FUNCTIONS=_main,_ra_state,_ra_map_alone,_ra_screen_text,_ra_messages,_ra_message_count,_ra_stop,_ra_heap_used,_ra_save,_ra_saving,_ra_ui,_ra_hud,_ra_answer_action,_ra_answer_choice,_ra_answer_count,_ra_answer_text"
   # FS, as upstream's; ENV for the keyboard hint; what the data loader uses.
   echo "-sEXPORTED_RUNTIME_METHODS=FS,ENV,UTF8ToString,FS_createPath,FS_createDataFile,FS_createPreloadedFile,addRunDependency,removeRunDependency,callMain,ccall"
   # The adapter starts main() itself: with JSPI the glue would otherwise wait

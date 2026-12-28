@@ -1,23 +1,65 @@
 import { expect, type Page } from '@playwright/test';
 
-/** The sizes (MB) of the WebAssembly memories the page still holds, after a garbage collection. Chromium only. */
-export async function engineMemories(page: Page): Promise<number[]> {
+interface EngineWindow {
+  __engineMemories?: () => { made: number; alive: number[] };
+}
+
+/**
+ * Notes every WebAssembly memory the page makes from its next load on, without
+ * keeping any (weak references). Call it before opening the game.
+ *
+ * (Runtime.queryObjects finds them without this, but on the CI machine the page
+ * now and then crashed at that call.)
+ */
+export async function noteEngines(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const { Memory, Instance, instantiate, instantiateStreaming } = WebAssembly;
+    const noted = new WeakSet<WebAssembly.Memory>();
+    const memories: WeakRef<WebAssembly.Memory>[] = [];
+    const note = (value: unknown) => {
+      if (!(value instanceof Memory) || noted.has(value)) return;
+      noted.add(value);
+      memories.push(new WeakRef(value));
+    };
+    const noteAll = (instance: WebAssembly.Instance) => Object.values(instance.exports).forEach(note);
+    const noting = <T extends object>(constructor: T, made: (value: never) => void): T =>
+      new Proxy(constructor, {
+        construct(target, args) {
+          const value = Reflect.construct(target as new () => object, args) as object;
+          made(value as never);
+          return value;
+        },
+      });
+    WebAssembly.Memory = noting(Memory, note);
+    WebAssembly.Instance = noting(Instance, noteAll);
+    const later = (run: (...args: never[]) => Promise<unknown>) =>
+      async function (...args: never[]) {
+        const result = await run.apply(WebAssembly, args);
+        noteAll(
+          result instanceof Instance
+            ? result
+            : (result as WebAssembly.WebAssemblyInstantiatedSource).instance,
+        );
+        return result;
+      };
+    WebAssembly.instantiate = later(instantiate as never) as typeof instantiate;
+    WebAssembly.instantiateStreaming = later(instantiateStreaming as never) as typeof instantiateStreaming;
+    (window as EngineWindow).__engineMemories = () => ({
+      made: memories.length,
+      alive: memories.flatMap((memory) => (memory.deref()?.buffer.byteLength ?? 0) / 1048576 || []),
+    });
+  });
+}
+
+/** The WebAssembly memories the page made, and the sizes (MB) of those left after a garbage collection. */
+async function engineMemories(page: Page) {
   const cdp = await page.context().newCDPSession(page);
   try {
-    await cdp.send('HeapProfiler.enable');
     await cdp.send('HeapProfiler.collectGarbage');
-    const { result } = await cdp.send('Runtime.evaluate', { expression: 'WebAssembly.Memory.prototype' });
-    const { objects } = await cdp.send('Runtime.queryObjects', { prototypeObjectId: result.objectId! });
-    const sizes = await cdp.send('Runtime.callFunctionOn', {
-      objectId: objects.objectId!,
-      functionDeclaration: 'function () { return this.map((memory) => memory.buffer.byteLength / 1048576); }',
-      returnByValue: true,
-    });
-    await cdp.send('Runtime.releaseObject', { objectId: objects.objectId! });
-    return sizes.result.value as number[];
   } finally {
     await cdp.detach();
   }
+  return page.evaluate(() => (window as EngineWindow).__engineMemories?.() ?? { made: 0, alive: [] });
 }
 
 interface HeapSnapshot {
@@ -87,12 +129,43 @@ export async function memoryHolders(page: Page): Promise<string[]> {
   );
 }
 
-/** Leaving a game must free its engine: a phone has no room for a second one. */
+/** Leaving a game must free its engine: a phone has no room for a second one. (After noteEngines.) */
 export async function expectNoEngineLeft(page: Page): Promise<void> {
+  const left = Date.now();
+  let told = false;
+  let onCrash = () => {};
+  // (The browser answers nothing for a page that is gone, so the question would only time out.)
+  const crash = new Promise<never>((_, reject) => {
+    onCrash = () => reject(new Error('The page crashed after leaving the game.'));
+    page.on('crash', onCrash);
+  });
+  const freed = expect
+    .poll(
+      async () => {
+        const { made, alive } = await engineMemories(page);
+        expect(made, 'the engines this page has had').toBeGreaterThan(0);
+        // It takes a second or two. Later than that, say what it waits for, also if it goes after all.
+        if (alive.length > 0 && !told && Date.now() - left > 5_000) {
+          told = true;
+          // (The page holds a game's lock until the game has stopped.)
+          const stopping = await page.evaluate(async () =>
+            (await navigator.locks.query()).held?.map(({ name }) => name),
+          );
+          console.log(
+            `The engine is still there after 5 s; locks held: ${JSON.stringify(stopping)}. It is kept by:\n` +
+              (await memoryHolders(page)).map((chain) => `  ${chain}`).join('\n\n'),
+          );
+        }
+        return alive;
+      },
+      { timeout: 30_000 },
+    )
+    .toEqual([]);
   try {
-    await expect.poll(() => engineMemories(page), { timeout: 30_000 }).toEqual([]);
-  } catch (error) {
-    console.log(`The engine's memory is held by:\n  ${(await memoryHolders(page)).join('\n\n  ')}`);
-    throw error;
+    await Promise.race([freed, crash]);
+    if (told) console.log(`The engine went after ${((Date.now() - left) / 1000).toFixed(1)} s.`);
+  } finally {
+    freed.catch(() => {});
+    page.off('crash', onCrash);
   }
 }

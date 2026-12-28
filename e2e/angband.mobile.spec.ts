@@ -50,8 +50,20 @@ test('Angband phone: creation by taps, status band, dock, item prompt, travel, t
   await expect.poll(() => playerCell(page)).not.toEqual(start);
   await waitForContext(page, 'map');
 
+  // (Until the walk is over: the character is still on the way when the first step shows.)
+  let here = await playerCell(page);
+  await expect
+    .poll(
+      async () => {
+        const before = here;
+        here = await playerCell(page);
+        return here.x === before.x && here.y === before.y;
+      },
+      { intervals: [400] },
+    )
+    .toBe(true);
+
   // Long-press opens Angband's own menu for that square; its Look At puts the cursor there.
-  const here = await playerCell(page);
   const look = await cellToClient(page, here.x, here.y + 2);
   const cdp = await page.context().newCDPSession(page);
   const touch = { x: Math.round(look.x), y: Math.round(look.y) };

@@ -11,7 +11,7 @@ import {
   strokeFor,
   strokeForBinding,
 } from '../adapter/input.ts';
-import { detectContext, parseState, type CddaState } from '../adapter/state.ts';
+import { TimePassing, detectContext, parseState, type CddaState } from '../adapter/state.ts';
 import { stripTags } from '../adapter/index.ts';
 import { IGNORE_REPORT } from '../adapter/ui.ts';
 
@@ -54,6 +54,14 @@ describe('Cataclysm: DDA key strokes', () => {
     expect(strokeForBinding('CTRL+U')).toMatchObject({ key: 'u', ctrl: true, charCode: 0 });
     expect(strokeForBinding('a', ['ctrl'])).toMatchObject({ ctrl: true, charCode: 0 });
     expect(strokeForBinding('NOT_A_KEY')).toBeNull();
+  });
+
+  it('names the key, as a keyboard would', () => {
+    expect(strokeFor('a')).toMatchObject({ code: 'KeyA' });
+    expect(strokeFor('&')).toMatchObject({ code: 'Digit7' });
+    expect(strokeFor(' ')).toMatchObject({ code: 'Space' });
+    expect(strokeFor('Escape')).toMatchObject({ code: 'Escape' });
+    expect(strokeFor('a', 'KeyQ')).toMatchObject({ code: 'KeyQ' });
   });
 
   it('types any character as text', () => {
@@ -104,6 +112,40 @@ describe('Cataclysm: DDA contexts', () => {
     expect(detectContext(state({ inGame: true }))).toBe('busy');
   });
 
+  it('knows from the game’s own note that time passes', () => {
+    const map = state({
+      inGame: true,
+      waiting: true,
+      context: 'DEFAULTMODE',
+      registers: ['inventory', 'look'],
+      wait: { text: 'waiting…', stops: true },
+    });
+    // The game looks for a key as if it waited on the map; a question it asks is still a question.
+    expect(detectContext(map)).toBe('busy');
+    expect(detectContext({ ...map, registers: ['QUIT', 'CONFIRM'] })).toBe('direction');
+    expect(detectContext({ ...map, context: 'YESNO' })).toBe('menu');
+  });
+
+  it('tells turns that pass by themselves from the player’s own', () => {
+    const passing = new TimePassing();
+    // Waiting: turn after turn without the player.
+    expect([1, 2, 3, 4, 5].map((turn) => passing.look(turn, turn * 100))).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    // Between two turns, for as long as one can take; then the game waits for the player.
+    expect(passing.look(5, 900)).toBe(true);
+    expect(passing.look(5, 1100)).toBe(false);
+    // Walking: a turn for each step.
+    for (let turn = 6; turn < 20; turn++) {
+      passing.acted();
+      expect(passing.look(turn, 1000 + turn * 100)).toBe(false);
+    }
+  });
+
   it('parses the snapshot', () => {
     expect(parseState('{"context":"UILIST"}')?.context).toBe('UILIST');
     expect(parseState('not json')).toBeNull();
@@ -118,6 +160,8 @@ describe('Cataclysm: DDA contexts', () => {
     expect(controlsFor('direction').directionPad).toEqual(PAD);
     // Something that takes a while can be stopped; loading has nothing to press.
     expect(commands(controlsFor('busy'))).toEqual(['pause']);
+    // Asleep, the game looks at no key.
+    expect(commands(controlsFor('busy', '', null, false, false))).toEqual([]);
     expect(commands(controlsFor('loading'))).toEqual([]);
     const now = controlsFor('map', 'DEFAULTMODE', {
       context: 'DEFAULTMODE',
@@ -133,6 +177,13 @@ describe('Cataclysm: DDA contexts', () => {
       { command: 'do:examine', label: 'Examine', emphasis: 'primary' },
       { command: 'do:toggle_x', label: 'X-ray vision', emphasis: 'primary' },
     ]);
+  });
+
+  it('the middle of the pad: OK where the game asks for one, else waiting', () => {
+    const pad = (ids: string[]) =>
+      controlsFor('menu', 'LOOK', { context: 'LOOK', actions: ids.map((id) => ({ id })) }).directionPad;
+    expect(pad(['LEFTUP', 'CONFIRM'])).toEqual({ ...PAD, center: 'CONFIRM' });
+    expect(pad(['LEFTUP', 'CONFIRM', 'pause'])).toEqual(PAD);
   });
 
   it('the main menu: its own tabs, the saved game first in reach', () => {

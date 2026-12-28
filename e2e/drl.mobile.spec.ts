@@ -16,7 +16,7 @@ import {
   waitForSheet,
   waitForText,
 } from './drl-helpers.ts';
-import { expectNoEngineLeft } from './memory.ts';
+import { expectNoEngineLeft, noteEngines } from './memory.ts';
 
 test.describe.configure({ timeout: 240_000 });
 // A tap that cannot happen fails at that step instead of at the test timeout.
@@ -240,6 +240,7 @@ test('DRL phone, Tiles display: a game by taps, taps on its own menus, band, pad
   page,
 }) => {
   test.setTimeout(360_000);
+  await noteEngines(page);
   await openDrl(page);
   await chooseDisplay(page, 'tiles', true);
   const dock = dockOf(page);
