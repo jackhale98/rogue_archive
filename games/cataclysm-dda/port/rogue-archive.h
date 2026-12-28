@@ -21,6 +21,17 @@ main_menu *ra_main_menu();
 /** In a game (not at the main menu). */
 bool ra_in_game();
 
+/** The page shows the map without the sidebar, and what the game says over it itself. */
+bool ra_shows_map_alone();
+
+/** The game's note while time passes ("Waiting…"): "" when it does not. */
+struct ra_wait_note {
+    std::string text;
+    /** Its key for waiting a moment ends it: "5 to interrupt", which the text leaves out. */
+    bool stops = false;
+};
+ra_wait_note ra_wait();
+
 /** Ends the game's wait for input, so that it looks for an answer or a request to save. */
 void ra_wake();
 

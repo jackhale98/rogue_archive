@@ -22,6 +22,7 @@ if (!exports.has('main') && !exports.has('__main_argc_argv'))
   problems.push('the module does not export main');
 for (const name of [
   'ra_state',
+  'ra_map_alone',
   'ra_screen_text',
   'ra_messages',
   'ra_message_count',

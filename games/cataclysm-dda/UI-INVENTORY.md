@@ -16,7 +16,10 @@ sub-menu), Play Now! (an ImGui window titled "Loading…" while the world is
 made), the map with the sidebar (`DEFAULTMODE`, the inventory registered),
 walking into someone or something (a question first), the inventory (curses,
 `INVENTORY`), and Save and quit (`YESNO`, "Save and quit? (Case
-Sensitive)"). Everything else below is from the source.
+Sensitive)"). Everything else below was written from the source; the audit of
+the Tiles display on a phone (Chromium with touch, 393×660 and 852×330) then
+went through most of it in the running game, and **On the page** says what a
+phone player gets where that is not simply the screen's actions as buttons.
 
 **How to read each entry**
 
@@ -237,6 +240,9 @@ screen.
   only with the player or look mode; messages are small; safe mode stops
   movement when a monster appears ("Monster spotted: ... press ! to turn off
   safe mode, ' to ignore") — a phone player needs those two keys at once.
+- **On the page:** the map fills the page, about 18 tiles across upright; the
+  status and the last messages lie over it. Two fingers turn the game's zoom.
+  Ignore enemy and Safe mode off are buttons when safe mode stops the player.
 
 ### Direction prompts ("Examine where?", open, close, smash, chat, grab...)
 
@@ -252,6 +258,9 @@ screen.
 - **Upstream touch:** joystick swipe = direction; tap = Enter.
 - **Phone pain:** the same pad as movement, but it must not repeat; the
   prompt is easy to miss.
+- **On the page:** the game writes the prompt at the top of its screen, which
+  a phone does not show in full: it is said again with the messages ("Smash
+  where? Use the pad, or tap the place.").
 
 ### Look around and examine (look `;` / `x`, peek `X`, list `V`)
 
@@ -271,6 +280,9 @@ screen.
   the sidebar in small text (and partly off-screen at 80 columns on a phone).
   Tapping a tile is the natural gesture and upstream already supports it
   (mouse hover/click).
+- **On the page:** the description is with the messages, without the keys and
+  the mod's name; a tap moves the cursor and goes on looking (a click would
+  end it).
 
 ### Targeting and firing (`f`, `t` throw, `F` fire mode, spells `]`)
 
@@ -288,6 +300,9 @@ screen.
   the cursor.
 - **Phone pain:** many single-letter aim levels; the hit-chance panel is the
   key information and it is small text in the sidebar; next target is Tab.
+- **On the page:** the panel's text is with the messages, each level of aim
+  on a line with its moves and its bar, shortened; the panel itself stays in
+  the sidebar's columns, off the map; Fire is the button that stands out.
 
 ### Inventory and its variants
 
@@ -430,6 +445,9 @@ grab/drag)
   there too only in `DEFAULTMODE` (pinch is map-only).
 - **Phone pain:** a cursor moved tile by tile across a huge map; the legend
   is a 30-column panel; notes need typing.
+- **On the page:** the map fills the page and the legend stays beside it: its
+  first lines (the place under the cursor) and its last (where that is) are
+  with the messages.
 
 ### Character sheet (`@`) and other "about me" screens
 
@@ -542,10 +560,18 @@ grab/drag)
   alarm/duration question), crafting, reading, butchering, disassembling:
   activities that run for many turns and are interrupted by events
   ("Stop reading? (y/n)"). Often.
-- **Detect:** not waiting for input while the game runs turns (`busy`), then
+- **Detect:** the game's own note (`g->wait_popup`, `ra_state`'s `wait`): it
+  is there for sleep and for every activity with a verb, with its progress
+  ("crafting: … (57%)"). The game looks for a key between turns in
+  `DEFAULTMODE`, as on the map; a long walk has no note, so there turns that
+  pass without the player tell (`busy`, `TimePassing`). Then
   `CANCEL_ACTIVITY_OR_IGNORE_QUERY` or `YESNO` when interrupted.
 - **Phone pain:** nothing to press while busy (a Stop button maps to any
   key); interruptions need a quick answer.
+- **On the page:** the game's note of what is going on, below the last
+  messages and above Stop, which asks as a key would ("Stop waiting?").
+  Asleep the game takes no key, so there is the note and no Stop. The game's
+  own copy of the note, at the top of its screen, is there on a desktop only.
 
 ### Debug menu
 
@@ -566,6 +592,8 @@ grab/drag)
 - **Upstream touch:** none special.
 - **Phone pain:** a text field for the epitaph; several key presses to get
   back to the main menu.
+- **On the page:** each of the screens on the way has its Back, OK or sheet:
+  The End, the message log, the diary, the scores, what became of followers.
 
 ### Loading and saving
 
@@ -576,6 +604,8 @@ grab/drag)
 - **Detect:** not waiting, not in game (`loading`); `mainMenu` after a save.
 - **Phone pain:** long waits without feedback (the shell shows elapsed
   time); the game saves only when asked.
+- **On the page:** the game's own picture with what it is loading, and no
+  buttons, since nothing there can be stopped.
 
 ## Candidate phone helpers, ranked
 

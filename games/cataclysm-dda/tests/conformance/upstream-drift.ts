@@ -128,8 +128,50 @@ const WATCHED: Watched[] = [
         lines('src/cursesdef.h', /^window newwin\(/),
         between('src/ranged.cpp', /^void target_ui::init_window_and_input\(\)/, /^\s*ctxt = input_context/),
       ].join('\n'),
-    why: 'newwin is wrapped at link time: on a screen 80 columns wide the 55-column panel keeps to the sidebar’s columns',
+    why: 'newwin is wrapped at link time: where the page shows the map without the sidebar the panel (55 or 34 columns wide) keeps to the sidebar’s columns; adapter/view.ts aimingText reads it',
     sha256: '6e39b7300669211fcb45c3ed767fafe393a92efd15570079f57aa7f9a7be0651',
+  },
+  {
+    name: 'the note while time passes',
+    text: () =>
+      [
+        between(
+          'src/do_turn.cpp',
+          /^ {4}bool wait_redraw = false;/,
+          /first_redraw_since_waiting_started = true;/,
+        ),
+        between(
+          'src/popup.cpp',
+          /^std::string query_popup::wait_text\( const std::string &text, const/,
+          /^\}$/,
+        ),
+        lines('src/popup.cpp', /^class query_popup_impl/),
+        lines('src/popup.h', /^ {8}std::string text;/),
+        between('src/popup.h', /^class static_popup/, /^\};$/),
+        between('src/cata_imgui.h', /^class window$/, /^ {8}std::string id;/),
+        lines('src/third-party/imgui/imgui.h', /^ {4}IMGUI_API bool {10}Begin\(/),
+      ].join('\n'),
+    why: 'port/rogue-archive-ui.cpp ra_wait takes its text apart (the turning bar, the line "to interrupt") and knows its window by its id; ImGui::Begin is wrapped at link time to draw it off a phone\'s screen',
+    sha256: '8b8944aab7cc10961e7cd266980232552003a260173b2c7dc7d06de103a740d2',
+  },
+  {
+    name: 'where a screen is',
+    text: () =>
+      [
+        lines('src/sdltiles.h', /^window_dimensions get_window_dimensions\(/),
+        between('src/sdltiles.h', /^struct window_dimensions \{/, /^\};$/),
+        between('src/sdltiles.cpp', /^static window_dimensions get_window_dimensions\(/, /^\}$/),
+        between('src/ui_manager.cpp', /^void ui_adaptor::position\(/, /^\}$/),
+      ].join('\n'),
+    why: 'get_window_dimensions( pos, size ) is wrapped at link time: upstream takes its null window for an overmap window not made yet, and screens without a size are not redrawn after a resize',
+    sha256: 'da300c3d50b8de464c121168a7160bd95ff493b084565840baaa552ed3440379',
+  },
+  {
+    name: 'input_context::keys_bound_to',
+    text: () =>
+      between('src/input_context.cpp', /^std::vector<input_event> input_context::keys_bound_to\(/, /^\}$/),
+    why: 'port/rogue-archive-ui.cpp event_for picks the key it sends for an action from these (all of them, not only the printable ones)',
+    sha256: 'c92b777acc893778442a16c44958d96e66e4140e585ff64088e1bbf66aa42985',
   },
   {
     name: 'options: load, and the renderers on offer',

@@ -221,7 +221,8 @@ export function shortName(action: UiAction, room = 14): string {
   // "Mark with", "Scroll to the" read as cut off.
   while (words.length > 1 && /^(?:a|an|the|to|of|with|for|in|on|and|or|from|your)$/i.test(words.at(-1)!))
     words.pop();
-  name = words.join(' ');
+  // "Achievements, scores and diary", cut after its first word.
+  name = words.join(' ').replace(/[,;:]$/, '');
   return capital(name);
 }
 
@@ -245,8 +246,12 @@ const MOVING = new Set([
 ]);
 /** The game's own debugging aids, which its key list hides too. */
 const DEBUGGING = /^debug/;
+/** The ways out of a screen: its own, a list's, a typed line's. */
+const WAYS_OUT = ['QUIT', 'UILIST.QUIT', 'TEXT.QUIT'];
+/** Taking what is chosen, or typed ("The End", with room for last words). */
+const CONFIRMS = ['CONFIRM', 'TEXT.CONFIRM'];
 /** Shown as Back, OK and the tabs. */
-const STANDARD = new Set(['QUIT', 'CONFIRM', 'NEXT_TAB', 'PREV_TAB']);
+const STANDARD = new Set([...WAYS_OUT, ...CONFIRMS, 'NEXT_TAB', 'PREV_TAB']);
 /** In an item list, what tapping, the steppers and the list itself do. */
 const LIST_PLUMBING = new Set([
   'TOGGLE_ENTRY',
@@ -298,7 +303,7 @@ const FIRST: Readonly<Record<string, string>> = {
   // The character
   VIEW_BODYSTAT: 'Body',
   MEDICAL_MENU: 'Medical',
-  VIEW_PROFICIENCIES: 'Proficiencies',
+  VIEW_PROFICIENCIES: 'Proficiency',
   morale: 'Morale',
   // Bionics, mutations
   TOGGLE_EXAMINE: 'Examine/use',
@@ -317,16 +322,7 @@ const minor = (action: UiAction) =>
 
 /** Every action of upstream's named here (checked by tests/conformance/key-coverage.ts). */
 export const NAMED_ACTIONS: readonly string[] = [
-  ...new Set([
-    ...MOVING,
-    ...STANDARD,
-    ...LIST_PLUMBING,
-    ...ON_ONE_ITEM,
-    'UILIST.QUIT',
-    'TEXT.QUIT',
-    'UILIST.FILTER',
-    ...ORDER,
-  ]),
+  ...new Set([...MOVING, ...STANDARD, ...LIST_PLUMBING, ...ON_ONE_ITEM, 'UILIST.FILTER', ...ORDER]),
 ];
 
 /** The screen's own commands, without the ways to move around it. */
@@ -340,8 +336,7 @@ const has = (ui: CddaUi, id: string) => (ui.actions ?? []).some((action) => acti
 
 /** The game's way out of what it shows: the action its Escape stands for. */
 export function wayOut(ui: CddaUi): string | null {
-  for (const id of ['QUIT', 'UILIST.QUIT', 'TEXT.QUIT', 'ANY_INPUT']) if (has(ui, id)) return id;
-  return null;
+  return [...WAYS_OUT, 'ANY_INPUT'].find((id) => has(ui, id)) ?? null;
 }
 
 // -- Sheets -------------------------------------------------------------------
@@ -407,7 +402,7 @@ export function sheetFor(ui: CddaUi | null): GameSheet | null {
       const options = screen.items ?? [];
       const yes = options.some((option) => option.id === 'YES');
       // "(Case Sensitive)": about the key, which nobody types here.
-      const words = lines(screen.text?.replace(/\s*\(Case Sensitive\)\s*$/, ''));
+      const words = lines(screen.text?.replace(/\s*\(Case Sensitive\)(?=(<\/color>|\s)*$)/, ''));
       const actions: GameSheetAction[] = options
         // Its Escape is the sheet's own way out.
         .filter((option) => screen.insists || option.id !== 'QUIT')
@@ -451,7 +446,10 @@ export function sheetFor(ui: CddaUi | null): GameSheet | null {
     case 'list': {
       if (screen.beside) return null;
       const items = (screen.items ?? []).map((item) => sheetItem(item, false));
-      const actions = (screen.actions ?? []).map((action) => sheetAction(action));
+      // Commands that are the list's entries by another name have the same keys (what to do with a vehicle).
+      const actions = (screen.actions ?? [])
+        .filter((action) => !action.key || !items.some((item) => item.key === action.key))
+        .map((action) => sheetAction(action));
       const categories = screen.categories ?? [];
       if (categories.length > 1) {
         const at = screen.category ?? 0;
@@ -522,18 +520,16 @@ export function sheetFor(ui: CddaUi | null): GameSheet | null {
   }
 }
 
-/** Every command of the screen the game draws, as a sheet of the page's own ("All commands"). */
+/** Every command of the screen the game draws but its standing buttons, as a sheet of the page's own ("All…"). */
 export function commandsSheet(ui: CddaUi, id: string): GameSheet {
   return {
     id,
     title: 'Commands here',
-    items: (ui.actions ?? [])
-      .filter((action) => !MOVING.has(action.id) && !DEBUGGING.test(action.id))
-      .map((action) => ({
-        id: action.id,
-        label: capital(stripTags(action.name ?? action.id)),
-        ...(action.key ? { key: action.key } : {}),
-      })),
+    items: ownActions(ui).map((action) => ({
+      id: action.id,
+      label: capital(stripTags(action.name ?? action.id)),
+      ...(action.key ? { key: action.key } : {}),
+    })),
     select: 'one',
     cancel: 'Close',
   };
@@ -599,6 +595,8 @@ export function padKind(ui: CddaUi): 'eight' | 'menu' | null {
 const button = (action: UiAction, label = FIRST[action.id] ?? shortName(action)): TouchAction => ({
   command: DO + action.id,
   label,
+  // What aiming is for.
+  ...(action.id === 'FIRE' ? { emphasis: 'primary' as const } : {}),
 });
 
 /** The main menu: a button for each of its tabs, the saved games (or a new one) first in reach. */
@@ -622,12 +620,14 @@ export function buttonsFor(ui: CddaUi, room = 4): TouchAction[] {
   const all = ownActions(ui);
   const own = byUse(all.filter((action) => !minor(action)));
   const shown = own.slice(0, all.length > room ? room - 1 : room);
+  const back = WAYS_OUT.find((id) => has(ui, id));
+  const ok = CONFIRMS.find((id) => has(ui, id));
   return [
     ...(has(ui, 'PREV_TAB') ? [{ command: `${DO}PREV_TAB`, label: '← Tab' }] : []),
     ...(has(ui, 'NEXT_TAB') ? [{ command: `${DO}NEXT_TAB`, label: 'Tab →' }] : []),
     ...shown.map((action) => button(action)),
     ...(all.length > shown.length ? [{ command: ALL_COMMANDS, label: 'All…' }] : []),
-    ...(has(ui, 'QUIT') ? [{ command: `${DO}QUIT`, label: 'Back' }] : []),
-    ...(has(ui, 'CONFIRM') ? [{ command: `${DO}CONFIRM`, label: 'OK', emphasis: 'primary' as const }] : []),
+    ...(back ? [{ command: DO + back, label: 'Back' }] : []),
+    ...(ok ? [{ command: DO + ok, label: 'OK', emphasis: 'primary' as const }] : []),
   ];
 }
