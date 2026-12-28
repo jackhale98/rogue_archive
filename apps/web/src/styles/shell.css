@@ -628,6 +628,10 @@
 .play--rails .action-dock__slot--wide .dock-button__label {
   text-align: center;
 }
+/* No room for the key beside the label's longest word: the word matters more. */
+.play--rails .dock-button__key--crowds {
+  display: none;
+}
 
 @media (orientation: portrait) {
   .play--compact .play__dock {
