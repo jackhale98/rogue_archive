@@ -14,6 +14,12 @@
 # recipes download release files, not git archives). Where the archive
 # downloads work, the result is the same source tree either way.
 #
+# It also builds plain FreeType ahead of the game. The game uses the FreeType
+# made for WebAssembly's own exceptions (emcc-compile.sh), but the recipe of
+# SDL2_ttf always asks for the plain one, and Emscripten cannot build a library
+# while it is building another ("attempt to lock the cache while a parent
+# process is holding the lock"): with a fresh SDK the build stopped there.
+#
 # Each entry: port name | git repository | tag | directory inside the port |
 # archive URL | the version string tools/ports/<name>.py must still name.
 RA_PORTS=(
@@ -51,4 +57,8 @@ ra_seed_ports() {
     mv "$tmp" "$ports_dir/$name/$subdir"
     printf '%s\n' "$url" > "$ports_dir/$name/.emscripten_url"
   done
+  tmp="$(mktemp -d)"
+  echo 'int ra_ports;' > "$tmp/ports.c"
+  emcc -sUSE_FREETYPE=1 -c "$tmp/ports.c" -o "$tmp/ports.o"
+  rm -rf "$tmp"
 }
