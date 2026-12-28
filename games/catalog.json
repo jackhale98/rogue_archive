@@ -222,15 +222,13 @@
       ],
       "knownLimitations": [
         "The download is about 19 MB on the first visit (cached afterwards for offline play).",
-        "Map zoom on phones follows DCSS's own fit-to-view; pinch zoom is not yet available.",
-        "DCSS only tells whether a character has spells inside its menus: the phone dock leads with Cast until the game has said there are none, then with Ability.",
         "No sound (DCSS's browser interface has none)."
       ],
       "compatibility": [
         {
           "environment": "Chromium desktop (automated, Playwright)",
           "result": "pass",
-          "notes": "New character, auto-explore, menus, message log, save, reload and continue verified by end-to-end tests."
+          "notes": "New character, auto-explore, menus, message log, save, reload and continue, and a game kept when the page is hidden and closed, verified by end-to-end tests."
         },
         {
           "environment": "Chromium with touch emulation (automated)",

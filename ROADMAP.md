@@ -77,7 +77,10 @@ Status as of the first implementation pass. The plan is in [docs/plan/implementa
 - [x] e2e: desktop (new character, auto-explore, log, menus, save, reload, continue) and phone (tap creation, status drawer, dock, fans, stairs button, look dock, Attack latch, Ability for a Fighter, travel menu dock, combat dock when a monster comes into view)
 - [x] CI build (cached), weekly canary for both games
 - [x] Confirm Brogue CE needed no DCSS-specific changes (shared code changed only to register the adapter; one e2e file renamed)
-- [ ] Pinch zoom of the map on phones (upstream's viewport scale)
+- [x] Pinch zoom of the map on phones
+- [x] The skill menu, lists, questions, one-key prompts and typed answers as native dialogs (setting *Menus*; the skill menu always: upstream's web client draws nothing of it); buttons for menus, descriptions and prompts read from upstream's own key help
+- [x] What the engine knows of itself for the dock (spells, abilities, items here, the way out of the dungeon): `port/rogue-archive-state.cc`, read only
+- [x] A game in progress is kept when the page is left, hidden or closed: upstream's own save, as its Android build makes it when the app goes to the background
 - [x] Progress screen while DCSS starts (first launch builds its caches); character creation in one column on phones
 - [x] DCSS's level and database caches built at build time and shipped (first launch ~1 s instead of a minute on phones; building them crashed iOS Safari)
 - [ ] Test on physical phones, Firefox and Safari; measure memory and startup

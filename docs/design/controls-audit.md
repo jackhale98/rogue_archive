@@ -8,7 +8,7 @@ An audit of every port's phone controls against the game's full command set and 
 |---|---|---|---|
 | Rogue | --More-- after every blow (fixed: continues automatically); auto-continue would have closed overlays (fixed: `ST_OVERLAY`); item lists ignored taps, so item prompts were a dead end (fixed) | Screen + snapshot; easy to add stairs-under-hero, amulet, hunger, armour, status flags | Hidden things (secret doors, unseen monsters) are hidden by design |
 | Brogue CE | Palette `yes`/`no` send `y`/`n`, which move diagonally on the map; Ctrl+S (5-turn search) unreachable; stairs travel needs two long-presses per level; Throw / Throw again never one tap; Rest leads even next to an enemy | Snapshot has stairs, cursor, playback; easy to add enemy adjacent/visible, rethrow, statuses, searching | Targeting cursor and pending verb are locals: only prompt text tells throwing from zapping |
-| DCSS | Rest leads mid-fight (game refuses); latched Run hidden when wounded; one dock for aim / look / direction; travel menu, stat increase and multi-select menus need the keyboard; casting leads for non-casters | Rich: WebTiles `player` (hp, mp, quiver, status), map cells with monster threat, menu tags, input modes | Spells/abilities known only after their menu opens; "done exploring" only as message text |
+| DCSS | Rest leads mid-fight (game refuses); latched Run hidden when wounded; one dock for aim / look / direction; travel menu, stat increase and multi-select menus need the keyboard; casting leads for non-casters | Rich: WebTiles `player` (hp, mp, quiver, status), map cells with monster threat, menu tags, input modes | "Done exploring" only as message text (spells, abilities and what lies here now come from the engine) |
 | Sil-Q | Song prompt shows a typing dock; "Nearest" offered at plain direction prompts (rejected there); Rest leads everywhere; quaff buried; status (stealth, song, hunger, conditions) invisible on phones | Easy to add stealth mode, songs, stairs/forge/item underfoot, monsters in view/adjacent, quiver, hunger, statuses, unspent XP, `on_the_run` | Which unidentified herb/potion heals; whether a monster is worth fighting |
 | HyperRogue | `t` (target centre) is the primary button but almost never usable on a phone; tapping with a ranged orb silently uses it (no forced aim or confirm); Wait duplicated (pad centre and dock) | Easy to add has-ranged-orb, the orb a tap would use (`orbToTarget`), crossbow mode, Strong Wind, Dead Orbs, Orb of Safety; upstream's own `touch_interface` modes | No cheap "in danger" flag; no "which orb works where" without an expensive scan |
 
@@ -39,13 +39,15 @@ Done (November 2026): all of the list below. Read-only `ST_*` fields for danger,
 
 ## Dungeon Crawl Stone Soup
 
+Done (December 2026): the skill menu, which upstream's web client draws nothing of, is a dialog; so are lists, questions, one-key prompts and typed answers on phones; menus and descriptions get buttons from their own key help; the magic button, Pick up and the way out of the dungeon follow the engine's own state (`port/rogue-archive-state.cc`), not messages.
+
 Done (November 2026): the list below, plus item menus (`use_item`: Describe, and the mode switches labelled from the menu's key help) and the combat dock's emphasis by threat (a nasty monster, or a tough one when badly hurt: Quaff, or the stairs underfoot, lead). Also: phone popups scroll a screen per Page up/down, and descriptions wrap to the width.
 
 - **Bugs:** Rest leads below 50% HP even with monsters near (the game refuses); a latched Run disappears when wounded; aim (`TARGET_PATH`), look (`TARGET`) and direction (`TARGET_DIR`) share one dock — split them (Fire/Next/Quiver for aiming; Select/Next/Info for looking; pad + Cancel for directions).
 - **Monsters in view:** the client already receives map cells with monster attitude and threat; the client host can read them (as upstream's monster list does) and send `{hostiles, maxThreat}`. Hostiles → Fight Tab · "Fire: *quiver*" `p` (quiver from `player.quiver_desc`) · Cast `z` · Quaff · Look; no Explore (refused with monsters near).
 - **Underfoot** (map cell flags): Down/Up/Pray/Shop/Enter on the stairs button; otherwise Travel `G`.
 - **Menus by tag** (already stored): travel (Down `>`, Up `<`, Repeat Tab, Altars `_`), use_item, spell/ability (Describe `!`), pickup (All `,`, Accept), yes/no with **Always** `A`; stat increase as Str/Int/Dex buttons from the prompt text.
-- Lead with Ability for non-casters once the ability/spell menus have been seen (the only source of that knowledge); Orb carried or Zot clock low → Stairs/Travel first.
+- Lead with Ability for non-casters; Orb carried or Zot clock low → Stairs/Travel first.
 - Missing keys to add: cycle quiver `(` `)`, attack without moving (Ctrl+direction), add macro, save now.
 
 ## Sil-Q
@@ -71,7 +73,7 @@ Done (November 2026): the list below (Aim and Inspect through upstream's touch m
 ## Where the engines don't give enough context
 
 - **Brogue:** the targeting cursor and the pending item verb are local to their functions; only on-screen prompt text tells them apart. No "level explored" flag (message text only). No "last applied item" for "zap again".
-- **DCSS:** known spells and abilities only inside their menus; background not sent; why travel or rest stopped (message text only); rune count only on the `}` screen.
+- **DCSS:** background not sent; why travel or rest stopped (message text only); rune count only on the `}` screen.
 - **Sil-Q:** whether an unidentified potion or herb heals; whether a monster is worth fighting; whether an adjacent door is locked (known to the game, maybe not to the player).
 - **Rogue:** secret doors, unseen monsters, wand charges and item identities are hidden by design.
 - **HyperRogue:** no cheap danger flag (threat is checked per move); no map of where each orb applies without an expensive scan.

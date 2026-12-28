@@ -90,8 +90,9 @@ DCSS shows upstream's WebTiles client in a frame (see [games/dcss/PORTING.md](..
    | Button (tap) | Long-press fan (slide and release) |
    |---|---|
    | **Explore** `o`, or **Rest** `5` when badly hurt | Rest (or Explore), Wait, Run (next direction), Fight `Tab`, Attack (next direction), Quiver `Q`, Swap weapons `'` |
-   | **Stairs**: what `<`/`>` does where you stand: **Down >**, **Up <**, **Pray** (altar), **Shop**, **Enter >** (portal), **Exit <** (portal vault exit); elsewhere **Travel** `G` | The others of Down `>`, Up `<`, Travel `G`, Map `X`, Find `Ctrl-F` |
-   | **Cast** `z`, or **Ability** `a` once DCSS has said the character knows no spells | Ability (or Cast), Evoke `V`, Learn `M`, Spells `I`, God `^`, Force cast `Z` |
+   | **Stairs**: what `<`/`>` does where you stand: **Down >**, **Up <**, **Pray** (altar), **Shop**, **Enter >** (portal), **Exit <** (portal vault exit); elsewhere, and on the way out of the dungeon until you have the Orb (it ends the game), **Travel** `G` | The others of Down `>`, Up `<`, Travel `G`, Map `X`, Find `Ctrl-F` |
+   | **Pick up** `g`, only with something here that can be picked up | Items here `;`, Autopickup `Ctrl-A`, Drop `d` |
+   | **Cast** `z` with spells; else **Learn** `M` with a spell that could be learned, else **Ability** `a` if there is any, else **Evoke** `V` | The others, Spells `I`, God `^`, Force cast `Z` |
    | **Pack** `i` | Pick up `g`, Equip `e`, Unequip `c`, Quaff `q`, Read `r`, Drop `d`, Items here `;` |
    | **Look** `x` | Map `X`, In view `Ctrl-X`, Status `@`, Skills `m`, Resists `%`, Overview `Ctrl-O`, Mutations `A` |
    | **More** | The palette: every command by category (Movement, Combat, Magic, Items, Information, Game) |
@@ -113,21 +114,27 @@ DCSS shows upstream's WebTiles client in a frame (see [games/dcss/PORTING.md](..
 
    A latched Run or Attack stays visible (pressed) in the first slot in both docks, also when wounded.
 
-   *Where it comes from:* `client-host/host.js` reads the WebTiles client's own map knowledge after each map update, the way upstream's `monster_list.js` does (read only): visible monsters with hostile attitude (leaving out what the monster list leaves out, such as plants), how many are adjacent and the highest threat, and the player's cell's minimap feature (stairs up, down, branch, portal, feature) plus its feature tile name (altar, shop, portal exit). It posts `{hostiles, adjacent, maxThreat, underfoot}` to the adapter. The Orb and Zot come from the status lights; spells from the spell menu or the "You don't know any spells." message.
+   *Where it comes from:* `client-host/host.js` reads the WebTiles client's own map knowledge after each map update, the way upstream's `monster_list.js` does (read only): visible monsters with hostile attitude (leaving out what the monster list leaves out, such as plants), how many are adjacent and the highest threat, and the player's cell's minimap feature (stairs up, down, branch, portal, feature) plus its feature tile name (altar, shop, portal exit). It posts `{hostiles, adjacent, maxThreat, underfoot}` to the adapter. The Orb and Zot come from the status lights; spells, abilities, what lies here and the terrain from the engine itself (`port/rogue-archive-state.cc`).
 
 2. **The thumb pad** moves (vi keys `hjklyubn`), its centre waits a turn (`s`). **Run** latches Shift and **Attack** latches Ctrl for the next direction (attack that square without moving, `Ctrl+hjklyubn`); a latch shows pressed while on. The same pad moves the cursor while targeting and on the level map.
 
-3. **Context docks.** The dock changes with what the game is waiting for. It follows `input_mode`, popups, menus and text prompts (`games/dcss/adapter/state.ts`):
+3. **Dialogs** (`games/dcss/adapter/sheets.ts`; Settings, **Menus**: on phones by default, "As the game draws them" gives upstream's own with the docks below). Lists of text (spells, abilities, memorising, travel, the quiver, shops, acquirement), yes/no questions, one-key prompts (orders to allies, what to adjust, a god's offers, a card to choose), typed answers (search, annotations, names, inscriptions, how many), the dungeon overview and the help's list of pages are the site's dialogs: one tap answers, what is worth knowing is under each line, and the menu's own keys are buttons. In a shop, tapping marks items to buy, **Shopping list…** puts one on the list, and what the gold comes to stays in view. Menus of items keep upstream's drawing, with its tiles, and the dock.
+
+   The **skill menu** `m` is a dialog in every setting and on every screen size, because upstream's web client shows nothing at all of it: each skill with its level, whether it is trained, its share of the experience and its aptitude; Manual or Automatic, All skills, Show cost, Describe…, Set target…. DCSS does not let a player leave it while nothing is trained; the dialog then has no Close and says why.
+
+4. **Context docks.** The dock changes with what the game is waiting for. It follows `input_mode`, popups, menus and text prompts (`games/dcss/adapter/state.ts`):
 
    | Context | Dock |
    |---|---|
    | Start screen | (none: the start screen's own buttons and name field) |
    | Character creation, game menu | OK, the step's own extra keys (Recommended and Random species, background or weapon), Back; Type when there are none. "Do you want to play this combination? [Y/n/q]" (a random or recommended character): Yes, No, Cancel |
-   | Menu or popup (inventory, descriptions, character sheet) | Close, Page ▲ (Up), Page ▼ (Down), Select, Type |
+   | Menus and popups (inventory, descriptions, character sheet) | What the screen's own key help or its list of actions offers, as buttons ("(t)ake off, (d)rop, (i)nscribe" on a description, "[!] buy\|examine items" in a menu), ◀ Category and Category ▶ where the pack shows one kind at a time; Page ▲/▼, Select, Type, Close |
    | Travel menu (`G`, tag `travel`) | Down `>`, Up `<`, Repeat `Tab` (last destination), Altars `_`, Close, Type; the branches are the menu's own items |
    | Pick up and other multi-select menus (tag `pickup`, or the multi-select flag) | Accept, All `,`, Page ▼ (▲, lines), Close, Type |
    | Item menus (quaff, read, equip, unequip…; tag `use_item`) | Select, Describe `?` (the selected item), **→ *mode*** `!` and **→ Equip / → Unequip** `Tab`, each labelled with the mode it switches to, read from the menu's key help (only those it offers), Page ▼ (▲, lines), Close, Type |
-   | Spells and abilities (tags `spell`, `ability`) | Close, Page ▲, Page ▼, Describe `!` (switches between using and describing), Select, Type |
+   | One-key prompts ("What are your orders?") | A button for each key the question names, Cancel |
+   | Confirming a cast ("Casting: Magic Dart") | **Cast *spell***, Other spell, Cancel |
+   | A god's page at an altar | Join, the page's other panes, Close; Yes and No for its question |
    | `--more--` | Continue, Skip |
    | Yes/no question | Yes, No, **Always** `A` when the question offers it, Cancel |
    | Level-up stat increase | Str `S`, Int `I`, Dex `D`, Type (the game re-asks on Escape) |
@@ -137,7 +144,7 @@ DCSS shows upstream's WebTiles client in a frame (see [games/dcss/PORTING.md](..
    | Aiming (fire, throw, cast at a target; `TARGET_PATH`) | Fire (or *Stop here* `.`), Next (or Previous, Info), Quiver ▸ `)` (or ◂ `(`), Cancel, plus the pad |
    | Looking (`x`, or a spot to target; `TARGET`) | Select (or *Stop here*), Next (or Previous), Info `v`, Cancel, plus the pad |
    | A direction (`TARGET_DIR`) | The pad, Cancel |
-   | Level map | Travel, `>` (or `<`), Close, plus the pad |
+   | Level map | Travel, Stairs `>` (`<`, altars, portals, traps, items, yourself), Next level `]` (previous, go to a level), Info (annotate, waypoints), Exclude, Close, plus the pad |
    | Busy (travel, resting) | Stop |
 
 Upstream's own touch-friendly pieces stay. Tapping the map travels there, the action panel above the map offers one-tap use of consumables, and every menu item and creation choice is tappable. `games/dcss/tests/conformance/key-coverage.ts` checks that each touch command sends the key upstream binds to that command (`cmd-keys.h`), and for keys a prompt reads itself (travel's `Tab` and `_`, yes/no's Always, the stat increase) that the prompt still handles them; `upstream-drift.ts` checks what the touch controls read from the client and the game (map knowledge, monster attitude, minimap features, menu tags, the stat question, the Orb and Zot lights).

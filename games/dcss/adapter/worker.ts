@@ -46,8 +46,8 @@ const ATTACH = '{"msg":"attach","primary":true}';
 
 /** A pause this long at the map brings the save up to date... */
 const PAUSE_MS = 400;
-/** ...this often at most... */
-const CHECKPOINT_MS = 3000;
+/** ...and takes at most this share of the time (20-70 ms on a computer, more on a phone)... */
+const CHECKPOINT_SHARE = 0.1;
 /** ...and without a pause, before the next command, this often. */
 const CHECKPOINT_LATEST_MS = 30_000;
 /** The save is stored (IndexedDB) when the page is hidden, and this often while playing. */
@@ -118,6 +118,7 @@ let engine: EngineState = { command: false };
 /** The player has done something since the save was last brought up to date. */
 let dirty = false;
 let savedAt = 0;
+let saveCost = 0;
 let storedAt = 0;
 let checkpointTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -127,10 +128,12 @@ let checkpointTimer: ReturnType<typeof setTimeout> | undefined;
  */
 function checkpoint(): void {
   if (!mod || !running || !wake || !engine.command || !dirty) return;
+  const start = Date.now();
   try {
     if (mod._ra_save() !== 1) return;
     dirty = false;
     savedAt = Date.now();
+    saveCost = savedAt - start;
   } catch (error) {
     post({ type: 'log', level: 'warn', text: `The game in progress was not saved: ${String(error)}` });
   }
@@ -147,7 +150,7 @@ function scheduleCheckpoint(): void {
       storedAt = Date.now();
       syncFs().catch(() => undefined);
     },
-    Math.max(PAUSE_MS, savedAt + CHECKPOINT_MS - Date.now()),
+    Math.max(PAUSE_MS, savedAt + saveCost / CHECKPOINT_SHARE - Date.now()),
   );
 }
 
