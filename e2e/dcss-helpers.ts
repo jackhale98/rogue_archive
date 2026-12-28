@@ -15,7 +15,18 @@ interface DcssDebug {
   menus: string[];
   map: DcssMapContext;
   latch: string | null;
+  atCommand: boolean;
+  /** What the engine says of itself (port/rogue-archive-state.cc). */
+  engine: DcssEngine | null;
   text(): string;
+}
+
+export interface DcssEngine {
+  command: boolean;
+  spells?: number;
+  memorise?: boolean;
+  abilities?: boolean;
+  feature?: string;
 }
 
 function debug(page: Page) {
@@ -31,6 +42,8 @@ function debug(page: Page) {
           menus: d.menus,
           map: d.map,
           latch: d.latch,
+          atCommand: d.atCommand,
+          engine: d.engine,
         }
       : null;
   });
@@ -47,6 +60,15 @@ export async function dcssMenus(page: Page): Promise<string[]> {
 
 export async function dcssLatch(page: Page): Promise<string | null> {
   return (await debug(page))?.latch ?? null;
+}
+
+export async function dcssEngine(page: Page): Promise<DcssEngine | null> {
+  return (await debug(page))?.engine ?? null;
+}
+
+/** Waiting for a command, where the game in progress can be saved. */
+export async function dcssAtCommand(page: Page): Promise<boolean> {
+  return (await debug(page))?.atCommand ?? false;
 }
 
 export async function dcssContext(page: Page): Promise<string | null> {
@@ -99,9 +121,13 @@ export async function createByTaps(page: Page): Promise<void> {
   const frame = page.frameLocator('iframe.dcss-client');
   const option = frame.locator('.ui-popup .newgame-choice .button').first();
   for (let i = 0; i < 12 && (await dcssContext(page)) !== 'map'; i++) {
-    // (The context can still read "start" for a moment after the last choice.)
-    if ((await dcssContext(page)) === 'start' && (await option.isVisible()))
-      await chooseInCreation(page, option);
+    // (The context can still read "start" for a moment after the last choice,
+    // and its screen go between the two taps.)
+    if ((await dcssContext(page)) === 'start' && (await option.isVisible())) {
+      await option.tap({ timeout: 5000 }).catch(() => undefined);
+      await page.waitForTimeout(250);
+      if ((await dcssContext(page)) === 'start') await option.tap({ timeout: 5000 }).catch(() => undefined);
+    }
     await page.waitForTimeout(1000);
   }
   await waitForContext(page, 'map');

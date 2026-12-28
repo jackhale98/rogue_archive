@@ -40,12 +40,15 @@ function listed(line: string): PromptChoice[] {
   return found;
 }
 
-/** "(* - delete all, Esc - exit)", "(. - D:3, ? - help, ! - show branch list)": in the question's brackets. */
+/**
+ * "(* - delete all, Esc - exit)", "(. - D:3, ? - help, ! - show branch list)",
+ * "(choose one card, ? for their descriptions)": in the question's brackets.
+ */
 function bracketed(line: string): PromptChoice[] {
   const found: PromptChoice[] = [];
   for (const [, inside] of line.matchAll(/\(([^()]*)\)/g))
     for (const part of inside!.split(/,\s+/)) {
-      const match = /^(\S) - (.+)$/.exec(part);
+      const match = /^(\S) (?:-|for) (.+)$/.exec(part);
       if (match) found.push({ key: match[1]!, label: tidy(match[2]!) });
     }
   return found;

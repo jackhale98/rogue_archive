@@ -135,7 +135,7 @@ export class DcssLauncher {
     random.className = 'dcss-launcher__random';
     random.textContent = 'Random name';
     random.addEventListener('click', () => {
-      this.#input.value = randomName();
+      this.#input.value = this.#freeName();
       this.#validate();
     });
     newSection.append(label, form, this.#error, random, hint);
@@ -201,6 +201,8 @@ export class DcssLauncher {
         return button;
       }),
     );
+    // Starting again with the name of a saved character needs another name: that one is continued above.
+    if (this.#taken(this.#input.value)) this.#input.value = this.#freeName();
     this.#validate();
     this.#root.hidden = false;
     const first = this.#saves.querySelector('button');
@@ -237,13 +239,24 @@ export class DcssLauncher {
     this.#ticker = undefined;
   }
 
+  #taken(name: string): boolean {
+    const wanted = name.trim().toLowerCase();
+    return this.#characters.some((character) => character.name.toLowerCase() === wanted);
+  }
+
+  #freeName(): string {
+    let name = randomName();
+    for (let i = 0; i < 50 && this.#taken(name); i++) name = randomName();
+    return name;
+  }
+
   /** Returns the name if it can start a new character, else shows why not. */
   #validate(): string | null {
     const name = this.#input.value.trim();
     let problem = '';
     if (!name) problem = '';
     else if (!NAME_PATTERN.test(name)) problem = 'Use up to 20 letters, digits, - or _.';
-    else if (this.#characters.some((character) => character.name.toLowerCase() === name.toLowerCase()))
+    else if (this.#taken(name))
       problem = `${name} already has a saved game: continue it above, or choose another name.`;
     this.#error.textContent = problem;
     this.#error.hidden = !problem;

@@ -75,16 +75,36 @@ export function nextMode(hint: KeyHint): string | null {
   return hint.modes[(hint.current! + 1) % hint.modes.length]!;
 }
 
+export const DESCRIBE_OR_USE = 'Describe or use';
+
 /** What a button for the key says: "→ Wield", "Focus mode: on", "All spells". */
 export function hintLabel(hint: KeyHint): string {
   const next = nextMode(hint);
-  if (!hint.modes) return hint.label;
+  // (ability.cc: "[?] toggle between ability selection and description.")
+  if (!hint.modes)
+    return /^toggle between .*\bdescription\b/i.test(hint.label) ? DESCRIBE_OR_USE : hint.label;
   if (!next) return hint.modes.map(capitalise).join(' / ');
   return hint.label ? `${hint.label}: ${next}` : `→ ${capitalise(next)}`;
 }
 
+/** Search results (stash.cc calc_title): "3 matches: travel [toggle: !], by dist [/], hide useless & duplicates [=]". */
+const FOUND =
+  /^(\d+ match(?:es)?): (\w+)\s*\[toggle: (\S)\], by (.+?) \[(\S)\], (\w+) useless & duplicates \[(\S)\]/;
+
 /** Keys a menu's title names: "Quiver which action? ([-] to clear)"; and the title without them. */
 export function parseTitle(title: string): { title: string; keys: KeyHint[] } {
+  const found = FOUND.exec(plainText(title).trim());
+  if (found) {
+    const [, count = '', does, act = '', , sort = '', useless, filter = ''] = found;
+    return {
+      title: count,
+      keys: [
+        { key: act, label: does === 'travel' ? '→ View' : '→ Travel' },
+        { key: sort, label: 'Sort' },
+        { key: filter, label: useless === 'hide' ? 'Show all' : 'Hide useless' },
+      ],
+    };
+  }
   const keys: KeyHint[] = [];
   const rest = plainText(title)
     .replace(/\s*\(\[(\S)\] to ([^()]+)\)/g, (_, key: string, words: string) => {

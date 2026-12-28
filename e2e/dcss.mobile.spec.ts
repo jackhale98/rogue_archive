@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
   dcssContext,
+  dcssEngine,
   dcssLatch,
   dcssMap,
   dcssMenus,
@@ -9,6 +10,7 @@ import {
   type DcssMapContext,
   createByTaps,
 } from './dcss-helpers.ts';
+import { gameSheet, tapInSheet } from './sheet-helpers.ts';
 
 test.describe.configure({ timeout: 300_000 });
 
@@ -40,11 +42,14 @@ async function chooseFromFan(page: Page, button: string, option: RegExp): Promis
   await expect(fan).toBeHidden();
 }
 
-/** The stairs button's name for what the client host found underfoot (adapter/input.ts stairsAction). */
+/**
+ * The stairs button's name for what the client host found underfoot (adapter/input.ts stairsAction).
+ * (On the first level the only way up is out of the dungeon, which ends the game: Travel stays.)
+ */
 const STAIRS: Record<string, string> = {
   down: 'Down > (>)',
   branch: 'Down > (>)',
-  up: 'Up < (<)',
+  up: 'Travel (G)',
   portal: 'Enter > (>)',
   exit: 'Exit < (<)',
   altar: 'Pray (>)',
@@ -74,7 +79,11 @@ test('DCSS phone: tap through character creation, status band, contextual dock a
   await expect.poll(() => dcssMap(page)).toMatchObject({ hostiles: 0 });
   const map = (await dcssMap(page)) as DcssMapContext;
   const stairs = (map.underfoot && STAIRS[map.underfoot]) || 'Travel (G)';
-  for (const name of ['Explore (o)', stairs, 'Cast (z)', 'Pack (i)', 'Look (x)'])
+  // The starting Fighter knows no spells, as the game itself says: what it can use leads.
+  const engine = (await dcssEngine(page))!;
+  expect(engine).toMatchObject({ command: true, spells: 0 });
+  const magic = engine.memorise ? 'Learn (M)' : engine.abilities ? 'Ability (a)' : 'Evoke (V)';
+  for (const name of ['Explore (o)', stairs, magic, 'Pack (i)', 'Look (x)'])
     await expect(dock.getByRole('button', { name, exact: true })).toBeVisible();
 
   await dock.getByRole('button', { name: 'Pack (i)' }).tap();
@@ -110,18 +119,19 @@ test('DCSS phone: tap through character creation, status band, contextual dock a
   await expect.poll(() => dcssLatch(page)).toBeNull();
   await expect(dock.getByRole('button', { name: 'Explore (o)' })).toBeVisible();
 
-  // The starting Fighter knows no spells: once DCSS says so, Ability leads.
-  await dock.getByRole('button', { name: 'Cast (z)' }).tap();
-  await expect(dock.getByRole('button', { name: 'Ability (a)', exact: true })).toBeVisible();
+  // Casting stays a long press away ("You don't know any spells.").
+  await chooseFromFan(page, magic, /Cast a spell/);
   await waitForContext(page, 'map');
 
-  // Interlevel travel (G) offers its own keys.
+  // Interlevel travel (G) is a dialog with its own keys as buttons.
   if (stairs === 'Travel (G)') await dock.getByRole('button', { name: stairs }).tap();
   else await chooseFromFan(page, stairs, /Travel to a level/);
   await expect.poll(() => dcssMenus(page)).toContain('travel');
-  for (const name of ['Down > (>)', 'Up < (<)', 'Repeat (Tab)', 'Altars (_)'])
-    await expect(dock.getByRole('button', { name, exact: true })).toBeVisible();
-  await dock.getByRole('button', { name: /Close/ }).tap();
+  const sheet = gameSheet(page);
+  await expect(sheet.getByRole('heading', { name: 'Where to?' })).toBeVisible();
+  for (const name of [/^Dungeon/, /^Down the nearest/, /^Up the nearest/, /^Altars/])
+    await expect(sheet.getByRole('button', { name })).toBeVisible();
+  await tapInSheet(page, 'Close');
   await waitForContext(page, 'map');
 
   // Explore until a monster comes into view (dungeons are random, so this may
@@ -136,6 +146,11 @@ test('DCSS phone: tap through character creation, status band, contextual dock a
       .toMatch(/map|more|yesno|prompt|menu|popup/);
     const context = await dcssContext(page);
     if (context === 'more') await dock.getByRole('button', { name: /Continue/ }).tap();
+    else if (await sheet.isVisible())
+      await sheet
+        .getByRole('button', { name: /^(Cancel|Close|No)$/ })
+        .first()
+        .tap();
     else if (context !== 'map')
       await dock
         .getByRole('button', { name: /Cancel|Close|No/ })
@@ -174,7 +189,8 @@ test('DCSS phone: in character creation a tap shows an option, a second chooses 
   await expect(dock.getByRole('button', { name: /^Random species/ })).toBeVisible();
   await minotaur.tap();
   await expect(dock.getByRole('button', { name: /^Random background/ })).toBeVisible();
-  // "! - Random character" asks "Do you want to play this combination? [Y/n/q]": its answers are buttons.
+  // "! - Random character" asks "Do you want to play this combination? [Y/n/q]" (on a screen
+  // of its own, with the character's picture): its answers are buttons.
   await page.keyboard.press('!');
   await waitForContext(page, 'yesno');
   await dock.getByRole('button', { name: /^Yes/ }).tap();
@@ -205,7 +221,8 @@ test('DCSS phone: a new character and its end by touch alone', async ({ page }) 
     .getByRole('button', { name: /^Quit \(abandon/ })
     .tap();
   await waitForContext(page, 'text');
-  await dock.getByRole('button', { name: /^Abandon character/ }).tap();
+  await expect(gameSheet(page)).toContainText('Are you sure you want to abandon this character');
+  await tapInSheet(page, 'Abandon this character');
   // --more--, the inventory, "Goodbye" with the scores: Continue each time.
   for (let i = 0; i < 8 && !(await launcher.isVisible()); i++) {
     const context = await dcssContext(page);

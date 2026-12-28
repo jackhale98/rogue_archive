@@ -16,7 +16,15 @@ import type {
   GameSheetItem,
   TextRun,
 } from '@rogue-archive/game-api';
-import { hintLabel, isNavigation, keyFor, parseTitle, type KeyHint } from './keyhelp.ts';
+import {
+  DESCRIBE_OR_USE,
+  hintLabel,
+  isNavigation,
+  keyFor,
+  parseTextKeys,
+  parseTitle,
+  type KeyHint,
+} from './keyhelp.ts';
 import { formattedToRuns, plainText, PALETTE, type Run } from './messages.ts';
 import { MenuFlag, type GameTracker, type MenuInfo, type SkillMenuState, type SkillRow } from './state.ts';
 
@@ -53,6 +61,84 @@ function hintActions(hints: readonly KeyHint[]): GameSheetAction[] {
     actions.push({ id: press(code), label: hintLabel(hint), key: hint.key });
   }
   return actions;
+}
+
+const OVERVIEW = /^\s*Dungeon Overview\b/;
+
+/** The dungeon overview (dgn-overview.cc): 80 columns of text, with keys to go to what it lists. */
+function overviewSheet(text: string, id: string): GameSheet {
+  const runs = formattedToRuns(text);
+  const plain = textOf(runs);
+  const lines: TextRun[][] = [];
+  let title = '';
+  let list: TextRun[] | null = null;
+  for (const match of plain.matchAll(/[^\n]+/g)) {
+    const line = match[0];
+    if (!line.trim()) {
+      list = null;
+      continue;
+    }
+    if (!title) {
+      title = line.trim();
+      continue;
+    }
+    const heading = /^\s*[A-Z][A-Za-z ]*:(?=\s*(?:\(press |$))/.exec(line);
+    if (heading) {
+      lines.push(slice(runs, match.index, match.index + heading[0].length));
+      list = null;
+      continue;
+    }
+    // Entries stand in columns: here one after another, so that they wrap.
+    for (const entry of line.matchAll(/\S+(?: \S+)*/g)) {
+      const from = match.index + entry.index;
+      if (list) list.push({ text: ' · ' });
+      else lines.push((list = []));
+      list.push(...slice(runs, from, from + entry[0].length));
+    }
+  }
+  return {
+    id,
+    title: title || 'Dungeon Overview',
+    text: lines,
+    actions: hintActions(parseTextKeys(text)),
+    cancel: 'Close',
+    size: 'list',
+  };
+}
+
+const HELP = /^\s*Dungeon Crawl Help {2,}Manual Contents\b/;
+
+/** The first page of the help (command.cc): keys to other pages, in two columns of 40. */
+function helpSheet(text: string, id: string): GameSheet {
+  const lines = plainText(text).split('\n');
+  const split = lines[0]!.indexOf('Manual Contents');
+  const items: GameSheetItem[] = [];
+  const read = (group: string, column: (line: string) => string, pattern: RegExp) => {
+    for (const line of lines) {
+      const [, key = '', label] = pattern.exec(column(line)) ?? [];
+      // ("Home: This screen" is this one.)
+      if (label) items.push({ id: press(key.codePointAt(0)!), key, label, group });
+    }
+  };
+  read('Help', (line) => line.slice(0, split).trimEnd(), /^(\S): (.+)$/);
+  read('Manual', (line) => line.slice(split).trimEnd(), /^(\S)\.?\s+(\S.*)$/);
+  return {
+    id,
+    title: 'Dungeon Crawl Help',
+    items,
+    select: 'one',
+    cancel: 'Close',
+    size: 'list',
+  };
+}
+
+/** Text pages that read better as a dialog than 80 columns wide; the others stay as upstream draws them. */
+function textPageSheet(popup: Record<string, unknown>): GameSheet | null {
+  if (popup.type !== 'formatted-scroller' || typeof popup.text !== 'string') return null;
+  const id = `popup-${String(popup.generation_id ?? 0)}`;
+  const plain = plainText(popup.text);
+  if (OVERVIEW.test(plain)) return overviewSheet(popup.text, id);
+  return HELP.test(plain) ? helpSheet(popup.text, id) : null;
 }
 
 /** " a + 120 gold   a ring (unknown)": the row's mark and its columns. */
@@ -123,7 +209,9 @@ function menuSheet(menu: MenuInfo, listing: boolean): GameSheet {
     if (!item) return;
     const hotkey = item.hotkeys?.[0];
     if (item.level !== 2) {
-      const heading = plainText(item.text).trim();
+      const heading = plainText(item.text)
+        .replace(/[\s-]+$/, '')
+        .trim();
       if (heading) group = heading;
       return;
     }
@@ -147,6 +235,8 @@ function menuSheet(menu: MenuInfo, listing: boolean): GameSheet {
     .map((line) => line.trim())
     .filter((line) => line && !/\[[^\]\s]+\]/.test(line));
   const actions = hintActions([...named.keys, ...menu.keys]);
+  const describe = actions.find((action) => action.label === DESCRIBE_OR_USE);
+  if (describe) describe.label = /describe/i.test(title) ? 'Back to using' : 'Describe…';
   // "[!]/[I] toggle spell headers": the columns it switches to.
   const headers = actions.find((action) => action.label === 'Toggle spell headers');
   if (headers)
@@ -166,24 +256,46 @@ function menuSheet(menu: MenuInfo, listing: boolean): GameSheet {
     items,
     select: many ? 'many' : 'one',
     ...(actions.length ? { actions } : {}),
-    cancel: 'Escape',
+    cancel: listing ? 'Back' : shop ? 'Leave the shop' : 'Close',
     size: 'list',
   };
+}
+
+/**
+ * Interlevel travel (travel.cc TravelPromptMenu): "Where to? (_ - list
+ * branches, Tab/Enter - D:3, ? - help)". Its title names only some of its keys;
+ * the way down and up, and the altars, are on its help page.
+ */
+function travelSheet(menu: MenuInfo): GameSheet {
+  const title = plainText(menu.title).trim();
+  const named = /\(([^()]*)\)$/.exec(title)?.[1] ?? '';
+  const actions: GameSheetAction[] = [];
+  const add = (key: string, label: string) =>
+    actions.push({ id: press(keyCode(key) ?? key.codePointAt(0)!), label, key });
+  for (const part of named.split(', ')) {
+    const [, key = '', words = ''] = /^(\S+) - (.+)$/.exec(part) ?? [];
+    if (key.startsWith('Tab')) add('Tab', `Again: ${words}`);
+    else if (key && key !== '?') add(key, capitalise(words.replace(/^list /, '')));
+  }
+  add('>', 'Down the nearest stairs');
+  add('<', 'Up the nearest stairs');
+  if (!actions.some((action) => action.key === '_')) add('_', 'Altars');
+  add('?', 'Help');
+  return { ...menuSheet(menu, false), title: title.replace(/\s*\([^()]*\)$/, ''), actions };
 }
 
 const TRAINING = ['Not trained', 'Trained', 'Focused'];
 const BROWN = PALETTE[6];
 
-function skillDetail(row: SkillRow, state: SkillMenuState): TextRun[] {
+/** `off`: why it cannot be chosen is said beside it. */
+function skillDetail(row: SkillRow, state: SkillMenuState, off: boolean): TextRun[] {
   const view = state.switches.find((entry) => entry.id === 'view')?.current ?? '';
   const level: TextRun = { text: `Level ${row.level}` };
   if (row.change) level.color = PALETTE[row.change > 0 ? 2 : 5]!;
   const runs: TextRun[] = [level];
   const add = (text: string, color?: string) =>
     runs.push({ text: ' · ' }, color ? { text, color } : { text });
-  if (row.mastered) add('Mastered');
-  else if (!row.trainable) add('Cannot be trained now');
-  else add(TRAINING[row.train] ?? '');
+  if (!off) add(row.mastered ? 'Mastered' : row.trainable ? TRAINING[row.train]! : 'Cannot be trained now');
   if (row.value && !/^[-–]+$/.test(row.value))
     add(
       view === 'training' ? `${row.value} of experience` : `${capitalise(state.column || view)} ${row.value}`,
@@ -195,10 +307,10 @@ function skillDetail(row: SkillRow, state: SkillMenuState): TextRun[] {
 
 /** What each switch does, for its button: the state it goes to. */
 const SWITCHES: Record<string, (next: string) => string> = {
-  mode: (next) => `${capitalise(next)} training`,
-  do: (next) => (next === 'focus' ? 'Allow focus' : 'Only on or off'),
-  show: (next) => (next === 'all' ? 'Show all skills' : 'Show useful skills'),
-  level: (next) => `Show ${next} levels`,
+  mode: (next) => (next === 'auto' ? 'Automatic' : capitalise(next)),
+  do: (next) => (next === 'focus' ? 'Allow focus' : 'On or off'),
+  show: (next) => (next === 'all' ? 'All skills' : 'Useful skills'),
+  level: (next) => `${capitalise(next)} levels`,
   view: (next) => `Show ${next}`,
 };
 
@@ -226,7 +338,7 @@ function skillSheet(menu: MenuInfo, state: SkillMenuState): GameSheet {
     if (!found || (choosing && found.key !== '-')) continue;
     actions.push({
       id: press(found.key.codePointAt(0)!),
-      label: found.key === '?' ? 'Describe a skill' : found.label,
+      label: found.key === '?' ? 'Describe…' : found.key === '=' ? 'Set target…' : found.label,
       key: found.key,
     });
   }
@@ -238,7 +350,14 @@ function skillSheet(menu: MenuInfo, state: SkillMenuState): GameSheet {
     text.push([
       { text: 'Choose at least one skill to train before you leave this screen.', color: PALETTE[12] },
     ]);
-  for (const line of state.help.split('\n')) if (line.trim()) text.push(formattedToRuns(line));
+  for (const line of state.help.split('\n')) {
+    // Without what the terminal's columns mean ("The species aptitude is in white."): the rows say it.
+    const said = line.replace(/The [^.]*? is in (?:<\w+>)?\w+(?:<\/\w+>)?\./g, '').trim();
+    if (said) text.push(formattedToRuns(said));
+  }
+  // (A gnoll trains every skill alike: a list to read, but for describing one.)
+  const fixed = state.skills.length > 0 && state.skills.every((row) => !row.key);
+  if (fixed) text.push('This character trains all its skills alike.');
   return {
     id: `menu-${menu.id}`,
     title: state.describing
@@ -249,14 +368,18 @@ function skillSheet(menu: MenuInfo, state: SkillMenuState): GameSheet {
     ...(text.length ? { text } : {}),
     items: state.skills.map((row) => ({
       id: row.key ? press(row.key) : `skill:${row.name}`,
-      ...(row.key ? { key: String.fromCodePoint(row.key) } : { disabled: 'Mastered or not trainable' }),
+      ...(row.key
+        ? { key: String.fromCodePoint(row.key) }
+        : fixed
+          ? {}
+          : { disabled: row.mastered ? 'Mastered' : 'Cannot be trained now' }),
       label: row.name,
-      detail: skillDetail(row, state),
-      ...(choosing ? {} : { selected: row.train > 0 }),
+      detail: skillDetail(row, state, !row.key && !fixed),
+      ...(choosing || fixed ? {} : { selected: row.train > 0 }),
     })),
-    select: choosing ? 'one' : 'many',
+    select: fixed ? 'none' : choosing ? 'one' : 'many',
     ...(actions.length ? { actions } : {}),
-    cancel: stuck && !choosing ? null : 'Escape',
+    cancel: choosing ? 'Back' : stuck ? null : 'Close',
     size: 'full',
   };
 }
@@ -283,7 +406,7 @@ function yesNoSheet(tracker: GameTracker): GameSheet | null {
     id: `ask-${menu?.id ?? 0}-${tracker.asked}`,
     title: question.replace(/\s*\([yY]\/[nN]\)$/, ''),
     actions,
-    cancel: own && menu.insists ? null : 'Escape',
+    cancel: own && menu.insists ? null : 'Cancel',
     size: 'question',
   };
 }
@@ -315,11 +438,11 @@ function textSheet(tracker: GameTracker): GameSheet | null {
           destructive: true,
         },
       ],
-      cancel: 'Escape',
+      cancel: 'Cancel',
       size: 'question',
     };
   }
-  const base = { id, cancel: 'Escape', size: 'question' as const };
+  const base = { id, cancel: 'Cancel', size: 'question' as const };
   const field = {
     label: 'Your answer',
     ...(input?.prefill ? { value: input.prefill } : {}),
@@ -353,17 +476,20 @@ function textSheet(tracker: GameTracker): GameSheet | null {
         text: ['The command to repeat comes next.'],
         input: { label: 'Times', numeric: true, submit: 'Next' },
       };
-    case 'stash_search':
+    case 'stash_search': {
+      // "Search for what [Enter for "potion", or ? for help]?": the search before this one.
+      const last = /\[Enter for "(.*?)"[\],]/.exec(prompt)?.[1];
       return {
         ...base,
         title: 'Find items and places',
-        text: [prompt],
         input: { ...field, label: 'Search for', submit: 'Find' },
         actions: [
+          ...(last ? [{ id: press(ENTER), label: `Again: ${last}`, key: 'Enter' }] : []),
           { id: press(46), label: 'What is nearby', key: '.' },
           { id: press(63), label: 'Search help', key: '?' },
         ],
       };
+    }
     default:
       return {
         ...base,
@@ -386,7 +512,7 @@ function promptSheet(tracker: GameTracker): GameSheet | null {
       ...(prompt.quantity.all
         ? { actions: [{ id: press(ENTER), label: 'All', key: 'Enter', primary: true }] }
         : {}),
-      cancel: 'Escape',
+      cancel: 'Cancel',
       size: 'question',
     };
   return {
@@ -400,7 +526,7 @@ function promptSheet(tracker: GameTracker): GameSheet | null {
       label: choice.label,
     })),
     select: 'one',
-    cancel: prompt.insists || tracker.statPrompt ? null : 'Escape',
+    cancel: prompt.insists || tracker.statPrompt ? null : 'Cancel',
     size: prompt.choices.length > 6 ? 'list' : 'question',
   };
 }
@@ -419,7 +545,10 @@ export function sheetFor(tracker: GameTracker, all: boolean, listing = false): G
   if (!all) return null;
   switch (context) {
     case 'menu':
+      if (tracker.menu?.tag === 'travel') return travelSheet(tracker.menu);
       return tracker.menu && LISTS.has(tracker.menu.tag) ? menuSheet(tracker.menu, listing) : null;
+    case 'popup':
+      return tracker.popup ? textPageSheet(tracker.popup) : null;
     case 'yesno':
       return tracker.popups.length ? null : yesNoSheet(tracker);
     case 'text':

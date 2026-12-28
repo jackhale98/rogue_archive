@@ -431,6 +431,11 @@ class DcssAdapter implements GameAdapter {
       this.#keyBacklog.push(input);
       return;
     }
+    // The client's own field for a typed answer is under the dialog, without the focus.
+    if (this.#sheet && this.#tracker.input && input.key === 'Escape') {
+      this.#send('{"msg":"key","keycode":27}');
+      return;
+    }
     this.#client.key(input);
   }
 

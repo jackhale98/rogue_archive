@@ -1208,8 +1208,8 @@ function popupControls(popup: ControlState['popup']): TouchControlLayout {
     actions: actions.length
       ? [...actions.slice(0, 8), a('page-down', { alternates: ['page-up', 'line-down', 'line-up'] }), close]
       : [
-          a(SHELL_COMMAND.keyboard, { label: 'Type' }),
-          a('confirm', { label: 'Select', emphasis: 'primary' }),
+          // Letters go to other pages of the help; other texts have only their pages.
+          ...(popup?.type === 'formatted-scroller' ? [a(SHELL_COMMAND.keyboard, { label: 'Type' })] : []),
           a('page-up', { alternates: ['line-up'] }),
           a('page-down', { alternates: ['line-down'] }),
           close,

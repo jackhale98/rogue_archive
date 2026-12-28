@@ -496,13 +496,27 @@
     // The option the last tap showed: a tap on it again chooses it. (DCSS's own
     // focus can't tell: a tap's emulated mouseover moves it before the click.)
     var previewed = null;
+    // The step a choice was just made in. Its screen stays while DCSS builds
+    // the dungeon: more taps would reach the new game as keys.
+    var chosen = null;
+    var chosen_at = 0;
+    var ONCE_MS = 8000;
     document.addEventListener(
       'click',
       function (event) {
         var button = choice(event);
         if (!button) return;
+        var step = button.closest('.newgame-choice');
+        if (step === chosen && Date.now() - chosen_at < ONCE_MS) {
+          event.preventDefault();
+          event.stopPropagation();
+          event.stopImmediatePropagation();
+          return;
+        }
         if (button === previewed && document.contains(button)) {
           previewed = null;
+          chosen = step;
+          chosen_at = Date.now();
           return;
         }
         previewed = button;

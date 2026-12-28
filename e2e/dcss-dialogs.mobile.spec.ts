@@ -1,0 +1,222 @@
+import { expect, test, type Page } from '@playwright/test';
+import {
+  chooseInCreation,
+  createByTaps,
+  dcssContext,
+  dcssEngine,
+  startCharacter,
+  waitForContext,
+} from './dcss-helpers.ts';
+import { gameSheet, menusAsDrawn, tapInSheet } from './sheet-helpers.ts';
+
+// On a phone DCSS's lists, questions, typed answers and the skill menu (which
+// its own web client draws nothing of) are the site's dialogs.
+test.describe.configure({ timeout: 300_000 });
+
+/** A new Minotaur with this background. */
+async function newCharacter(page: Page, name: string, background: string): Promise<void> {
+  await startCharacter(page, name);
+  const options = page.frameLocator('iframe.dcss-client').locator('.ui-popup .newgame-choice .button');
+  await chooseInCreation(page, options.filter({ hasText: 'Minotaur' }).first());
+  const choice = options.filter({ hasText: background }).first();
+  await expect(choice).toBeVisible();
+  await chooseInCreation(page, choice);
+  await page.waitForTimeout(500);
+  await createByTaps(page);
+}
+
+/** A command from the palette ("More"). */
+async function command(page: Page, name: RegExp): Promise<void> {
+  await page.getByRole('group', { name: 'Actions' }).getByRole('button', { name: 'More', exact: true }).tap();
+  await page.getByRole('dialog').getByRole('button', { name }).first().tap();
+}
+
+test('DCSS phone: skills can be read, trained and left; without any, the reason is given', async ({
+  page,
+}) => {
+  await newCharacter(page, 'Learner', 'Berserker');
+  const sheet = gameSheet(page);
+  await page.keyboard.press('m');
+  await waitForContext(page, 'skills');
+  await expect(sheet.getByRole('heading', { name: 'Skills' })).toBeVisible();
+  const skills = sheet.getByRole('checkbox');
+  const fighting = sheet.getByRole('checkbox', { name: /Fighting/ });
+  await expect(fighting).toContainText(/Level \d/);
+  await expect(fighting).toContainText(/Aptitude/);
+  expect(await skills.count()).toBeGreaterThan(3);
+
+  // Manual training: one skill off, and on again.
+  if (await sheet.getByRole('button', { name: 'Manual', exact: true }).isVisible())
+    await tapInSheet(page, 'Manual');
+  await expect(sheet.getByRole('button', { name: 'Automatic', exact: true })).toBeVisible();
+  const trained = async () => {
+    const list: string[] = [];
+    for (const skill of await skills.all())
+      if ((await skill.getAttribute('aria-checked')) === 'true') list.push(await skill.innerText());
+    return list;
+  };
+  expect((await trained()).length).toBeGreaterThan(0);
+
+  // All of them off: DCSS does not let the player leave, and says so.
+  for (let i = 0; i < 40 && (await trained()).length > 0; i++) {
+    await sheet.locator('[role="checkbox"][aria-checked="true"]').first().tap();
+    await page.waitForTimeout(300);
+  }
+  expect(await trained()).toEqual([]);
+  await expect(sheet).toContainText('Choose at least one skill to train before you leave this screen.');
+  await expect(sheet.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(500);
+  expect(await dcssContext(page)).toBe('skills');
+  await fighting.tap();
+  await expect(fighting).toHaveAttribute('aria-checked', /true|mixed/);
+
+  // A skill described, and back to the list.
+  await tapInSheet(page, 'Describe…');
+  await expect(sheet.getByRole('heading', { name: /which skill/i })).toBeVisible();
+  await tapInSheet(page, 'Back');
+  await expect(sheet.getByRole('heading', { name: 'Skills' })).toBeVisible();
+  await tapInSheet(page, 'Close');
+  await waitForContext(page, 'map');
+  await expect(sheet).toHaveCount(0);
+});
+
+test('DCSS phone: spells, places, orders, letters, a search and saving, each as a dialog', async ({
+  page,
+}) => {
+  await newCharacter(page, 'Speaker', 'Hedge Wizard');
+  const sheet = gameSheet(page);
+  const dock = page.getByRole('group', { name: 'Actions' });
+  expect((await dcssEngine(page))!.spells).toBeGreaterThan(0);
+
+  // The spells: a line each, what the menu's own help offers as buttons.
+  await dock.getByRole('button', { name: 'Cast (z)' }).tap();
+  await expect.poll(() => dcssContext(page)).toMatch(/^(menu|prompt)$/);
+  if ((await dcssContext(page)) === 'prompt') await dock.getByRole('button', { name: /Choices|Other/ }).tap();
+  await waitForContext(page, 'menu');
+  await expect(sheet.getByRole('heading', { name: 'Your spells (cast)' })).toBeVisible();
+  const dart = sheet.getByRole('button', { name: /Magic Dart/ });
+  await expect(dart).toContainText(/Conjuration · Failure \d+% · Level 1/);
+  await dart.tap();
+  // Aiming, or confirming, is on the map with its own dock.
+  await expect.poll(() => dcssContext(page)).toMatch(/^(aim|look|prompt|map)$/);
+  await expect(sheet).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await waitForContext(page, 'map');
+
+  // Orders: one key each, from the question's own words.
+  await page.keyboard.press('t');
+  await waitForContext(page, 'prompt');
+  await expect(sheet.getByRole('heading', { name: 'What are your orders?' })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /Stop attacking/ })).toBeVisible();
+  await tapInSheet(page, /Guard the area/);
+  await waitForContext(page, 'map');
+
+  // Changing letters: which kind, then the game's own list of items.
+  await page.keyboard.press('=');
+  await waitForContext(page, 'prompt');
+  await expect(
+    sheet.getByRole('heading', { name: /^Adjust gear, spells, abilities, potions, scrolls/ }),
+  ).toBeVisible();
+  await tapInSheet(page, /Spells/);
+  await expect.poll(() => dcssContext(page)).toBe('menu');
+  await page.keyboard.press('Escape');
+  await expect
+    .poll(async () => {
+      if ((await dcssContext(page)) !== 'map') await page.keyboard.press('Escape');
+      return dcssContext(page);
+    })
+    .toBe('map');
+
+  // A search: typed in a field of the dialog, its finds in the game's list.
+  await page.keyboard.press('Control+f');
+  await waitForContext(page, 'text');
+  await expect(sheet.getByRole('heading', { name: 'Find items and places' })).toBeVisible();
+  await sheet.getByRole('textbox').fill('staircase');
+  await sheet.getByRole('textbox').press('Enter');
+  // (The staircase the character came in by is always found.)
+  await waitForContext(page, 'menu');
+  for (const name of [/^→ View/, /^Sort/, /^Show all/])
+    await expect(dock.getByRole('button', { name })).toBeVisible();
+  await dock.getByRole('button', { name: /^Close/ }).tap();
+  await waitForContext(page, 'map');
+  // Changing one's mind leaves the field.
+  await page.keyboard.press('Control+f');
+  await waitForContext(page, 'text');
+  await tapInSheet(page, 'Cancel');
+  await waitForContext(page, 'map');
+
+  // The overview flows to the width of the phone, with its keys as buttons.
+  await page.keyboard.press('Control+o');
+  await waitForContext(page, 'popup');
+  await expect(sheet.getByRole('heading', { name: 'Dungeon Overview and Level Annotations' })).toBeVisible();
+  const text = sheet.locator('.game-sheet__text');
+  expect(await text.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await tapInSheet(page, 'Close');
+  await waitForContext(page, 'map');
+
+  // Saving: DCSS's question with its answers; No goes on.
+  await command(page, /^Save and exit/);
+  await waitForContext(page, 'yesno');
+  await expect(sheet).toContainText('Save game and exit?');
+  await tapInSheet(page, 'No');
+  await waitForContext(page, 'map');
+  await expect(sheet).toHaveCount(0);
+});
+
+test('DCSS phone: with menus as the game draws them, the dock has their keys and nothing covers a typed answer', async ({
+  page,
+}) => {
+  await menusAsDrawn(page, '?debug=1#/play/dcss');
+  await newCharacter(page, 'Purist', 'Hedge Wizard');
+  const sheet = gameSheet(page);
+  const frame = page.frameLocator('iframe.dcss-client');
+  const dock = page.getByRole('group', { name: 'Actions' });
+
+  // Interlevel travel offers its own keys.
+  await page.keyboard.press('G');
+  await waitForContext(page, 'menu');
+  await expect(sheet).toHaveCount(0);
+  for (const name of ['Down > (>)', 'Up < (<)', 'Repeat (Tab)', 'Altars (_)'])
+    await expect(dock.getByRole('button', { name, exact: true })).toBeVisible();
+  await dock.getByRole('button', { name: /Close/ }).tap();
+  await waitForContext(page, 'map');
+
+  // The spell list: what its own help names.
+  await page.keyboard.press('I');
+  await waitForContext(page, 'menu');
+  await expect(frame.locator('.ui-popup').last()).toContainText('Magic Dart');
+  await expect(dock.getByRole('button', { name: /^Close/ })).toBeVisible();
+  await dock.getByRole('button', { name: /^Close/ }).tap();
+  await waitForContext(page, 'map');
+
+  // A one-key question: a button for each key it names.
+  await page.keyboard.press('t');
+  await waitForContext(page, 'prompt');
+  await expect(dock.getByRole('button', { name: /^Guard the area/ })).toBeVisible();
+  await expect(dock.getByRole('button', { name: /^Stop attacking/ })).toBeVisible();
+  await dock.getByRole('button', { name: /^Cancel/ }).tap();
+  await waitForContext(page, 'map');
+
+  // A typed answer: its field is clear of the dock.
+  await page.keyboard.press('Control+f');
+  await waitForContext(page, 'text');
+  const field = frame.locator('#messages input');
+  await expect(field).toBeVisible();
+  await expect(async () => {
+    const box = (await field.boundingBox())!;
+    const pane = (await frame.locator('#messages_container').boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(
+      Math.min(pane.y + pane.height + 1, (await dock.boundingBox())!.y),
+    );
+  }).toPass({ timeout: 10_000 });
+  await dock.getByRole('button', { name: /^Cancel/ }).tap();
+  await waitForContext(page, 'map');
+
+  // The skill menu is a dialog all the same: the game's own client shows nothing of it.
+  await page.keyboard.press('m');
+  await waitForContext(page, 'skills');
+  await expect(sheet.getByRole('heading', { name: 'Skills' })).toBeVisible();
+  await tapInSheet(page, 'Close');
+  await waitForContext(page, 'map');
+});

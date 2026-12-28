@@ -158,6 +158,27 @@ html.compact .describe-god > .body .pane {
   max-width: 100% !important;
 }
 
+/* A typed answer in the messages: one line high, so the pane does not cut it,
+   and as wide as the screen. (16px: a smaller field makes iOS zoom the page.) */
+html.compact #messages .game_message input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 1.3em;
+  margin: 0;
+  padding: 0 4px;
+  border-width: 0 0 1px;
+  font-size: 16px;
+  line-height: 1;
+  outline: none;
+}
+
+/* Prose hard-wrapped at 80 columns (the message history, notes) wraps too. */
+html.compact .formatted-scroller[data-tag=''] > .body,
+html.compact .formatted-scroller[data-tag='notes'] > .body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* (Upstream's scroller hides its own scroll bar by being a little wider.) */
 html.compact .ui-popup-outer:has(.ui-popup-inner > [class^='describe-']) {
   overflow-x: hidden;
