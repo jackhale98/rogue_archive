@@ -259,6 +259,24 @@ describe('GameSheetDialog', () => {
     expect(answers).toHaveLength(3);
   });
 
+  it('takes the same answer again once the dialog shows another screen', () => {
+    // As DCSS's skills: Back from "Describe which skill?" leads to the list, whose Close is a cancel too.
+    const cancelButton = (name: string) =>
+      [...dialog().querySelectorAll('button')].find((button) => button.textContent === name)!;
+    render({ ...INVENTORY, title: 'Describe which skill?', cancel: 'Back' });
+    wait(200);
+    click(cancelButton('Back'));
+    // Not the second touch of a double tap …
+    render({ ...INVENTORY, title: 'Skills', cancel: 'Close' });
+    wait(100);
+    click(cancelButton('Close'));
+    expect(answers).toHaveLength(1);
+    // … but a deliberate one, sooner than a repeat on an unchanged screen would count.
+    wait(150);
+    click(cancelButton('Close'));
+    expect(answers).toHaveLength(2);
+  });
+
   it('ignores touches for a moment after a new screen', () => {
     render(INVENTORY);
     expect(dialog().dataset.settling).toBe('true');
