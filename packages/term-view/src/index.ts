@@ -196,7 +196,7 @@ export class TermRenderer {
       fontFamily: options.fontFamily ?? DEFAULT_FONT,
       glyph: options.glyph ?? ((code) => String.fromCharCode(code)),
       background: options.background ?? '#000',
-      frameColor: options.frameColor ?? 'rgba(224,170,74,0.55)',
+      frameColor: options.frameColor ?? '#5d6670',
       inverse: options.inverse ?? (() => false),
       tile: options.tile ?? (() => null),
     };
