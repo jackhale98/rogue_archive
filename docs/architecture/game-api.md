@@ -33,9 +33,21 @@ Touch layouts can change with the game's situation: the adapter emits `{ type: '
 
 Adapters also expose `commands`, `touchLayout`, `settings` (setting descriptors the shell can render without understanding them) and `resumeHint` (how saving works, shown in the game menu). Before leaving a game in progress the shell asks `exitPrompt()` for what to tell the player and how they can leave (e.g. "Save and leave", "Leave without saving"); it shows these with "Keep playing", and runs the chosen one with `exitWith(id)` (the game's own save and quit, which resolves once it is done), then `persist()` and leaves. No prompt (nothing in progress): it leaves at once.
 
+## Sheets: the game's menus as native dialogs
+
+A game's own menus, questions and texts are hard to use on a phone when drawn as an 80-column terminal. An adapter can hand one to the shell as data: `host.emit({ type: 'sheet', sheet })` with a title, items (key, label, detail, group, marked, disabled and why), actions, a typed answer or text to read (`GameSheet`). The shell shows it as a dialog with rows of at least 44 px and sends the player's answer back with `sendInput({ type: 'sheet', sheetId, answer })`; the adapter turns that into the engine's own keys.
+
+Rules:
+
+- **The engine drives it.** The sheet opens when the engine opens its screen, is updated with the same `id` while the engine changes it, and closes (`sheet: null`) when the engine closes it, never because the player tapped. Answers with an old `sheetId` are dropped.
+- **From the engine's data, not from guesses.** Take items, keys, counts and what is allowed from the engine's menu structures (a read-only hook in the port's platform layer) rather than from the drawn text, so screens nobody has reached by playing work too.
+- **Escape, the close button, the backdrop and Back all send the engine's own cancel.** `cancel: null` when the engine insists on an answer.
+- **The original stays available.** Offer `SHEET_SETTING` and follow `wantsSheets(value, compact)`: large lists on phones by default, the game's own drawing elsewhere.
+- Maps, targeting and screens where position carries meaning stay as the game draws them.
+
 ## Events to the host
 
-`status`, `error`, `message`, `message-log` (entries for the shell's scrollable log; ids replace earlier versions), `shell-command` (e.g. open the log), `touch-layout`, `input-context` (`textEntry` true while the game wants typed text, which shows the keyboard prompt), `save-state`, `setting-changed` (persisted per game), `exit`.
+`status`, `error`, `message`, `message-log` (entries for the shell's scrollable log; ids replace earlier versions), `shell-command` (e.g. open the log), `sheet`, `touch-layout`, `input-context` (`textEntry` true while the game wants typed text, which shows the keyboard prompt), `save-state`, `setting-changed` (persisted per game), `exit`.
 
 ## Versioning
 

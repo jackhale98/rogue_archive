@@ -79,6 +79,8 @@ export type GameInput =
   | { type: 'key'; key: string; code: string; modifiers: KeyModifiers }
   | { type: 'text'; text: string }
   | { type: 'command'; commandId: string }
+  /** The player's answer to the sheet on show (see GameSheet). */
+  | { type: 'sheet'; sheetId: string; answer: GameSheetAnswer }
   | { type: 'game-specific'; name: string; payload?: unknown };
 
 /** A game command offered to touch/command-palette users. The adapter decides validity. */
@@ -158,6 +160,122 @@ export interface TouchControlLayout {
   palette: string[];
 }
 
+// ---------------------------------------------------------------------------
+// Sheets: a game's own menus, questions and texts as native dialogs
+
+/** Coloured text, as in LogEntry. */
+export interface TextRun {
+  text: string;
+  /** CSS colour, as the game draws it; the shell keeps it readable. */
+  color?: string;
+}
+
+/** One line of a menu. */
+export interface GameSheetItem {
+  /** Unique within the sheet; sent back when chosen. */
+  id: string;
+  /** The game's own key for it ("a", "Enter"), shown so players learn it. */
+  key?: string;
+  label: string | readonly TextRun[];
+  /** A second, quieter line: cost, weight, fail rate, "being worn"... */
+  detail?: string | readonly TextRun[];
+  /** Items with the same heading that follow each other are listed under it. */
+  group?: string;
+  /** Marked in a choose-many menu. */
+  selected?: boolean;
+  /** How many are marked, of `max` (stacks). */
+  count?: number;
+  max?: number;
+  /** The game's cursor is here: focused and scrolled to when the sheet opens. */
+  current?: boolean;
+  /** Not available now, and why ("Not enough gold"). The game decides. */
+  disabled?: string;
+}
+
+/** A button of the sheet: the game's own commands for this screen. */
+export interface GameSheetAction {
+  id: string;
+  label: string;
+  /** The original key. */
+  key?: string;
+  primary?: boolean;
+  destructive?: boolean;
+  disabled?: string;
+}
+
+/**
+ * One of the game's own screens, shown by the shell as a native dialog: a menu
+ * (inventory, spells, a shop), a question, typed text, or something to read.
+ *
+ * The engine stays in charge. The adapter shows a sheet when the engine opens
+ * its screen, updates it (same `id`) as the engine changes it, and removes it
+ * (`sheet: null`) when the engine closes it: never because the player tapped.
+ * Every answer goes to `sendInput`, and the adapter turns it into the
+ * engine's own keys. Answers with an old `sheetId` are dropped.
+ */
+export interface GameSheet {
+  /** New for each screen the engine opens; the same while it is updated. */
+  id: string;
+  title: string;
+  /** Under the title: weight carried, gold, what the item is for. */
+  subtitle?: string | readonly TextRun[];
+  /** Text before the items, one entry per paragraph or line. */
+  text?: readonly (string | readonly TextRun[])[];
+  /** The text's columns matter (tables, maps): monospace, never re-wrapped. */
+  preformatted?: boolean;
+  items?: readonly GameSheetItem[];
+  /** `one`: a tap chooses. `many`: taps mark, an action confirms. `none`: a list to read. */
+  select?: 'one' | 'many' | 'none';
+  /** Typed answer: a name, a wish, a number. */
+  input?: {
+    label: string;
+    value?: string;
+    numeric?: boolean;
+    maxLength?: number;
+    /** Offered as buttons that fill the field. */
+    suggestions?: readonly string[];
+    /** The submit button ("Wish", "Drop"); default "OK". */
+    submit?: string;
+  };
+  actions?: readonly GameSheetAction[];
+  /**
+   * The engine's way out (its Escape), as the close button, Escape, the
+   * backdrop and Back. Null: the engine insists on an answer, so there is none.
+   */
+  cancel: string | null;
+  /** `question`: a small card, the map stays visible. `list` (default): a bottom sheet. `full`: the whole screen. */
+  size?: 'question' | 'list' | 'full';
+}
+
+export type GameSheetAnswer =
+  /** A tapped item; `count` when the player set how many. */
+  | { type: 'item'; id: string; count?: number }
+  | { type: 'action'; id: string }
+  | { type: 'text'; text: string }
+  | { type: 'cancel' };
+
+/**
+ * The setting an adapter with sheets offers (add it to `settings`; the value
+ * reaches the adapter as any setting does). `auto`: on phones.
+ */
+export const SHEET_SETTING = {
+  key: 'menus',
+  label: 'Menus',
+  description: 'Show the game’s menus and questions as large, scrollable lists, or as the game draws them.',
+  options: [
+    { value: 'auto', label: 'Large on phones' },
+    { value: 'always', label: 'Large' },
+    { value: 'never', label: 'As the game draws them' },
+  ],
+  default: 'auto',
+  appliesOn: 'immediately',
+} as const satisfies GameSettingDescriptor;
+
+/** Whether to show sheets, from the setting's value and the presentation. */
+export function wantsSheets(setting: unknown, compact: boolean): boolean {
+  return setting === 'always' || (setting !== 'never' && compact);
+}
+
 /** What kind of input the game is currently waiting for. */
 export interface InputContext {
   /** True when the game expects typed text (a name, a seed...). */
@@ -198,6 +316,8 @@ export type GameEvent =
   | { type: 'shell-command'; command: string }
   /** The game's situation changed; show these touch controls (context is a label for tests and styling). */
   | { type: 'touch-layout'; layout: TouchControlLayout; context: string }
+  /** One of the game's screens to show as a native dialog; null when the engine closed it. */
+  | { type: 'sheet'; sheet: GameSheet | null }
   | { type: 'exit'; reason: 'user' | 'game-over' | 'error' };
 
 export interface GameLogger {
@@ -256,7 +376,6 @@ export interface Presentation {
   topRightReserve?: number;
 }
 
-/** Implemented by every game package. */
 /** A way to leave a game in progress (e.g. "Save and leave"), offered before leaving. */
 export interface GameExitOption {
   id: string;
@@ -274,6 +393,7 @@ export interface GameExitPrompt {
   options: readonly GameExitOption[];
 }
 
+/** Implemented by every game package. */
 export interface GameAdapter {
   readonly apiVersion: GameApiVersion;
   readonly gameId: string;
