@@ -8,6 +8,8 @@ export interface ShellError extends GameError {
   title: string;
   /** Only a fresh page helps (a browser remembers a script that failed to load). */
   reload?: boolean;
+  /** The game was running: its saves can still be handed over. */
+  wasRunning?: boolean;
 }
 
 const TITLES: Record<GameError['kind'], string> = {

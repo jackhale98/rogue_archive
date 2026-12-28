@@ -33,7 +33,7 @@ The platform shares lifecycle management, input routing, persistence, save impor
 
 ## Data flow for a launch
 
-1. The player opens `#/play/<id>`. The shell fetches `runtime/<id>/runtime-manifest.json` (always revalidated) and lazily imports the adapter chunk. Nothing game-related loads before this.
+1. The player opens `#/play/<id>`. The shell takes the game's lock (one tab per game), asks first if the last session was cut off (see [game-api.md](game-api.md#keeping-a-game-in-progress)), then fetches `runtime/<id>/runtime-manifest.json` (always revalidated) and lazily imports the adapter chunk. Nothing game-related loads before this.
 2. The adapter starts its worker. The worker downloads each runtime file, streaming real byte progress, **verifies its SHA-256 against the manifest**, then instantiates the module.
 3. The worker mounts the game's save directory from IndexedDB, then reports `ready`. The shell transitions the lifecycle to `running` and calls `start()`.
 4. Input: `keydown` → `domKeyToInput` → `adapter.sendInput` → game-specific translation → worker. Touch controls send `{ type: 'command', commandId }`; the adapter maps the id to the original key.
@@ -43,7 +43,7 @@ The platform shares lifecycle management, input routing, persistence, save impor
 ## Runtime artifacts and caching
 
 - Built games are staged as `runtime/<id>/<buildId>/…`, where `buildId` is a hash of all file hashes. They are immutable and served cache-first by the service worker.
-- `runtime/<id>/runtime-manifest.json` is small and network-first; a new build changes it, and the service worker prunes cached files from older builds of that game.
+- `runtime/<id>/runtime-manifest.json` is small and network-first; a new build changes it, and the service worker removes the files of older builds of that game once the new one is complete on the device.
 - See [deployment.md](deployment.md) and [storage.md](storage.md).
 
 ## Key decisions

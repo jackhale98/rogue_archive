@@ -34,10 +34,12 @@ function keepOnScreen(fan: HTMLElement): void {
   const right = x0 + Math.max(...options.map((option) => option.offsetLeft + option.offsetWidth));
   const top = y0 + Math.min(...options.map((option) => option.offsetTop));
   const bottom = y0 + Math.max(...options.map((option) => option.offsetTop + option.offsetHeight));
+  // (Not window.innerWidth: on Android that grows with whatever sticks out.)
+  const { clientWidth, clientHeight } = document.documentElement;
   const shift = (low: number, high: number, size: number) =>
     low < FAN_MARGIN ? FAN_MARGIN - low : Math.min(0, size - FAN_MARGIN - high);
-  const x = Math.round(shift(left, right, window.innerWidth));
-  const y = Math.round(shift(top, bottom, window.innerHeight));
+  const x = Math.round(shift(left, right, clientWidth));
+  const y = Math.round(shift(top, bottom, clientHeight));
   if (x !== 0 || y !== 0) fan.style.translate = `${x}px ${y}px`;
 }
 

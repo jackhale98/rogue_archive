@@ -64,6 +64,8 @@ export interface SessionStart {
   attempt: number;
   /** Take the game from another tab that has it open. */
   takeOver: boolean;
+  /** Chosen just now, over the stored settings. */
+  settings?: Record<string, string | number>;
   /** False while the player is still being asked something first. */
   enabled: boolean;
 }
@@ -125,7 +127,7 @@ function isShellControl(target: EventTarget | null): boolean {
 export function useGameSession(
   game: CatalogGame,
   mountRef: RefObject<HTMLDivElement | null>,
-  { attempt, takeOver, enabled }: SessionStart,
+  { attempt, takeOver, settings: chosen, enabled }: SessionStart,
 ): GameSession & SessionControls {
   const [session, setSession] = useState<GameSession>(INITIAL);
   const adapterRef = useRef<GameAdapter | null>(null);
@@ -152,12 +154,13 @@ export function useGameSession(
     const fail = (error: unknown) => {
       if (controller.signal.aborted) return;
       console.error(error);
+      const wasRunning = lifecycle.state === 'running';
       if (lifecycle.can('fail')) lifecycle.transition('fail');
       showSheet(null);
       const shown = toShellError(error);
       // Otherwise the same damaged file comes back from the cache every time.
       if (shown.kind === 'integrity') void forgetRuntime(game.id);
-      update({ phase: 'error', error: shown, status: { stage: 'error' } });
+      update({ phase: 'error', error: { ...shown, wasRunning }, status: { stage: 'error' } });
     };
 
     const host: GameHost = {
@@ -304,7 +307,7 @@ export function useGameSession(
         if (adapter.apiVersion !== GAME_API_VERSION)
           throw new Error(`Adapter API ${adapter.apiVersion} is not supported.`);
         adapterRef.current = adapter;
-        const settings = (await store?.getSettings(gameSettingsScope(game.id))) ?? {};
+        const settings = { ...(await store?.getSettings(gameSettingsScope(game.id))), ...chosen };
         update({ adapter, runtime, settings, touchLayout: adapter.touchLayout ?? null });
 
         lifecycle.transition('initialize');
@@ -346,7 +349,7 @@ export function useGameSession(
       stopListening();
       trackStopping(game.id, stopAndRelease());
     };
-  }, [game, mountRef, attempt, takeOver, enabled]);
+  }, [game, mountRef, attempt, takeOver, chosen, enabled]);
 
   /** The player's answer, unless the engine has moved on from that sheet. */
   const answerSheet = useCallback((sheetId: string, answer: GameSheetAnswer) => {

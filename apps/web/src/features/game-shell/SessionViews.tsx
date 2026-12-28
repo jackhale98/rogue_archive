@@ -72,7 +72,8 @@ export function CrashedView({
   onLeave,
 }: {
   game: CatalogGame;
-  onContinue(): void;
+  /** With the setting the player chose to save memory, if any. */
+  onContinue(settings?: Record<string, string | number>): void;
   onLeave(): void;
 }) {
   const [lighter, setLighter] = useState<Awaited<ReturnType<typeof lighterOption>>>(null);
@@ -96,18 +97,19 @@ export function CrashedView({
       </p>
       <p className="muted">Closing other tabs and apps first makes it less likely to happen again.</p>
       <div className="shell-panel__actions shell-panel__actions--stack">
-        <button type="button" className="button button--primary" onClick={onContinue}>
+        <button type="button" className="button button--primary" onClick={() => onContinue()}>
           Continue
         </button>
         {lighter ? (
           <button
             type="button"
             className="button button--quiet"
-            onClick={() =>
-              void getStore()
-                .then((store) => store?.setSetting(gameSettingsScope(game.id), lighter.key, lighter.value))
-                .finally(onContinue)
-            }
+            onClick={() => {
+              void getStore().then((store) =>
+                store?.setSetting(gameSettingsScope(game.id), lighter.key, lighter.value),
+              );
+              onContinue({ [lighter.key]: lighter.value });
+            }}
           >
             Continue with less memory ({lighter.label})
           </button>

@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of the first implementation pass. The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.md); this file tracks progress against it.
+The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.md); this file tracks progress against it. Each game's status is the one in `games/catalog.json`: ✅ playable (played on a physical iPhone), 🟡 experimental.
 
 ## Phase 0 — Repository setup ✅
 
@@ -27,9 +27,14 @@ Status as of the first implementation pass. The plan is in [docs/plan/implementa
 - [x] IndexedDB settings and recent games; `.roguearchive` save export/import format
 - [x] Ask for persistent storage once a game runs; Settings → Keeping your saves (status, space used, Safari's 7-day rule and the Home Screen app)
 - [ ] Optional cloud sync of saves to the player's own Dropbox or OneDrive (browser-only OAuth with PKCE, app folder; see docs/architecture/storage.md)
-- [ ] A fake adapter for platform contract tests (the Brogue adapter currently exercises the contract end to end)
+- [x] A fake adapter for platform contract tests (`apps/web/src/testing/fake-adapter.ts`, `PlayPage.test.tsx`): Back, leaving, one tab per game, a killed page, imports and exports, the menu
+- [x] A game in progress is not lost by accident (docs/architecture/game-api.md, "Keeping a game in progress"): Back closes what is open, then asks; one tab per game; a page the browser killed offers Continue, with less memory where the game has a lighter display; exports say when they would leave the game out, imports when they would replace something (`e2e/session.spec.ts`)
+- [x] The game's own menus as native dialogs (`GameSheet`), driven by the engine
+- [x] Offline copies survive an update until the new build is complete; files stream while they are cached; a full device still plays (`e2e/offline.spec.ts`)
+- [x] The play screen in the site's palette, with 44 px targets; long-press options stay on the screen for both hands (`e2e/session.mobile.spec.ts`)
+- [ ] Check on a real iPhone: the swipe back, a page the system discarded, export and import from the Home Screen app, safe areas, VoiceOver
 
-## Phase 3 — Brogue CE 🟡 experimental
+## Phase 3 — Brogue CE ✅ playable
 
 - [x] Feasibility and license reports
 - [x] Pinned, reproducible WASM build with no upstream patches
@@ -62,7 +67,7 @@ Status as of the first implementation pass. The plan is in [docs/plan/implementa
 - [ ] Measure peak memory and startup time on a mid-range phone
 - [x] Promoted to `playable` (played on a physical iPhone, November 2026)
 
-## Phase 4 — Dungeon Crawl Stone Soup 🟡 experimental
+## Phase 4 — Dungeon Crawl Stone Soup ✅ playable
 
 - [x] Feasibility report (prior WASM work, console vs local tiles vs WebTiles, prompts and menus): docs/games/dcss-feasibility.md
 - [x] License/provenance report, including bundled libraries, the WebTiles client and the DejaVu fonts (license extracted from the fonts at build time)
@@ -83,7 +88,7 @@ Status as of the first implementation pass. The plan is in [docs/plan/implementa
 - [ ] Test on physical phones, Firefox and Safari; measure memory and startup
 - [x] Promoted to `playable` (played on a physical iPhone, November 2026)
 
-## Phase 6a — Sil-Q 🟡 experimental
+## Phase 6a — Sil-Q ✅ playable
 
 - [x] Feasibility report: docs/games/sil-q-feasibility.md
 - [x] License/provenance report (GPL-2.0-only of upstream's GPL-2.0-or-Angband-licence offer; graphics, sounds and fonts with other terms not shipped)
@@ -101,7 +106,7 @@ Status as of the first implementation pass. The plan is in [docs/plan/implementa
 - [ ] Test on physical phones, Firefox and Safari
 - [x] Promoted to `playable` (played on a physical iPhone, November 2026)
 
-## Phase 6b — Rogue 5.4.4 🟡 experimental
+## Phase 6b — Rogue 5.4.4 ✅ playable
 
 - [x] Feasibility report: docs/games/rogue-feasibility.md
 - [x] License/provenance report (BSD-3-Clause 5.4.4 source release, three notices retained)
@@ -119,7 +124,7 @@ Status as of the first implementation pass. The plan is in [docs/plan/implementa
 - [ ] Test on physical phones, Firefox and Safari
 - [x] Promoted to `playable` (played on a physical iPhone, November 2026)
 
-## Phase 6c — HyperRogue 13.1p 🟡 experimental
+## Phase 6c — HyperRogue 13.1p ✅ playable
 
 - [x] Feasibility report: docs/games/hyperrogue-feasibility.md
 - [x] License/provenance report (GPL-2.0-or-later; built-in font table from DejaVu Sans Bold; music and sounds not shipped)
@@ -224,5 +229,5 @@ Status as of the first implementation pass. The plan is in [docs/plan/implementa
 
 ## Phase 6 — Catalog expansion (after DCSS)
 
-~~Sil-Q~~ (experimental, Phase 6a) → ~~Rogue 5.4.4~~ (experimental, Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.0~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.12c~~ (experimental, Phase 6g) → Cataclysm: DDA (Phase 6f: upstream's Emscripten build reproduced; phone design next) → Shattered Pixel Dungeon → IVAN → Infra Arcana.
+~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.0~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.12c~~ (experimental, Phase 6g) → Cataclysm: DDA (Phase 6f: upstream's Emscripten build reproduced; phone design next) → Shattered Pixel Dungeon → IVAN → Infra Arcana.
 Watchlist: ToME (asset licensing), GearHead (noncommercial assets).

@@ -57,15 +57,21 @@ afterEach(async () => {
 async function open() {
   root = createRoot(container);
   act(() => root.render(<PlayPage gameId={GAME} />));
-  await flush();
-  await flush();
+  // Running, or asking something first.
+  for (let i = 0; i < 150 && !button('Menu') && !button('Continue') && !button('Reload'); i++) await flush();
 }
 const text = () => container.textContent ?? '';
+/** Waits for text on the page (hashing and other real work takes its time on a busy machine). */
+async function shows(expected: string) {
+  for (let i = 0; i < 150 && !text().includes(expected); i++) await flush();
+  expect(text()).toContain(expected);
+}
 const button = (name: string, within: ParentNode = container) =>
   [...within.querySelectorAll<HTMLElement>('button, a')].find(
     (element) => (element.getAttribute('aria-label') ?? element.textContent)?.trim() === name,
   );
 async function click(name: string, within?: ParentNode) {
+  for (let i = 0; i < 150 && !button(name, within); i++) await flush();
   const target = button(name, within);
   if (!target) throw new Error(`No button "${name}" in: ${text().slice(0, 400)}`);
   act(() => target.click());
@@ -133,10 +139,18 @@ describe('after an interruption', () => {
   it('asks before starting again after a crash, so that it cannot loop', async () => {
     marker('visible');
     await open();
-    expect(text()).toContain('ended unexpectedly');
+    await shows('ended unexpectedly');
     expect(adapter.calls).toEqual([]);
     await click('Continue');
     expect(adapter.calls).toEqual(['initialize', 'start']);
+  });
+
+  it('offers the display that needs less memory, and starts with it', async () => {
+    marker('visible');
+    await open();
+    await click('Continue with less memory (Display: Text)');
+    await shows('Menu');
+    expect(adapter.startedWith).toEqual({ display: 'text' });
   });
 
   it('starts at once after a normal reload, or in the background', async () => {
@@ -165,7 +179,7 @@ describe('when it does not work', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.mocked(loadAdapterModule).mockRejectedValue(new AdapterLoadError('gone'));
     await open();
-    expect(text()).toContain('The site was updated');
+    await shows('The site was updated');
     expect(button('Reload')).toBeDefined();
     expect(button('Try again')).toBeUndefined();
   });
@@ -176,7 +190,7 @@ describe('when it does not work', () => {
     adapter.saves.set('hero.save', { path: 'hero.save', bytes: new Uint8Array([1, 2]), modifiedAt: 1 });
     act(() => adapter.emit({ type: 'error', error: { kind: 'crash', message: 'Oops' } }));
     await click('Export saves');
-    expect(text()).toContain('Exported 1 file: hero.save');
+    await shows('Exported 1 file: hero.save');
     const archive = await decodeSaveArchive(new Uint8Array(await exported!.arrayBuffer()), GAME);
     expect(archive.files[0]!.path).toBe('hero.save');
   });
@@ -207,11 +221,11 @@ describe('the menu', () => {
     adapter.saves.set('old.save', save('old.save', 1));
     await click('Menu');
     await click('Export saves');
-    expect(text()).toContain('would not be in the export');
+    await shows('would not be in the export');
     expect(exported).toBeNull();
     await click('Export without it');
     expect(exported).not.toBeNull();
-    expect(text()).toContain('Exported 1 file: old.save');
+    await shows('Exported 1 file: old.save');
   });
 
   it('asks before an import replaces a save, and says so only when it does', async () => {
@@ -220,12 +234,12 @@ describe('the menu', () => {
     adapter.saves.set('same.sav', save('same.sav', 7));
     await click('Menu');
     await choose([save('world.sav', 2), save('same.sav', 7), save('new.sav', 3)]);
-    expect(text()).toContain('This replaces 1 file you have here: world.sav');
+    await shows('This replaces 1 file you have here: world.sav');
     expect(adapter.calls.some((call) => call.startsWith('import'))).toBe(false);
     await click('Replace and import');
-    expect(text()).toContain('Imported 3 files, replacing 1 file.');
+    await shows('Imported 3 files, replacing 1 file.');
     await choose([save('another.sav', 2)]);
-    expect(text()).toContain('Your saves here are kept.');
+    await shows('Your saves here are kept.');
   });
 
   it('finds commands by name or key, and Enter sends the first', async () => {
@@ -244,7 +258,7 @@ describe('the menu', () => {
     type('i');
     expect(listed()[0]).toBe('Inventory');
     type('zzz');
-    expect(text()).toContain('No command matches');
+    await shows('No command matches');
     type('.');
     act(
       () =>
