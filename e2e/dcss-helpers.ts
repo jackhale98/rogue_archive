@@ -137,19 +137,22 @@ export async function createByTaps(page: Page): Promise<void> {
     // (The context can still read "start" for a moment after the last choice.)
     if ((await dcssContext(page)) === 'start' && (await options.first().isVisible())) {
       const before = (await options.allTextContents()).join();
-      // (The last screen can go between the two taps.)
-      await options
-        .first()
-        .tap({ timeout: 5000 })
-        .catch(() => undefined);
-      await page.waitForTimeout(250);
-      if ((await dcssContext(page)) === 'start')
-        await options
-          .first()
-          .tap({ timeout: 5000 })
-          .catch(() => undefined);
-      // Until DCSS has taken the choice the same step stays on screen.
-      await expect.poll(async () => (await options.allTextContents()).join() !== before).toBe(true);
+      // Until DCSS has taken the choice the same step stays on screen. A tap that fell between
+      // two drawings of it is made again, as a player would. (The last screen can go between taps.)
+      await expect
+        .poll(
+          async () => {
+            if ((await options.allTextContents()).join() !== before) return true;
+            if ((await dcssContext(page)) === 'start')
+              await options
+                .first()
+                .tap({ timeout: 5000 })
+                .catch(() => undefined);
+            return false;
+          },
+          { timeout: 30_000, intervals: [250, 1000, 2000] },
+        )
+        .toBe(true);
     }
     await page.waitForTimeout(500);
   }

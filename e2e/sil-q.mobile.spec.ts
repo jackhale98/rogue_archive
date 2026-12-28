@@ -62,7 +62,8 @@ test('Sil-Q phone: title buttons, creation by tap, item prompt, continue a saved
   await tapSheet(page, 'Skills', 'Accept (4,900 left)');
   // The history, another one, or one of the player's own (Sil asks for its three lines).
   const history = sheet(page, 'Your history');
-  await expect(history).toContainText('You are ');
+  // (Most begin "You are …", one in twenty "You awoke on the shores of lake Cuivienen".)
+  await expect(history).toContainText(/You (are|awoke) /);
   const first = await history.innerText();
   await expect
     .poll(async () => {
@@ -319,7 +320,7 @@ test('Sil-Q phone: the pack, abilities, options and smithing as sheets', async (
     /Con +\d/,
     /Smithing +\d+ =/,
     /Exp Pool +[\d,]+/,
-    /You are /,
+    /You (are|awoke) /,
   ])
     await expect(character).toContainText(text);
   await tapSheet(page, 'Telchar', /^Abilities/);

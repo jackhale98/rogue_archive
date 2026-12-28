@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { cddaDebug, openCataclysm, waitForContext, waitForInputContext } from './cataclysm-dda-helpers.ts';
-import { engineMemories } from './memory.ts';
+import { expectNoEngineLeft } from './memory.ts';
 
 test.describe.configure({ timeout: 900_000 });
 
@@ -109,7 +109,7 @@ test('Cataclysm: DDA phone: a game by touch, from the game’s own menus', async
   await sheet(page).getByRole('button', { name: 'Save and leave' }).tap();
   await expect(page).toHaveURL(/#\/(games\/cataclysm-dda)?$/, { timeout: 60_000 });
   // Nothing of the game stays: a phone has no room for a second one.
-  await expect.poll(() => engineMemories(page), { timeout: 30_000 }).toEqual([]);
+  await expectNoEngineLeft(page);
 
   await openCataclysm(page);
   await dock(page).getByRole('button', { name: /^Load/ }).tap();
