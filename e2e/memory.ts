@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { expect, type Page } from '@playwright/test';
 
 /** The sizes (MB) of the WebAssembly memories the page still holds, after a garbage collection. Chromium only. */
@@ -87,30 +88,71 @@ export async function memoryHolders(page: Page): Promise<string[]> {
   );
 }
 
+/** What the browser is at while the page does not answer: its busiest threads, and the page's own times. */
+async function stuckReport(
+  metrics: Promise<{ metrics: { name: string; value: number }[] }>,
+): Promise<string> {
+  const page = await Promise.race([
+    metrics.then(({ metrics }) =>
+      metrics
+        .filter(({ name }) => /Duration|Timestamp|JSHeapUsedSize/.test(name))
+        .map(({ name, value }) => `${name} ${value.toFixed(1)}`)
+        .join(', '),
+    ),
+    new Promise<string>((resolve) => setTimeout(() => resolve('does not answer'), 2_000)),
+  ]);
+  const threads = execFileSync('ps', ['-eLo', 'pid,tid,pcpu,time,stat,wchan:24,comm', '--sort=-pcpu'])
+    .toString()
+    .split('\n')
+    .slice(0, 16)
+    .join('\n');
+  return `the page: ${page}\n${threads}`;
+}
+
 /** Leaving a game must free its engine: a phone has no room for a second one. */
 export async function expectNoEngineLeft(page: Page): Promise<void> {
   const left = Date.now();
+  const seconds = () => ((Date.now() - left) / 1000).toFixed(1);
   let told = false;
-  await expect
-    .poll(
-      async () => {
-        const memories = await engineMemories(page);
-        // It takes a second or two. Later than that, say what it waits for, also if it goes after all.
-        if (memories.length > 0 && !told && Date.now() - left > 5_000) {
-          told = true;
-          // (The page holds a game's lock until the game has stopped.)
-          const stopping = await page.evaluate(async () =>
-            (await navigator.locks.query()).held?.map(({ name }) => name),
-          );
-          console.log(
-            `The engine is still there after 5 s; locks held: ${JSON.stringify(stopping)}. It is kept by:\n` +
-              (await memoryHolders(page)).map((chain) => `  ${chain}`).join('\n\n'),
-          );
-        }
-        return memories;
-      },
-      { timeout: 30_000 },
-    )
-    .toEqual([]);
-  if (told) console.log(`The engine went after ${Math.round((Date.now() - left) / 1000)} s.`);
+  let asked = left;
+  const watcher = await page.context().newCDPSession(page);
+  await watcher.send('Performance.enable');
+  const watch = setInterval(() => {
+    if (Date.now() - asked < 4_000) return;
+    void stuckReport(watcher.send('Performance.getMetrics'))
+      .then((report) => console.log(`No answer from the page at ${seconds()} s; ${report}`))
+      .catch(() => undefined);
+  }, 5_000);
+  try {
+    await expect
+      .poll(
+        async () => {
+          asked = Date.now();
+          const memories = await engineMemories(page);
+          // It takes a second or two. Later than that, say what it waits for, also if it goes after all.
+          if (memories.length > 0 && !told && Date.now() - left > 5_000) {
+            told = true;
+            // (The page holds a game's lock until the game has stopped.)
+            const stopping = await page.evaluate(async () =>
+              (await navigator.locks.query()).held?.map(({ name }) => name),
+            );
+            console.log(
+              `The engine is still there after 5 s; locks held: ${JSON.stringify(stopping)}. It is kept by:\n` +
+                (await memoryHolders(page)).map((chain) => `  ${chain}`).join('\n\n'),
+            );
+          }
+          asked = Infinity;
+          return memories;
+        },
+        { timeout: 30_000 },
+      )
+      .toEqual([]);
+    if (Date.now() - left > 5_000) console.log(`The engine went after ${seconds()} s.`);
+  } finally {
+    clearInterval(watch);
+    await Promise.race([
+      watcher.detach().catch(() => undefined),
+      new Promise((resolve) => setTimeout(resolve, 1_000)),
+    ]);
+  }
 }
