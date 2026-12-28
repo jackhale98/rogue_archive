@@ -66,7 +66,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: games/dcss/dist
-          key: runtime-dcss-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/dcss/upstream.env', 'games/dcss/scripts/**', 'games/dcss/port/**', 'games/dcss/patches/**', 'games/dcss/client-host/**', 'games/dcss/tests/conformance/**', 'games/dcss/adapter/input.ts', 'games/dcss/adapter/messages.ts', 'games/dcss/adapter/state.ts', '!games/dcss/**/*.md') }}
+          key: runtime-dcss-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/dcss/upstream.env', 'games/dcss/scripts/**', 'games/dcss/port/**', 'games/dcss/patches/**', 'games/dcss/client-host/**', 'games/dcss/tests/conformance/**', 'games/dcss/adapter/input.ts', 'games/dcss/adapter/keyhelp.ts', 'games/dcss/adapter/messages.ts', 'games/dcss/adapter/prompts.ts', 'games/dcss/adapter/state.ts', '!games/dcss/**/*.md') }}
       - name: Restore Sil-Q runtime
         id: sil
         uses: actions/cache/restore@v4
@@ -90,7 +90,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: games/nethack/dist
-          key: runtime-nethack-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/nethack/upstream.env', 'games/nethack/scripts/**', 'games/nethack/port/**', 'games/nethack/patches/**', 'games/nethack/tests/conformance/**', 'games/nethack/adapter/windowport.ts', '!games/nethack/**/*.md') }}
+          key: runtime-nethack-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/nethack/upstream.env', 'games/nethack/scripts/**', 'games/nethack/port/**', 'games/nethack/patches/**', 'games/nethack/tests/conformance/**', 'games/nethack/adapter/input.ts', 'games/nethack/adapter/sheets.ts', 'games/nethack/adapter/state.ts', 'games/nethack/adapter/windowport.ts', '!games/nethack/**/*.md') }}
       - name: Restore Angband runtime
         id: angband
         uses: actions/cache/restore@v4
