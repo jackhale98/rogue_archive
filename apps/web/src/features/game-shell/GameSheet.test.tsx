@@ -213,6 +213,27 @@ describe('GameSheetDialog', () => {
     expect(answers).toEqual([['wish', { type: 'text', text: '2 blessed scrolls' }]]);
   });
 
+  it('shows a value the engine puts in the field, and keeps what is typed otherwise', () => {
+    const named = (value: string): GameSheet => ({
+      id: 'name-1',
+      title: 'Name',
+      input: { label: 'Name', value },
+      actions: [{ id: 'random', label: 'Random name' }],
+      cancel: 'Back',
+    });
+    const field = () => container.querySelector<HTMLInputElement>('.sheet-input__field')!;
+    render(named(''));
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(field(), 'Mab');
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    render(named(''));
+    expect(field().value).toBe('Mab');
+    render(named('Beren'));
+    expect(field().value).toBe('Beren');
+  });
+
   it('sends a double tap once, but every mark in a choose-many menu', () => {
     render(INVENTORY);
     click(rows()[0]!);

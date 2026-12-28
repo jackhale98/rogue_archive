@@ -498,7 +498,12 @@ function SheetContents({
         ) : null}
 
         {sheet.input ? (
-          <SheetInput input={sheet.input} onSubmit={(text) => onAnswer({ type: 'text', text })} />
+          // A value the engine changed (a random name) replaces what is in the field.
+          <SheetInput
+            key={sheet.input.value ?? ''}
+            input={sheet.input}
+            onSubmit={(text) => onAnswer({ type: 'text', text })}
+          />
         ) : null}
       </div>
 
