@@ -11,9 +11,12 @@ export interface VerifiedFile {
 export type ToWorker =
   | { type: 'init'; glue: VerifiedFile; wasm: VerifiedFile; data: VerifiedFile }
   | { type: 'start'; args: string[] }
-  /** Key codes for the game (ASCII and control codes, as Sil reads them). */
+  /** Key codes for the game (ASCII and control codes, as Sil reads them), and answers (input.ts itemPick...). */
   | { type: 'keys'; keys: number[] }
-  | { type: 'flush'; id: number }
+  /** Turns Sil's own option for going past -more- on or off, at its next map command. */
+  | { type: 'option'; name: 'auto_more'; value: boolean }
+  /** Writes the player's files; with `save`, after Sil has saved the game, if it can now. */
+  | { type: 'flush'; id: number; save?: boolean }
   | { type: 'export'; id: number }
   | { type: 'import'; id: number; files: SaveFile[] };
 
@@ -30,6 +33,8 @@ export type FromWorker =
       cursor: { x: number; y: number; visible: boolean };
       /** Read-only game state; see adapter/state.ts for the field order. */
       state: Int32Array;
+      /** What the game asks (adapter/ask.ts Ask, as JSON), or ''. */
+      ask: string;
       /**
        * Tiles mode: what lies under each tile cell (terrain attr, char; two
        * bytes per cell, 0 for text cells). Cells drawn as tiles have the high

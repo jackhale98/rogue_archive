@@ -26,6 +26,17 @@ import {
 import type { BirthStep } from './state.ts';
 
 export const ESCAPE = 27;
+
+/**
+ * Answers that are not keys, for the questions port/ask.c describes
+ * (port/main-web.c RA_ITEM, RA_POINTS, RA_LINE): an item by its place in the
+ * inventory array, points for a line of attributes or skills, a line of a menu
+ * with the key to press on it.
+ */
+export const itemPick = (slot: number) => 0x10000 + slot;
+export const pointsPick = (row: number, points: number) => 0x20000 + (row << 8) + points;
+export const linePick = (line: number, key: number) => 0x30000 + (line << 8) + key;
+
 const ctrl = (letter: string) => letter.toUpperCase().charCodeAt(0) & 31;
 
 /** Arrow, Home/End/PageUp/PageDown and keypad keys as Sil direction digits. */
@@ -157,6 +168,15 @@ export const SIL_COMMANDS: readonly SilCommand[] = [
     category: 'Movement',
   },
   { id: 'tunnel', label: 'Tunnel', shortLabel: 'Tunnel', shortcut: 'T', keys: k('T'), category: 'Movement' },
+  {
+    // The alternate action, on the player's own square: opens or disarms a chest, searches a skeleton.
+    id: 'underfoot',
+    label: 'Open, disarm or search what is underfoot',
+    shortLabel: 'Open chest',
+    shortcut: '/5',
+    keys: k('/5'),
+    category: 'Movement',
+  },
   {
     id: 'exchange',
     label: 'Exchange places',
@@ -331,6 +351,15 @@ export const SIL_COMMANDS: readonly SilCommand[] = [
     category: 'Information',
   },
   {
+    // The character sheet's own key for it.
+    id: 'raise-skills',
+    label: 'Raise skills',
+    shortLabel: 'Raise skills',
+    shortcut: '@i',
+    keys: k('@i'),
+    category: 'Information',
+  },
+  {
     id: 'abilities',
     label: 'Abilities',
     shortLabel: 'Abilities',
@@ -418,22 +447,6 @@ export const SIL_COMMANDS: readonly SilCommand[] = [
   },
   { id: 'yes', label: 'Yes', shortLabel: 'Yes', shortcut: 'y', keys: k('y'), category: 'Keys' },
   { id: 'no', label: 'No', shortLabel: 'No', shortcut: 'n', keys: k('n'), category: 'Keys' },
-  {
-    id: 'switch-items',
-    label: 'Switch between pack and worn items',
-    shortLabel: 'Worn/Pack',
-    shortcut: '/',
-    keys: k('/'),
-    category: 'Keys',
-  },
-  {
-    id: 'floor-item',
-    label: 'The item on the floor',
-    shortLabel: 'Floor',
-    shortcut: '-',
-    keys: k('-'),
-    category: 'Keys',
-  },
   {
     id: 'next-target',
     label: 'Next target',
@@ -576,9 +589,22 @@ export type SilContext =
   | 'song'
   | 'targeting'
   | 'item'
+  /** The pack or the worn things, waiting for a command ("(Inventory) Command:"). */
+  | 'pack'
   | 'menu'
   | 'text'
-  | 'screen'
+  /** Points to share out between skills (the character sheet's "increase skills"). */
+  | 'points'
+  /** The character sheet, with its own keys. */
+  | 'character'
+  /** Monsters or objects in view (`[`, `]`). */
+  | 'list'
+  /** Two lists to walk through: known monsters, objects, artefacts. */
+  | 'browse'
+  /** Looking around the level by sectors. */
+  | 'locate'
+  /** A page to read: any key closes it or shows the next one. */
+  | 'read'
   | 'busy'
   /** The menu after death, under the tombstone (files.c final_menu). */
   | 'death'
@@ -589,6 +615,18 @@ const a = (command: string, extra: Omit<TouchAction, 'command'> = {}): TouchActi
 
 /** A lettered choice on screen, as a dock button (its key is sent). */
 export const CHOOSE = 'choose:';
+/** An item the game accepts now, by its place in the inventory array. */
+export const PICK = 'pick:';
+/** A line of a menu with a cursor: it goes there and chooses it. */
+export const LINE = 'line:';
+
+/** Something to choose now: its key, or the item's place, or the menu's line. */
+export interface Choice {
+  key: string;
+  label: string;
+  slot?: number;
+  line?: number;
+}
 /**
  * Throw a flask of oil: `t` and the flask's letter (`oil:<letter>`); the aim
  * prompt follows. ("Throw at nearest" only takes items made for throwing,
@@ -623,6 +661,20 @@ export interface DockState {
   doorsAdjacent?: number;
   /** The throw prompt's letter for a flask of oil in the pack ('' or absent: none). */
   flask?: string;
+  canExchange?: boolean;
+  canSing?: boolean;
+  /** Carried: potions, food, something made for throwing. */
+  potions?: number;
+  foodCarried?: number;
+  throwing?: boolean;
+  underContainer?: 'none' | 'chest' | 'trapped-chest' | 'skeleton' | 'empty-chest';
+  /** The price of a point in the cheapest trained skill (0: none). */
+  skillCost?: number;
+  /** Below 2000 the player is hungry. */
+  food?: number;
+  /** The game's function that waits (port/ask.c), and which points are left to spend there. */
+  func?: string;
+  left?: number;
   /** The prompt line (aim, look/target and song prompts word their options there). */
   prompt?: string;
   /** Character creation's step, when it is on screen. */
@@ -648,6 +700,9 @@ export const SONG_NAMES: readonly string[] = [
 /** Below this share of health the danger dock leads with healing. */
 const LOW_HEALTH = 0.5;
 
+/** "Hungry" (defines.h PY_FOOD_ALERT). */
+export const HUNGRY = 2000;
+
 const PACK_ALTERNATES = [
   'equipment',
   'wear',
@@ -672,9 +727,16 @@ const LOOK_ALTERNATES = [
 ];
 const DOOR_ALTERNATES = ['open', 'close', 'bash', 'disarm', 'tunnel', 'alternate'];
 
+const CONTAINER_LABELS = {
+  chest: 'Open chest',
+  'trapped-chest': 'Disarm chest',
+  skeleton: 'Search bones',
+} as const;
+
 /**
  * The context lead on the map: what is underfoot, the flight from Angband,
- * an ability the player can afford. Null when nothing stands out.
+ * hunger with food at hand, an ability or a skill point the player can afford
+ * (with no one about). Null when nothing stands out.
  */
 export function mapLead(state: DockState): TouchAction | null {
   const under = state.underFeature ?? 'none';
@@ -685,11 +747,20 @@ export function mapLead(state: DockState): TouchAction | null {
     return a('upstairs', { ...(under === 'up' ? primary : {}), alternates: ['downstairs'] });
   if (under === 'down') return a('downstairs', { ...primary, alternates: ['upstairs'] });
   if (under === 'up') return a('upstairs', { ...primary, alternates: ['downstairs'] });
-  if (state.underObject === 'object') return a('pickup', primary);
+  const container = state.underContainer ?? 'none';
+  if (container !== 'none' && container !== 'empty-chest')
+    return a('underfoot', { label: CONTAINER_LABELS[container], ...primary, alternates: ['pickup'] });
+  // (An open chest is not worth carrying.)
+  if (state.underObject === 'object' && container === 'none') return a('pickup', primary);
   if (under === 'forge') return a('smithing', { label: 'Smith', ...primary });
+  if ((state.food ?? HUNGRY) < HUNGRY && (state.foodCarried ?? 0) > 0) return a('eat', primary);
+  if ((state.monstersInView ?? 0) > 0) return null;
   const cost = state.abilityCost ?? -1;
-  if (cost >= 0 && (state.newExp ?? 0) >= cost)
-    return a('abilities', { label: 'Abilities', alternates: ['character'] });
+  const exp = state.newExp ?? 0;
+  if (cost >= 0 && exp >= cost)
+    return a('abilities', { label: 'Abilities', alternates: ['raise-skills', 'character'] });
+  if ((state.skillCost ?? 0) > 0 && exp >= state.skillCost!)
+    return a('raise-skills', { alternates: ['abilities', 'character'] });
   return null;
 }
 
@@ -701,13 +772,20 @@ function mapControls(state: DockState): TouchControlLayout {
   const adjacent = state.monstersAdjacent ?? 0;
   const wounded = state.maxHp > 0 && state.hp < state.maxHp * LOW_HEALTH;
   const song = SONG_NAMES[state.song1 ?? -1];
-  const sing = a('sing', { label: song ? `Sing: ${song}` : 'Sing', ...(song ? { active: true } : {}) });
+  // Without a song ability there is nothing to sing.
+  const sing =
+    state.canSing || song
+      ? [a('sing', { label: song ? `Sing: ${song}` : 'Sing', ...(song ? { active: true } : {}) })]
+      : [];
   const stealth = a('stealth', {
     ...(state.stealthMode ? { active: true } : {}),
-    alternates: ['sing', 'run'],
+    alternates: [...sing.map((action) => action.command), 'run'],
   });
   const canFire = !!state.bow && (state.quiver1 ?? 0) > 0;
-  const throwing = a('throw', { alternates: ['throw-nearest', 'fire', 'fire-2'] });
+  // Something made for throwing goes at the nearest target at once; anything else is chosen first.
+  const throwing = state.throwing
+    ? a('throw-nearest', { label: 'Throw', alternates: ['throw', 'fire', 'fire-2'] })
+    : a('throw', { alternates: ['throw-nearest', 'fire', 'fire-2'] });
   const shoot = canFire ? a('fire', { alternates: ['fire-2', 'throw', 'throw-nearest'] }) : throwing;
   const pack = a('inventory', { alternates: [...PACK_ALTERNATES, 'fire', 'throw'] });
   const look = a('look', { alternates: LOOK_ALTERNATES });
@@ -720,11 +798,17 @@ function mapControls(state: DockState): TouchControlLayout {
   if (wounded && inView > 0) {
     // Low health with enemies about: heal, or leave by the stairs underfoot.
     const stairs = state.underFeature === 'down' || state.underFeature === 'up' ? leading : [];
+    const heal = [
+      ...((state.potions ?? 0) > 0 ? [a('quaff', { alternates: ['use'] })] : []),
+      ...((state.foodCarried ?? 0) > 0 ? [a('eat', { label: 'Eat herb' })] : []),
+    ];
+    if (heal[0] && !stairs.length) heal[0] = { ...heal[0], emphasis: 'primary' };
     actions = [
       ...stairs,
-      a('quaff', { ...(stairs.length ? {} : { emphasis: 'primary' as const }), alternates: ['use'] }),
-      a('eat', { label: 'Eat herb' }),
-      sing,
+      ...heal,
+      // Nothing to heal with: a way to keep them off.
+      ...(heal.length ? [] : [shoot]),
+      ...sing,
       pack,
       look,
       more,
@@ -733,29 +817,38 @@ function mapControls(state: DockState): TouchControlLayout {
     // In melee (attack by moving into the monster with the pad): hold, sing, throw, swap places.
     actions = [
       ...leading,
-      a('hold', { alternates: ['rest'] }),
-      sing,
+      a('hold', { alternates: ['rest', ...DOOR_ALTERNATES] }),
+      ...sing,
       oil ?? throwing,
-      a('exchange', { alternates: DOOR_ALTERNATES }),
+      ...(state.canExchange ? [a('exchange', { alternates: DOOR_ALTERNATES })] : [stealth]),
       pack,
       more,
     ];
   } else if (inView > 0) {
     // A flask of oil takes Look's place (Look stays on a long press of the map).
     actions = oil
-      ? [...leading, shoot, oil, sing, stealth, pack, more]
-      : [...leading, shoot, sing, stealth, look, pack, more];
+      ? [...leading, shoot, oil, ...sing, stealth, pack, more]
+      : [...leading, shoot, ...sing, stealth, look, pack, more];
   } else {
-    // Exploring: a door next to the player turns Rest into the door's alternate action.
+    // Exploring: a closed door next to the player turns Rest into opening it.
+    // (Sil's alternate action bashes a door; opening asks which one only if there are several.)
     const rest =
       (state.doorsAdjacent ?? 0) > 0
-        ? a('alternate', {
-            label: 'Door',
-            alternates: [...DOOR_ALTERNATES.filter((id) => id !== 'alternate'), 'rest', 'hold', 'run'],
+        ? a('open', {
+            label: 'Open door',
+            alternates: [...DOOR_ALTERNATES.filter((id) => id !== 'open'), 'rest', 'hold', 'run'],
           })
         : a('rest', {
             ...(wounded && !lead ? { emphasis: 'primary' as const } : {}),
-            alternates: ['hold', 'run', 'exchange', ...DOOR_ALTERNATES, 'downstairs', 'upstairs', 'pickup'],
+            alternates: [
+              'hold',
+              'run',
+              ...(state.canExchange ? ['exchange'] : []),
+              ...DOOR_ALTERNATES,
+              'downstairs',
+              'upstairs',
+              'pickup',
+            ],
           });
     actions = [...leading, stealth, run ?? rest, pack, look, more];
   }
@@ -765,25 +858,46 @@ function mapControls(state: DockState): TouchControlLayout {
 }
 
 /**
+ * Points for attributes or skills: up and down the list, less or more for the
+ * line (the pad does the same). Accept says what would be left over, and only
+ * stands out once everything is spent.
+ */
+function pointsActions(left: number | undefined, back: TouchAction): TouchAction[] {
+  return [
+    a('move-n', { label: '↑ Prev' }),
+    a('move-s', { label: '↓ Next' }),
+    a('move-w', { label: '− Less' }),
+    a('move-e', { label: '+ More' }),
+    back,
+    left
+      ? a('confirm', { label: `Accept (${left.toLocaleString('en-US')} left)`, wide: true })
+      : a('confirm', { label: 'Accept', emphasis: 'primary', wide: true }),
+  ];
+}
+
+/**
  * Character creation (birth.c), step by step, read top to bottom with OK
  * nearest the thumb. Escape starts the character over at any step.
  */
-function birthControls(step: BirthStep, choiceButtons: TouchAction[]): TouchControlLayout {
+function birthControls(
+  step: BirthStep,
+  choiceButtons: TouchAction[],
+  left: number | undefined,
+): TouchControlLayout {
   const startOver = a('cancel', { label: 'Start over' });
   const accept = (label: string) => a('confirm', { label, emphasis: 'primary', wide: true });
   const steps: Record<BirthStep, TouchAction[]> = {
     // Race, then house: the current menu's choices (a tap shows one, OK takes it).
-    menu: [...choiceButtons, a('random-choice'), startOver, accept('OK')],
-    // Points: up and down the list, less or more for the line (the pad does the same).
-    stats: [
-      a('move-n', { label: '↑ Prev' }),
-      a('move-s', { label: '↓ Next' }),
-      a('move-w', { label: '− Less' }),
-      a('move-e', { label: '+ More' }),
+    // The options are here too: Sil's challenge options can only be changed now.
+    menu: [
+      ...choiceButtons,
+      a('random-choice'),
+      a(`${CHOOSE}O`, { label: 'Options' }),
       startOver,
-      accept('Accept'),
+      accept('OK'),
     ],
-    skills: [],
+    stats: pointsActions(left, startOver),
+    skills: pointsActions(left, startOver),
     history: [a('reroll'), startOver, accept('Accept')],
     body: [a('reroll'), startOver, accept('Accept')],
     name: [
@@ -794,8 +908,8 @@ function birthControls(step: BirthStep, choiceButtons: TouchAction[]): TouchCont
     ],
   };
   return {
-    directionPad: MENU_PAD,
-    actions: steps[step === 'skills' ? 'stats' : step],
+    ...(step === 'menu' || step === 'stats' || step === 'skills' ? { directionPad: MENU_PAD } : {}),
+    actions: steps[step],
     reading: true,
     palette: PALETTE,
   };
@@ -805,8 +919,7 @@ function birthControls(step: BirthStep, choiceButtons: TouchAction[]): TouchCont
 export function controlsFor(
   context: SilContext,
   state: DockState,
-  choices: { key: string; label: string }[] = [],
-  item: { canShow: boolean; switchTo: string | null; floor: boolean } | null = null,
+  choices: readonly Choice[] = [],
   saves: readonly string[] = [],
   dead: ReadonlySet<string> = new Set(),
 ): TouchControlLayout {
@@ -814,15 +927,16 @@ export function controlsFor(
     saves.slice(0, 4).map((name) => a(`${LOAD}${name}`, { label: label(name), wide: true }));
   // A dead character's savefile starts a new character (Sil asks for one).
   const continueLabel = (name: string) => (dead.has(name) ? `New from ${name} (dead)` : `Continue ${name}`);
-  const choiceButtons = choices
-    .slice(0, 8)
-    .map((choice) =>
-      a(`${CHOOSE}${choice.key}`, { label: choice.label ? `${choice.key}) ${choice.label}` : choice.key }),
-    );
+  const choiceButtons = choices.slice(0, 8).map((choice) =>
+    a(choice.line === undefined ? `${CHOOSE}${choice.key}` : `${LINE}${choice.line}`, {
+      label: choice.label ? `${choice.key}) ${choice.label}` : choice.key,
+    }),
+  );
+  const close = a('cancel', { label: 'Close', emphasis: 'primary' });
   const prompt = state.prompt ?? '';
   switch (context) {
     case 'title':
-      if (state.birth) return birthControls(state.birth, choiceButtons);
+      if (state.birth) return birthControls(state.birth, choiceButtons, state.left);
       // The title menu: its choices as large buttons, and saved characters to
       // continue directly; other screens (the opening verse) wait for a key.
       if (choices.length === 0)
@@ -957,32 +1071,104 @@ export function controlsFor(
       };
     }
     case 'item':
-      // "Drop which item?": the items as buttons (named once the list is shown).
+      // "Drop which item?": the items the game accepts, by name.
       return {
         actions: [
-          ...choiceButtons,
-          ...(item?.canShow && choices.every((choice) => choice.label.length <= 1)
-            ? [a('list', { label: 'Show items', emphasis: 'primary' as const })]
-            : []),
-          ...(item?.switchTo
-            ? [a('switch-items', { label: item.switchTo === 'Equip' ? 'Worn' : 'Pack' })]
-            : []),
-          ...(item?.floor ? [a('floor-item', { label: 'Floor' })] : []),
+          ...choices.map((choice) => a(`${PICK}${choice.slot}`, { label: choice.label })),
           a('cancel', { label: 'Cancel' }),
         ],
         reading: true,
         palette: PALETTE,
       };
+    case 'pack': {
+      // Any command can follow; it then asks for its item.
+      const worn = state.func === 'do_cmd_equip';
+      return {
+        actions: [
+          ...(worn ? [a('remove', { label: 'Take off' })] : [a('wear', { label: 'Wear or wield' })]),
+          ...((state.foodCarried ?? 0) > 0 ? [a('eat')] : []),
+          ...((state.potions ?? 0) > 0 ? [a('quaff')] : []),
+          a('use'),
+          a('examine'),
+          a('drop'),
+          worn ? a('inventory') : a('equipment'),
+          close,
+        ],
+        reading: true,
+        palette: PALETTE,
+      };
+    }
+    case 'points':
+      return {
+        directionPad: MENU_PAD,
+        actions: pointsActions(state.left, a('cancel', { label: 'Cancel' })),
+        reading: true,
+        palette: PALETTE,
+      };
+    case 'character': {
+      // The sheet's own keys (its last line).
+      const raise = (state.skillCost ?? 0) > 0 && (state.newExp ?? 0) >= state.skillCost!;
+      return {
+        actions: [
+          a(`${CHOOSE}i`, { label: 'Raise skills', ...(raise ? { emphasis: 'primary' } : {}) }),
+          a(`${CHOOSE}a`, { label: 'Abilities' }),
+          a(`${CHOOSE}n`, { label: 'Notes' }),
+          a(`${CHOOSE}c`, { label: 'Change name' }),
+          a(`${CHOOSE}s`, { label: 'Save to a file' }),
+          a('cancel', { label: 'Close', ...(raise ? {} : { emphasis: 'primary' }) }),
+        ],
+        reading: true,
+        palette: PALETTE,
+      };
+    }
+    case 'list': {
+      const objects = state.func === 'do_cmd_view_objects';
+      // The key that opened the list switches between what is seen and all that is known on screen.
+      return {
+        actions: [
+          a(`${CHOOSE}${objects ? ']' : '['}`, {
+            label: /on screen/.test(prompt) ? 'Only in sight' : 'All on screen',
+          }),
+          close,
+        ],
+        reading: true,
+        palette: PALETTE,
+      };
+    }
+    case 'browse':
+      return {
+        directionPad: { ...PAD, center: 'recall' },
+        actions: [a('recall'), close],
+        reading: true,
+        palette: PALETTE,
+      };
+    case 'locate':
+      return {
+        directionPad: { ...PAD, center: 'cancel' },
+        actions: [a('cancel', { label: 'Back to you', emphasis: 'primary' })],
+        palette: PALETTE,
+      };
+    case 'read':
+      return {
+        actions:
+          state.func === 'do_cmd_help'
+            ? // Three pages; any key but this one goes on, and closes the last.
+              [
+                a(`${CHOOSE}-`, { label: 'Previous page' }),
+                a('continue', { label: 'Next page', emphasis: 'primary' }),
+              ]
+            : [a('continue', { emphasis: 'primary', wide: true })],
+        reading: true,
+        palette: PALETTE,
+      };
     case 'menu':
-    case 'screen':
       return {
         directionPad: MENU_PAD,
         actions: [
           ...choiceButtons,
           a('cancel', { label: 'Close' }),
           a('confirm', { label: 'Select', emphasis: 'primary' }),
-          a('list', { label: 'Choices' }),
-          a(SHELL_COMMAND.keyboard, { label: 'Type' }),
+          ...(choices.length ? [] : [a(SHELL_COMMAND.keyboard, { label: 'Type' })]),
         ],
         reading: true,
         palette: PALETTE,

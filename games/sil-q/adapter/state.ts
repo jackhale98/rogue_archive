@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /**
  * Sil-Q's state for the shell: the read-only snapshot port/main-web.c sends
- * with each frame, and what the game is waiting for (from that snapshot and
- * the prompts Sil prints on the top line).
+ * with each frame, and what the game is waiting for (from that snapshot, what
+ * port/ask.c says the game asks, and for the few prompts it does not describe
+ * the line Sil prints at the top).
  */
 import { rowText, type Grid, type Rect } from '@rogue-archive/term-view';
-import { SONG_NAMES, type SilContext } from './input.ts';
+import type { Ask } from './ask.ts';
+import { HUNGRY, SONG_NAMES, type SilContext } from './input.ts';
 
 /** Screen layout (defines.h): message line, sidebar, map, status line. */
 export const ROW_MAP = 1;
@@ -70,6 +72,23 @@ export interface SilState {
   over: Rect | null;
   /** It is a page (drawn over the sidebar too), not a list over the map. */
   page: boolean;
+  /** Abilities that make a command possible: exchanging places, any song. */
+  canExchange: boolean;
+  canSing: boolean;
+  /** In the pack: potions, food (herbs), something made for throwing. */
+  potions: number;
+  foodCarried: number;
+  throwing: boolean;
+  /** What the alternate action does with the thing underfoot. */
+  underContainer: (typeof UNDER_CONTAINER)[number];
+  /** The price of a point in the cheapest skill the player has trained, or 0. */
+  skillCost: number;
+  /** The least depth (in levels) the game still lets the player go up to. */
+  minDepth: number;
+  /** Sil's own option that goes past -more- by itself. */
+  autoMore: boolean;
+  /** The tutorial, which Sil does not save. */
+  tutorial: boolean;
 }
 
 /** SNG_NOTHING: no song. */
@@ -81,6 +100,7 @@ export function songName(song: number): string | null {
 
 const UNDER_FEATURE = ['none', 'down', 'up', 'forge'] as const;
 const UNDER_OBJECT = ['none', 'object', 'crown'] as const;
+const UNDER_CONTAINER = ['none', 'chest', 'trapped-chest', 'skeleton', 'empty-chest'] as const;
 
 /** Mirrors the ST_* order in port/main-web.c. */
 export function parseState(raw: Int32Array): SilState {
@@ -131,13 +151,22 @@ export function parseState(raw: Int32Array): SilState {
     over:
       (raw[47] ?? 0) > 0 ? { x: raw[45] ?? 0, y: raw[46] ?? 0, width: raw[47]!, height: raw[48] ?? 1 } : null,
     page: (raw[49] ?? 0) !== 0,
+    canExchange: (raw[50] ?? 0) !== 0,
+    canSing: (raw[51] ?? 0) !== 0,
+    potions: raw[52] ?? 0,
+    foodCarried: raw[53] ?? 0,
+    throwing: (raw[54] ?? 0) !== 0,
+    underContainer: UNDER_CONTAINER[raw[55] ?? 0] ?? 'none',
+    skillCost: raw[56] ?? 0,
+    minDepth: raw[57] ?? 0,
+    autoMore: (raw[58] ?? 0) !== 0,
+    tutorial: (raw[59] ?? 0) !== 0,
   };
 }
 
 /** Food thresholds (defines.h PY_FOOD_*). */
 const FOOD_STARVE = 1;
 const FOOD_WEAK = 1000;
-const FOOD_ALERT = 2000;
 const FOOD_FULL = 5000;
 
 export type StatusTone = 'good' | 'info' | 'warn' | 'bad';
@@ -159,7 +188,7 @@ export function statusTags(state: SilState): StatusTag[] {
   if (song1) tags.push({ text: `♪ ${song1}${song2 ? ` + ${song2}` : ''}`, tone: 'info' });
   if (state.food < FOOD_STARVE) tags.push({ text: 'Starving', tone: 'bad' });
   else if (state.food < FOOD_WEAK) tags.push({ text: 'Weak', tone: 'bad' });
-  else if (state.food < FOOD_ALERT) tags.push({ text: 'Hungry', tone: 'warn' });
+  else if (state.food < HUNGRY) tags.push({ text: 'Hungry', tone: 'warn' });
   else if (state.food >= FOOD_FULL) tags.push({ text: 'Full', tone: 'good' });
   if (state.entranced) tags.push({ text: 'Entranced', tone: 'bad' });
   if (state.blind) tags.push({ text: 'Blind', tone: 'warn' });
@@ -176,24 +205,6 @@ export function statusTags(state: SilState): StatusTag[] {
   if (state.lightTurns >= 0 && state.lightTurns <= 100)
     tags.push({ text: `Light ${state.lightTurns}`, tone: state.lightTurns <= 20 ? 'bad' : 'warn' });
   return tags;
-}
-
-/** The song prompt: "(Songs: s,a,f,x, * to see) Sing which song: ". */
-export interface SongPrompt {
-  /** Song letters that can be chosen ('a' + SNG_* index). */
-  songs: string[];
-  /** 'x' exchanges the song and the minor theme (woven themes). */
-  exchange: boolean;
-}
-
-export function songPrompt(top: string): SongPrompt | null {
-  const match = /^\(Songs: ([^)]*)\) Sing which song:/.exec(top.trimStart());
-  if (!match) return null;
-  const options = match[1]!.split(',').map((option) => option.trim());
-  return {
-    songs: options.filter((option) => /^[a-l]$/.test(option)),
-    exchange: options.includes('x'),
-  };
 }
 
 /**
@@ -241,7 +252,7 @@ export function mapOverlay(grid: Grid, state: SilState): Rect | null {
   return right < 0 ? null : { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
 }
 
-export interface Choice {
+export interface ScreenChoice {
   key: string;
   label: string;
   /** The column of its letter (creation screens show earlier steps' menus beside the current one). */
@@ -253,8 +264,8 @@ export interface Choice {
  * reading order, each letter once; with `allColumns`, once per column
  * (creation menus show the race beside the houses, both lettered from a).
  */
-export function screenChoices(grid: Grid, region?: Rect, allColumns = false): Choice[] {
-  const choices: Choice[] = [];
+export function screenChoices(grid: Grid, region?: Rect, allColumns = false): ScreenChoice[] {
+  const choices: ScreenChoice[] = [];
   const seen = new Set<string>();
   const from = region?.y ?? 0;
   const to = region ? region.y + region.height : grid.rows;
@@ -274,74 +285,28 @@ export function screenChoices(grid: Grid, region?: Rect, allColumns = false): Ch
 }
 
 /**
- * Character creation's steps (birth.c), named by the key help Sil prints
- * on the screen: a menu (race, house), points for stats or skills, the history,
- * age/height/weight, the name.
+ * Character creation's steps (birth.c): a menu (race, house), points for
+ * attributes or skills, the history, age/height/weight, the name.
  */
 export type BirthStep = 'menu' | 'stats' | 'skills' | 'history' | 'body' | 'name';
 
-export function birthStep(grid: Grid): BirthStep | null {
-  let help = '';
-  for (let y = 0; y < grid.rows; y++) help += ` ${rowText(grid, y)}`;
-  if (!/ESC restart the character/.test(help)) return null;
-  if (/Arrow keys navigate the menu/.test(help)) return 'menu';
-  if (/allocate points to stats/.test(help)) return 'stats';
-  if (/allocate points to skills/.test(help)) return 'skills';
-  if (/accept history/.test(help)) return 'history';
-  if (/accept age\/height\/weight/.test(help)) return 'body';
-  if (/accept name/.test(help)) return 'name';
-  return null;
+const BIRTH_STEPS: Record<string, BirthStep> = {
+  get_player_choice: 'menu',
+  player_birth_aux_2: 'stats',
+  gain_skills: 'skills',
+  get_history: 'history',
+  get_ahw: 'body',
+};
+
+export function birthStep(ask: Ask | null, state: SilState): BirthStep | null {
+  if (!ask || state.inDungeon) return null;
+  return ask.kind === 'name' ? 'name' : (BIRTH_STEPS[ask.func ?? ''] ?? null);
 }
 
 /** On a creation menu, the current step's choices: the right-most column (earlier steps' stay on the left). */
-export function currentColumn(choices: Choice[]): Choice[] {
+export function currentColumn(choices: ScreenChoice[]): ScreenChoice[] {
   const right = Math.max(...choices.map((choice) => choice.x ?? 0));
   return choices.filter((choice) => (choice.x ?? 0) === right);
-}
-
-/** An item prompt on the top line, e.g. "(Inven: a-b, * to see, / for Equip, ESC) Drop which item?" */
-export interface ItemPrompt {
-  /** The letters that can be chosen now. */
-  letters: string[];
-  /** The list is not shown yet ('*' shows it). */
-  canShow: boolean;
-  /** The other item set '/' switches to, if offered ("Equip" or "Inven"). */
-  switchTo: string | null;
-  /** '-' picks the item on the floor. */
-  floor: boolean;
-}
-
-export function itemPrompt(top: string): ItemPrompt | null {
-  const match = /^\((Inven|Equip|Floor):([^)]*)\)/.exec(top.trimStart());
-  if (!match) return null;
-  const options = match[2]!;
-  const letters: string[] = [];
-  const range = /\b([a-z])-([a-z])\b/.exec(options);
-  if (range) {
-    for (let c = range[1]!.charCodeAt(0); c <= range[2]!.charCodeAt(0); c++)
-      letters.push(String.fromCharCode(c));
-  }
-  return {
-    letters,
-    canShow: /\* to see/.test(options),
-    switchTo: /\/ for (Equip|Inven)/.exec(options)?.[1] ?? null,
-    floor: /- for floor/.test(options),
-  };
-}
-
-/**
- * The menu after death (files.c final_menu): "a) View scores" to "h) Exit",
- * under the tombstone.
- */
-export function isDeathMenu(grid: Grid): boolean {
-  let scores = false;
-  let exit = false;
-  for (let y = 0; y < grid.rows; y++) {
-    const line = rowText(grid, y);
-    scores ||= /\ba\) View scores\b/.test(line);
-    exit ||= /\bh\) Exit\b/.test(line);
-  }
-  return scores && exit;
 }
 
 /** The character's name on the tombstone ("50 ft  Beren of Beor's House"), if shown. */
@@ -354,32 +319,87 @@ export function tombstoneName(grid: Grid): string | null {
 }
 
 /** The title menu asking for the name of the saved character to open. */
-export function isLoadPrompt(grid: Grid): boolean {
-  const cursor = grid.cursor;
-  return !!cursor?.visible && /Open saved character/.test(rowText(grid, cursor.y, 0, cursor.x));
-}
+const isLoadPrompt = (ask: Ask, state: SilState) =>
+  ask.kind === 'string' && !state.inDungeon && /Open saved character/.test(ask.prompt ?? '');
 
 /** The look/target prompt: "You see an Orc [(t)arget, (m)anual, <dir>]". */
 const TARGETING = /\[[^\]]*(<dir>|\(t\)arget|\(m\)anual|ESC)[^\]]*\]\s*$/;
 
-export function detectContext(grid: Grid, state: SilState): SilContext {
+/** Where a wait of the game's own belongs, by the function that waits (port/ask.c). */
+const WAITS: Record<string, SilContext> = {
+  initial_menu: 'title',
+  get_player_choice: 'title',
+  get_history: 'title',
+  get_ahw: 'title',
+  pause_with_text: 'title',
+  final_menu: 'death',
+  // Killing the character asks for '@' after its yes/no question.
+  do_cmd_suicide: 'verify',
+  do_cmd_character_sheet: 'character',
+  do_cmd_view_monsters: 'list',
+  do_cmd_view_objects: 'list',
+  do_cmd_knowledge_monsters: 'browse',
+  do_cmd_knowledge_objects: 'browse',
+  do_cmd_knowledge_artefacts: 'browse',
+  do_cmd_help: 'read',
+  // Any key closes these, or shows the next page.
+  do_cmd_view_map: 'read',
+  display_scores_aux: 'read',
+  close_game: 'read',
+  close_game_aux: 'read',
+  death_examine: 'read',
+  show_info: 'read',
+};
+
+/** What the game waits for, from what it says it asks. */
+function askContext(ask: Ask, state: SilState): SilContext {
+  switch (ask.kind) {
+    case 'check':
+    case 'choice':
+      return 'yesno';
+    case 'item':
+      return 'item';
+    case 'pack':
+      return 'pack';
+    case 'song':
+      return 'song';
+    case 'points':
+      return state.inDungeon ? 'points' : 'title';
+    case 'name':
+      return state.inDungeon ? 'text' : 'title';
+    case 'string':
+    case 'quantity':
+      return isLoadPrompt(ask, state) ? 'load' : 'text';
+    case 'text':
+    case 'log':
+      return 'read';
+    case 'key': {
+      const prompt = ask.prompt ?? '';
+      if (ask.func === 'do_cmd_locate') return 'locate';
+      if (aimPrompt(prompt)) return 'aim';
+      return /^\s*Direction\b/.test(prompt) ? 'direction' : 'menu';
+    }
+    case 'wait':
+      return WAITS[ask.func ?? ''] ?? (state.inDungeon ? 'menu' : 'title');
+    default:
+      return 'menu';
+  }
+}
+
+export function detectContext(grid: Grid, state: SilState, ask: Ask | null = null): SilContext {
   if (!state.waiting) return 'busy';
   // The game says when it waits for a map command; whatever else it waits for
   // is a prompt, a menu or a page, however little of it is recognised here.
   if (state.command) return 'map';
   const top = rowText(grid, 0);
   // Look/target first: its prompt can carry a "-more-" of its own (Space shows more).
-  if (TARGETING.test(top.trimEnd())) return 'targeting';
+  if (ask?.func === 'target_set_interactive_aux' || TARGETING.test(top.trimEnd())) return 'targeting';
+  // A message to go past can stand over any question (util.c msg_flush waits by itself).
   if (/-more-/.test(top)) return 'more';
+  if (ask) return askContext(ask, state);
   if (/\[y\/n\]/i.test(top)) return 'yesno';
-  // Killing the character (do_cmd_suicide) asks for '@' after its yes/no question.
-  if (/by typing the '@' sign/.test(top)) return 'verify';
-  if (aimPrompt(top)) return 'aim';
-  if (/^\s*Direction\b/.test(top)) return 'direction';
-  if (songPrompt(top)) return 'song';
-  if (itemPrompt(top)) return 'item';
-  if (!state.inDungeon) return isLoadPrompt(grid) ? 'load' : isDeathMenu(grid) ? 'death' : 'title';
-  // A text field (inscriptions, notes, quantities): the cursor waits on the prompt line.
+  if (!state.inDungeon) return 'title';
+  // A text field: the cursor waits on the prompt line.
   if (grid.cursor?.visible && grid.cursor.y === 0 && top.trim().length > 0) return 'text';
   return 'menu';
 }

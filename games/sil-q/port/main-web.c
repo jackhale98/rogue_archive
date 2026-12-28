@@ -16,6 +16,7 @@
  */
 #include "angband.h"
 #include "main.h"
+#include "ask.h"
 
 #include <string.h>
 #include <sys/types.h>
@@ -124,6 +125,24 @@ enum
     ST_OVER_WIDTH,
     ST_OVER_HEIGHT,
     ST_PAGE,
+    /* Exchange places is known (the ability active), and any song. */
+    ST_CAN_EXCHANGE,
+    ST_CAN_SING,
+    /* In the pack: potions, food (herbs), an item made for throwing. */
+    ST_POTIONS,
+    ST_FOOD_CARRIED,
+    ST_THROWING,
+    /* What the alternate action (/) does underfoot: 1 opens a chest, 2 disarms
+     * its known trap, 3 searches a skeleton; 4 an open chest, nothing left to do. */
+    ST_UNDER_CONTAINER,
+    /* The price of a point in the cheapest skill the player has trained. */
+    ST_SKILL_COST,
+    /* The least depth the game still lets the player go up to, in levels. */
+    ST_MIN_DEPTH,
+    /* The option that goes past -more- by itself (auto_more). */
+    ST_AUTO_MORE,
+    /* The tutorial is being played (it can't be saved). */
+    ST_TUTORIAL,
     ST_FIELDS
 };
 static int state[ST_FIELDS];
@@ -144,7 +163,17 @@ EM_JS(void, ra_present, (const byte *cells, int cols, int rows, int cx, int cy, 
                      HEAP32.slice(state >> 2, (state >> 2) + stateLen));
 });
 
-/* Next key code, or 0 if none is queued. */
+/* What the game asks (ask_json), just before the frame it belongs to. */
+EM_JS(void, ra_ask, (const char *json), { Module.raAsk(UTF8ToString(json)); });
+
+/* Whether to save now (the page was hidden, or a while has passed); the result. */
+EM_JS(int, ra_save_request, (void), { return Module.raSaveRequest() ? 1 : 0; });
+EM_JS(void, ra_saved, (int ok), { Module.raSaved(ok !== 0); });
+
+/* The page's setting for auto_more: 1 off, 2 on, 0 nothing to change. */
+EM_JS(int, ra_option_request, (void), { return Module.raOptionRequest(); });
+
+/* Next key code or answer (RA_*), or 0 if none is queued. */
 EM_JS(int, ra_poll_key, (void), { return Module.raPollKey(); });
 
 /* Resolves when a key arrives (or a host request needs servicing). */
@@ -173,6 +202,10 @@ EM_JS(void, ra_message, (int repeat, const char *text, int color), {
 #else
 void ra_present(const byte *cells, int cols, int rows, int cx, int cy, int cursor,
                 const int *state, int stateLen);
+void ra_ask(const char *json);
+int ra_save_request(void);
+void ra_saved(int ok);
+int ra_option_request(void);
 int ra_poll_key(void);
 void ra_wait_for_key(void);
 void ra_flush_keys(void);
@@ -181,6 +214,12 @@ void ra_service(void);
 void ra_palette(const byte *table, int count);
 void ra_message(int repeat, const char *text, int color);
 #endif
+
+/* Answers that are more than a key (adapter/input.ts): an item, points for a
+ * line of the stats or skills, a key on a line of a menu. */
+#define RA_ITEM 0x10000 /* + slot */
+#define RA_POINTS 0x20000 /* + row << 8 + points added */
+#define RA_LINE 0x30000 /* + line << 8 + key */
 
 /* ------------------------------------------------------------------------- */
 
@@ -308,21 +347,45 @@ static void read_context(void)
     state[ST_BOW] = (inventory && inventory[INVEN_BOW].k_idx) ? 1 : 0;
     state[ST_QUIVER1] = (inventory && inventory[INVEN_QUIVER1].k_idx) ? inventory[INVEN_QUIVER1].number : 0;
     state[ST_QUIVER2] = (inventory && inventory[INVEN_QUIVER2].k_idx) ? inventory[INVEN_QUIVER2].number : 0;
-    state[ST_FLASK] = 0;
+    state[ST_FLASK] = state[ST_POTIONS] = state[ST_FOOD_CARRIED] = state[ST_THROWING] = 0;
     for (int i = 0; inventory && i < INVEN_PACK; i++)
     {
-        if (inventory[i].k_idx && inventory[i].tval == TV_FLASK)
-        {
+        u32b f1, f2, f3;
+        if (!inventory[i].k_idx)
+            continue;
+        if (inventory[i].tval == TV_FLASK && !state[ST_FLASK])
             state[ST_FLASK] = i + 1;
-            break;
-        }
+        if (inventory[i].tval == TV_POTION)
+            state[ST_POTIONS] += inventory[i].number;
+        if (inventory[i].tval == TV_FOOD)
+            state[ST_FOOD_CARRIED] += inventory[i].number;
+        /* As do_cmd_throw looks for something to throw at the nearest target. */
+        object_flags(&inventory[i], &f1, &f2, &f3);
+        if (f3 & TR3_THROWING)
+            state[ST_THROWING] = 1;
     }
+    state[ST_CAN_EXCHANGE] = p_ptr->active_ability[S_STL][STL_EXCHANGE_PLACES] ? 1 : 0;
+    state[ST_CAN_SING] = 0;
+    for (int i = 0; i < SNG_WOVEN_THEMES; i++)
+        if (p_ptr->active_ability[S_SNG][i])
+            state[ST_CAN_SING] = 1;
+    state[ST_SKILL_COST] = 0;
+    for (int i = 0; i < S_MAX; i++)
+    {
+        int cost = (p_ptr->skill_base[i] + 1) * 100;
+        if (p_ptr->skill_base[i] > 0 && (!state[ST_SKILL_COST] || cost < state[ST_SKILL_COST]))
+            state[ST_SKILL_COST] = cost;
+    }
+    state[ST_MIN_DEPTH] = min_depth();
+    state[ST_AUTO_MORE] = auto_more ? 1 : 0;
+    state[ST_TUTORIAL] = p_ptr->game_type != 0 ? 1 : 0;
 
     state[ST_UNDER_FEATURE] = 0;
     state[ST_UNDER_OBJECT] = 0;
     state[ST_MONSTERS_IN_VIEW] = 0;
     state[ST_MONSTERS_ADJACENT] = 0;
     state[ST_DOORS_ADJACENT] = 0;
+    state[ST_UNDER_CONTAINER] = 0;
     state[ST_ABILITY_COST] = -1;
     if (!on_map)
         return;
@@ -340,6 +403,11 @@ static void read_context(void)
         /* As do_cmd_destroy tells the crown apart. */
         state[ST_UNDER_OBJECT]
             = (o_ptr->name1 >= ART_MORGOTH_1 && o_ptr->name1 <= ART_MORGOTH_3) ? 2 : 1;
+        if (o_ptr->tval == TV_CHEST)
+            state[ST_UNDER_CONTAINER] = !o_ptr->pval ? 4
+                : (o_ptr->pval > 0 && chest_traps[o_ptr->pval] && object_known_p(o_ptr)) ? 2 : 1;
+        else if (o_ptr->tval == TV_SKELETON)
+            state[ST_UNDER_CONTAINER] = 3;
     }
     for (int i = 1; i < mon_max; i++)
     {
@@ -427,6 +495,7 @@ static void present(void)
     state[ST_ICON_ALERT_CHAR] = (byte)misc_to_char[ICON_ALERT];
     state[ST_ICON_GLOW_ATTR] = (byte)misc_to_attr[ICON_GLOW];
     state[ST_ICON_GLOW_CHAR] = (byte)misc_to_char[ICON_GLOW];
+    ra_ask(waiting ? ask_json() : "");
 #ifndef RA_REPLAY
     if (graphics)
         ra_terrain(terrain, cols, rows);
@@ -444,19 +513,86 @@ static void send_palette(void)
  * which inkey() turns into Escape: pref-gcu.prf has macros for terminals whose
  * arrow keys start with Escape, so on Escape itself the game would wait half a
  * second for the rest of one. (The macro editor reads keys as they are.)
+ *
+ * An answer that is more than a key becomes the keys the question on show
+ * needs (port/ask.c); what was queued after it waits until the game has read
+ * them. While the game only looks whether a key was pressed, answers wait.
  */
 static bool take_keys(void)
 {
+    static int held = 0;
     bool any = FALSE;
     int key;
-    while ((key = ra_poll_key()) != 0)
+    char keys[128];
+
+    while ((key = held ? held : ra_poll_key()) != 0)
     {
-        if (key == ESCAPE && !inkey_base)
-            key = '`';
-        Term_keypress(key);
-        any = TRUE;
+        int n = 0;
+        held = 0;
+        if (key < RA_ITEM)
+        {
+            Term_keypress(key == ESCAPE && !inkey_base ? '`' : key);
+            any = TRUE;
+            continue;
+        }
+        if (!waiting)
+        {
+            held = key;
+            return any;
+        }
+        if ((key & 0xF0000) == RA_ITEM)
+        {
+            /* With a command before it ("q", this item): for its prompt. */
+            if (inkey_flag && !any)
+                continue;
+            ask_pick_item(key & 0xFFFF);
+            if (any)
+                return TRUE;
+            n = ask_picked_keys(keys);
+        }
+        else if ((key & 0xF0000) == RA_POINTS)
+            n = ask_points_keys((key >> 8) & 0xFF, key & 0xFF, keys, (int)sizeof(keys));
+        else if ((key & 0xF0000) == RA_LINE)
+            n = ask_line_keys((key >> 8) & 0xFF, key & 0xFF, keys, (int)sizeof(keys));
+        for (int i = 0; i < n; i++)
+            Term_keypress(keys[i]);
+        if (n)
+            return TRUE;
     }
     return any;
+}
+
+/*
+ * Saves when the page asks for it (it was hidden, or a while has passed): only
+ * where the save command would run, at a map command, and never in the
+ * tutorial, which Sil does not save. As do_cmd_save_game, without its messages
+ * and without ending stealth mode.
+ */
+static void save_if_asked(void)
+{
+    bool ok;
+
+    if (!inkey_flag || !state[ST_IN_DUNGEON] || !savefile[0] || p_ptr->is_dead)
+        return;
+    if (DEPLOYMENT && p_ptr->game_type != 0)
+        return;
+    if (!ra_save_request())
+        return;
+    my_strcpy(p_ptr->died_from, "(saved)", sizeof(p_ptr->died_from));
+    ok = save_player();
+    my_strcpy(p_ptr->died_from, "(alive and well)", sizeof(p_ptr->died_from));
+    ra_saved(ok ? 1 : 0);
+}
+
+/* The page's setting for an option of Sil's own. */
+static bool take_options(void)
+{
+    int request = (inkey_flag && state[ST_IN_DUNGEON]) ? ra_option_request() : 0;
+
+    if (!request)
+        return FALSE;
+    auto_more = request == 2;
+    return TRUE;
 }
 
 static errr Term_xtra_web(int n, int v)
@@ -480,11 +616,23 @@ static errr Term_xtra_web(int n, int v)
             return 0;
         if (!v)
             return 0;
+        /* The item chosen with the command that asks for it. */
+        {
+            char keys[4];
+            int n = ask_picked_keys(keys);
+            for (int i = 0; i < n; i++)
+                Term_keypress(keys[i]);
+            if (n)
+                return 0;
+        }
         /* Block until a key arrives, showing the latest screen first. */
         waiting = TRUE;
         present();
         do
         {
+            if (take_options())
+                present();
+            save_if_asked();
             ra_service();
             ra_wait_for_key();
         } while (!take_keys());

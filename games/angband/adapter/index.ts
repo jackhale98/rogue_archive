@@ -791,16 +791,18 @@ class AngbandAdapter implements GameAdapter {
     const state = this.#state;
     if (!grid || !state) return;
     const context = detectContext(grid, state, this.#ask);
-    clearTimeout(this.#busyTimer);
     if (context === 'busy' && !force) {
-      // A sheet stays up while the game works on its answer, unless that takes a while.
-      this.#busyTimer = setTimeout(() => {
+      // A sheet stays up while the game works on its answer, unless that takes a while
+      // (counted from the first busy screen: an animation sends many).
+      this.#busyTimer ??= setTimeout(() => {
         this.#setSheet(null, null);
         this.#emitContext('busy');
         this.#layout();
       }, BUSY_DELAY_MS);
       return;
     }
+    clearTimeout(this.#busyTimer);
+    this.#busyTimer = undefined;
     this.#emitContext(context);
     this.#publishSheet();
   }

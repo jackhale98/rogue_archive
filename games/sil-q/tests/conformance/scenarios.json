@@ -41,6 +41,26 @@
       "name": "touch-commands",
       "keys": ["a{SPACE}{SPACE}{SPACE}", "2", "\\@{ESC}", "lp996{ESC}", "sf", "{ESC}l{ESC}", "\\s{ESC}"],
       "expect": ["increase skills", "You see a Note", "Staunching"]
+    },
+    {
+      "$comment": "Answers as the page's sheets send them (see replay.mjs): points, items for a command, a menu's line, an ability.",
+      "name": "sheet-answers",
+      "keys": [
+        "b{CR}{CR}{N:1,1}{CR}{N:0,3}{N:3,2}{CR}{CR}{CR}{CR}{CR}",
+        "ix{+I:1}{ESC}d{+I:0}2{CR}{SPACE}\\E{+I:0}{ESC}",
+        "O{L:3,13}{L:4,116}{ESC}{ESC}",
+        "@i{N:0,4}{CR}{ESC}{TAB}ab{CR}y{ESC}{ESC}",
+        "g{I:64}{SPACE}{^S}"
+      ],
+      "expect": [
+        "You can equip it as a light source",
+        "You drop 2 Fragments of Lembas",
+        "You have no more Fragments of Lembas",
+        "\"name\":\"Stop singing when you use the rest command\",\"value\":\"no\"",
+        "\"title\":\"Melee\",\"exp\":1400",
+        "You have 2 Fragments of Lembas",
+        "Saving game... done."
+      ]
     }
   ]
 }

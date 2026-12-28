@@ -8,9 +8,10 @@
 #    applies games/angband/patches/*.patch (currently none).
 # 3. Compiles the sources upstream's makefiles list (src/Makefile.src
 #    BASEOBJS: the game, without any display module) and upstream's main.c,
-#    plus port/main-web.c (the browser display module). main.c is compiled
-#    unchanged: USE_GCU with init_gcu/help_gcu renamed makes its "gcu" entry
-#    start our module.
+#    plus port/main-web.c (the browser display module) and port/ask.c (what
+#    the game asks; scripts/ask-hooks.sh). main.c is compiled unchanged:
+#    USE_GCU with init_gcu/help_gcu renamed makes its "gcu" entry start our
+#    module.
 # 4. Packs the game data (lib/, without fonts, sounds, icons and tile sheets;
 #    only the tilesets whose licences allow it, see LICENSES.md) and writes
 #    games/angband/dist with runtime-manifest.json; links the same objects for

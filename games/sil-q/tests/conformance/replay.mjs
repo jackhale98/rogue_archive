@@ -18,7 +18,12 @@ const { values: args } = parseArgs({
   },
 });
 
-/** "b{CR}{ESC}{^X}" → key codes. */
+/**
+ * "b{CR}{ESC}{^X}" → key codes. The answers the page's sheets send
+ * (adapter/input.ts): "q{+I:3}" the command q with the item in slot 3 (64: the
+ * floor), "{I:3}" that item for the prompt on show, "{N:2,4}" the third line of
+ * the points screens to four points added, "{L:7,13}" Enter on line 7 of a menu.
+ */
 export function parseKeys(spec) {
   const named = { CR: 13, ESC: 27, TAB: 9, SPACE: 32, BS: 8 };
   const codes = [];
@@ -26,7 +31,16 @@ export function parseKeys(spec) {
     if (spec[i] === '{') {
       const end = spec.indexOf('}', i);
       const token = spec.slice(i + 1, end);
-      if (token.startsWith('^')) codes.push(token.charCodeAt(1) & 31);
+      const answer = /^(\+?)([INL]):(\d+)(?:,(\d+))?$/.exec(token);
+      if (answer) {
+        const [, plus, kind, a, b] = answer;
+        const code =
+          kind === 'I'
+            ? 0x10000 + Number(a)
+            : (kind === 'N' ? 0x20000 : 0x30000) + (Number(a) << 8) + Number(b);
+        if (plus) codes.push(`${codes.pop()}+${code}`);
+        else codes.push(code);
+      } else if (token.startsWith('^')) codes.push(token.charCodeAt(1) & 31);
       else if (token in named) codes.push(named[token]);
       else throw new Error(`Unknown key token {${token}}`);
       i = end;

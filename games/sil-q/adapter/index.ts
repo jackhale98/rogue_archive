@@ -7,20 +7,26 @@
  * the shared terminal renderer (@rogue-archive/term-view): whole on desktop;
  * on phones the map is cropped, zoomed and follows the player, text drawn over
  * the map is lifted into a large sheet, and the status line becomes a band.
+ *
+ * What the game asks (port/ask.c) also goes to the shell as sheets: the pack,
+ * the abilities, a question, a text to read (adapter/ask.ts).
  */
 import {
   GAME_API_VERSION,
+  SHEET_SETTING,
   SHELL_COMMAND,
   waitUntil,
+  wantsSheets,
   type GameAdapter,
   type GameExitPrompt,
   type GameHost,
   type GameInput,
   type GameModule,
+  type GameSettingDescriptor,
+  type GameSheet,
   type InitializeOptions,
   type LogEntry,
   type Presentation,
-  type GameSettingDescriptor,
   type RuntimeFile,
   type SaveFile,
 } from '@rogue-archive/game-api';
@@ -36,6 +42,7 @@ import {
   type Rect,
   type View,
 } from '@rogue-archive/term-view';
+import { answerAsk, askChoices, askSheet, moreSheet, parseAsk, type Ask, type AskScreen } from './ask.ts';
 import {
   SIL_COMMANDS,
   SIL_TOUCH_LAYOUT,
@@ -43,10 +50,15 @@ import {
   CHOOSE,
   OIL,
   KEYMAP_BYPASS,
+  LINE,
   LOAD,
-  SONG_NAMES,
+  PICK,
   findCommand,
   isMapCommand,
+  itemPick,
+  linePick,
+  ESCAPE,
+  type Choice,
   keyToSil,
   stepsTo,
   type SilContext,
@@ -57,15 +69,14 @@ import {
   birthStep,
   currentColumn,
   detectContext,
-  itemPrompt,
   mapOverlay,
   mapRect,
   parseState,
   playerCell,
   screenChoices,
-  songPrompt,
   tombstoneName,
   statusTags,
+  type BirthStep,
   type SilState,
   type StatusTone,
 } from './state.ts';
@@ -80,10 +91,18 @@ const BUSY_DELAY_MS = 350;
 const LOAD_PROMPT_X = 50;
 const DEFAULT_MAP_CELL_CSS = 20;
 
+/** What is drawn: a screen and, in tiles mode, the terrain under it. */
+interface Picture {
+  grid: Grid;
+  terrain: Uint8Array | null;
+}
+
 export interface SilDebugState {
   context: SilContext | null;
   inDungeon: boolean;
   state: SilState | null;
+  /** What the game asks, as port/ask.c says. */
+  ask: Ask | null;
   screenText(): string;
   rowText(y: number): string;
   views(): string[];
@@ -142,9 +161,22 @@ class SilAdapter implements GameAdapter {
       default: 'text',
       appliesOn: 'next-launch',
     },
+    SHEET_SETTING,
+    {
+      key: 'autoMore',
+      label: 'Skip -more- prompts',
+      description:
+        'Sil’s own option “Automatically dismiss -more- messages”. Messages stay in the message log, but nothing waits for you to read them: danger can go by unseen.',
+      options: [
+        { value: 'off', label: 'Off (as Sil comes)' },
+        { value: 'on', label: 'On' },
+      ],
+      default: 'off',
+      appliesOn: 'immediately',
+    },
   ];
   readonly resumeHint =
-    'Sil-Q saves when you change level and with Ctrl-S. Your character loads when you start the game.';
+    'Sil-Q saves when you change level, and here also when you switch away and every minute or so (not while a menu or a prompt is open, and not in the tutorial). Continue your character from Sil’s title menu.';
 
   #host: GameHost | null = null;
   #worker: Worker | null = null;
@@ -152,6 +184,25 @@ class SilAdapter implements GameAdapter {
   #mount: HTMLElement | null = null;
   #grid: Grid | null = null;
   #state: SilState | null = null;
+  #ask: Ask | null = null;
+  /** The screen at the last map command: what stands behind a sheet. */
+  #mapPicture: Picture | null = null;
+  /** What is drawn now. */
+  #shown: Picture | null = null;
+  #menus: unknown = SHEET_SETTING.default;
+  /** The sheet the shell shows, and what its answers are sent to (null: a message to go past). */
+  #gameSheet: GameSheet | null = null;
+  #gameSheetAsk: Ask | null = null;
+  #gameSheetSignature = '';
+  /** The item of the pack whose actions show, and in which question. */
+  #chosen: { ask: number; slot: number } | null = null;
+  /** The ability chosen last, for the question that follows. */
+  #picked = '';
+  /** The setting for Sil's auto_more option, and whether to pass it on at the next map command. */
+  #autoMore = false;
+  #autoMoreDue = false;
+  /** The player chose to leave without saving. */
+  #leaving = false;
   /** Times the game has stopped to wait for a key: grows with each key it has acted on. */
   #waits = 0;
   #palette: string[] = [];
@@ -170,6 +221,14 @@ class SilAdapter implements GameAdapter {
   /** Tiles mode: the terrain under each tile cell (attr, char), from the latest frame. */
   #terrain: Uint8Array | null = null;
   #pan = { x: 0, y: 0 };
+  /**
+   * Phones: full-screen pages (the character sheet, help, the full map) are
+   * fitted whole; a pinch zooms them (1 = fitted) and a drag moves around the
+   * zoomed page.
+   */
+  #pageZoom = 1;
+  #pagePan = { x: 0, y: 0 };
+  #showingPage = false;
   #lastPlayer: { x: number; y: number } | null = null;
   #run = false;
   #started = false;
@@ -192,6 +251,7 @@ class SilAdapter implements GameAdapter {
       context: null,
       inDungeon: false,
       state: null,
+      ask: null,
       rowText: row,
       screenText: () =>
         this.#grid ? Array.from({ length: this.#grid.rows }, (_, y) => row(y)).join('\n') : '',
@@ -215,6 +275,8 @@ class SilAdapter implements GameAdapter {
     const stored = Number(options.settings.mapCellCss);
     if (Number.isFinite(stored) && stored > 0) this.#mapCellCss = stored;
     this.#display = options.settings.display === 'tiles' ? 'tiles' : 'text';
+    this.#menus = options.settings[SHEET_SETTING.key];
+    this.#autoMore = options.settings.autoMore === 'on';
     this.#dead = new Set(
       String(options.settings.deadCharacters ?? '')
         .split(',')
@@ -297,6 +359,30 @@ class SilAdapter implements GameAdapter {
       );
       return;
     }
+    if (input.type === 'sheet') {
+      // Answers to a sheet that is gone are dropped: they were meant for it.
+      if (input.sheetId !== this.#gameSheet?.id) return;
+      const ask = this.#gameSheetAsk;
+      if (!ask) {
+        this.#send([32]);
+        return;
+      }
+      if (this.#context === 'load' && input.answer.type === 'text') this.#opening = input.answer.text;
+      if (input.answer.type === 'item' && ask.kind === 'abilities') {
+        const { id } = input.answer;
+        this.#picked = ask.rows?.find((row) => row.key === id)?.name ?? '';
+      } else if (ask.kind !== 'check') this.#picked = '';
+      const answer = answerAsk(ask, input.answer, {
+        chosen: this.#chosenItem(ask),
+        keyset: this.#state?.keyset ?? 0,
+      });
+      if ('keys' in answer) this.#send(answer.keys);
+      else {
+        this.#chosen = answer.chosen === null ? null : { ask: ask.id, slot: answer.chosen };
+        this.#publishSheet();
+      }
+      return;
+    }
     if (input.type !== 'command') return;
     if (input.commandId.startsWith(LOAD)) {
       // From the main menu, choose "Open saved character" first. At its name
@@ -315,6 +401,14 @@ class SilAdapter implements GameAdapter {
     }
     if (input.commandId.startsWith(CHOOSE)) {
       this.#send([input.commandId.charCodeAt(CHOOSE.length)]);
+      return;
+    }
+    if (input.commandId.startsWith(LINE)) {
+      if (this.#ask?.kind === 'menu') this.#send([linePick(Number(input.commandId.slice(LINE.length)), 13)]);
+      return;
+    }
+    if (input.commandId.startsWith(PICK)) {
+      if (this.#ask?.kind === 'item') this.#send([itemPick(Number(input.commandId.slice(PICK.length)))]);
       return;
     }
     // A flask of oil: throw (`t`) and answer "Throw which item?" with its letter.
@@ -346,7 +440,8 @@ class SilAdapter implements GameAdapter {
    * Sil's keymap bypass, so it means the underlying command the button names.
    */
   #commandKeys(keys: number[]): number[] {
-    return this.#context === 'map' && (this.#state?.keyset ?? 0) !== 0 ? [KEYMAP_BYPASS, ...keys] : keys;
+    const commands = this.#context === 'map' || this.#context === 'pack';
+    return commands && (this.#state?.keyset ?? 0) !== 0 ? [KEYMAP_BYPASS, ...keys] : keys;
   }
 
   #send(keys: number[]): void {
@@ -354,11 +449,19 @@ class SilAdapter implements GameAdapter {
   }
 
   exitPrompt(): GameExitPrompt | null {
-    if (this.#exited || !this.#state?.inDungeon || this.#context === 'title' || this.#context === 'load')
+    const state = this.#state;
+    if (this.#exited || !state?.inDungeon || this.#context === 'title' || this.#context === 'load')
       return null;
+    if (state.tutorial)
+      return {
+        message: 'Sil-Q does not save the tutorial: it starts from the beginning next time.',
+        options: [{ id: 'leave', label: 'Leave the tutorial', primary: true }],
+      };
     return {
       message:
-        'Sil-Q saves when you take the stairs. Save and leave keeps everything up to now; leaving without saving goes back to your last save.',
+        'Save and leave keeps everything up to now. Leaving without saving goes back to your last save: on the stairs, when you last switched away, or a minute or so ago.',
+      // At a map command persist() has Sil save first.
+      saved: state.command,
       options: [
         { id: 'save', label: 'Save and leave', primary: true },
         { id: 'leave', label: 'Leave without saving', destructive: true },
@@ -383,7 +486,8 @@ class SilAdapter implements GameAdapter {
 
   /** Save and leave: Sil's own save (Ctrl+S), from the map, then wait for "Saving game... done.". */
   async exitWith(optionId: string): Promise<void> {
-    if (optionId !== 'save') return;
+    this.#leaving = optionId !== 'save';
+    if (this.#leaving) return;
     if (!(await this.#toMap())) throw new Error('Sil-Q is not ready for a command.');
     const top = () => this.debug.rowText(0);
     this.#send(this.#commandKeys([19]));
@@ -400,9 +504,15 @@ class SilAdapter implements GameAdapter {
     );
   }
 
+  /**
+   * Sil saves the game (its own save, if it waits for a map command: in the
+   * middle of a prompt it can't, and then does so at the next command), and
+   * the files are written.
+   */
   async persist(): Promise<void> {
     if (!this.#worker || this.#exited) return;
-    const reply = await this.#request<'flushed'>((id) => ({ type: 'flush', id }), FLUSH_TIMEOUT_MS);
+    const save = !this.#leaving;
+    const reply = await this.#request<'flushed'>((id) => ({ type: 'flush', id, save }), FLUSH_TIMEOUT_MS);
     if (reply.error) throw new Error(reply.error);
   }
 
@@ -413,12 +523,37 @@ class SilAdapter implements GameAdapter {
 
   setPresentation(presentation: Presentation): void {
     this.#presentation = presentation;
+    this.#publishSheet();
     this.#layout();
   }
 
-  applySetting(): void {}
+  applySetting(key: string, value: string | number): void {
+    if (key === SHEET_SETTING.key) {
+      this.#menus = value;
+      this.#publishSheet();
+      this.#layout();
+    } else if (key === 'autoMore') {
+      this.#autoMore = value === 'on';
+      this.#autoMoreDue = true;
+      this.#sendOption();
+    }
+  }
+
+  /**
+   * Sil's own option from the setting here, once it waits for a map command:
+   * turned on when a character is loaded, and either way when the player
+   * changes the setting. Changed in Sil's own menu, it stays as it is there.
+   */
+  #sendOption(): void {
+    if (!this.#autoMoreDue || !this.#state?.command || !this.#state.inDungeon) return;
+    this.#autoMoreDue = false;
+    if (this.#state.autoMore !== this.#autoMore)
+      this.#post({ type: 'option', name: 'auto_more', value: this.#autoMore });
+  }
 
   async exportSaves(): Promise<SaveFile[]> {
+    // The game in progress too, as it is now.
+    await this.persist().catch((error: unknown) => this.#host?.logger.warn('persist failed', error));
     const reply = await this.#request<'exported'>((id) => ({ type: 'export', id }), FLUSH_TIMEOUT_MS * 2);
     if (reply.error) throw new Error(reply.error);
     return reply.files;
@@ -498,17 +633,23 @@ class SilAdapter implements GameAdapter {
           cells: message.cells,
           cursor: message.cursor,
         };
+        const wasInDungeon = this.#state?.inDungeon ?? false;
         this.#grid = grid;
         this.#terrain = message.terrain ?? null;
         this.#state = parseState(message.state);
+        this.#ask = parseAsk(message.ask);
         if (this.#state.waiting) this.#waits++;
+        if (this.#state.command) this.#mapPicture = { grid, terrain: this.#terrain };
+        else if (!this.#state.inDungeon) this.#mapPicture = null;
+        if (this.#state.inDungeon && !wasInDungeon && this.#autoMore) this.#autoMoreDue = true;
+        this.#sendOption();
         this.debug.state = this.#state;
+        this.debug.ask = this.#ask;
         this.debug.inDungeon = this.#state.inDungeon;
         const player = playerCell(this.#state);
         if (player?.x !== this.#lastPlayer?.x || player?.y !== this.#lastPlayer?.y)
           this.#pan = { x: 0, y: 0 };
         this.#lastPlayer = player;
-        this.#renderer?.setGrid(grid);
         this.#publishContext();
         this.#layout();
         break;
@@ -578,16 +719,72 @@ class SilAdapter implements GameAdapter {
     const grid = this.#grid;
     const state = this.#state;
     if (!grid || !state) return;
-    const context = detectContext(grid, state);
-    clearTimeout(this.#busyTimer);
+    const context = detectContext(grid, state, this.#ask);
     if (context === 'busy' && !force) {
-      this.#busyTimer = setTimeout(() => this.#emitContext('busy'), BUSY_DELAY_MS);
+      // A sheet stays up while the game works on its answer, unless that takes a while
+      // (counted from the first busy screen: an animation sends many).
+      this.#busyTimer ??= setTimeout(() => {
+        this.#setSheet(null, null);
+        this.#emitContext('busy');
+        this.#layout();
+      }, BUSY_DELAY_MS);
       return;
     }
+    clearTimeout(this.#busyTimer);
+    this.#busyTimer = undefined;
     this.#emitContext(context);
+    this.#publishSheet();
+  }
+
+  #askScreen(state: SilState): AskScreen {
+    return {
+      row: (y) => (this.#grid ? rowText(this.#grid, y) : ''),
+      color: (index) => this.#palette[index] ?? '#fff',
+      covered: state.screens > 0 || !state.inDungeon,
+      inDungeon: state.inDungeon,
+      picked: this.#picked,
+      saves: this.#saves,
+    };
+  }
+
+  /** The item of the pack whose actions show in this question, or null. */
+  #chosenItem(ask: Ask): number | null {
+    return this.#chosen?.ask === ask.id ? this.#chosen.slot : null;
+  }
+
+  /** What the game asks as a sheet, if sheets are wanted and it is one. */
+  #publishSheet(): void {
+    const state = this.#state;
+    if (!this.#grid || !state?.waiting) return;
+    if (state.command) this.#picked = '';
+    if (!wantsSheets(this.#menus, this.#presentation?.compact ?? false) || state.command) {
+      this.#setSheet(null, null);
+      return;
+    }
+    const screen = this.#askScreen(state);
+    if (this.#context === 'more') {
+      this.#setSheet(screen.covered ? moreSheet(this.#waits, screen) : null, null);
+      return;
+    }
+    const ask = this.#ask;
+    this.#setSheet(ask ? askSheet(ask, screen, this.#chosenItem(ask)) : null, ask);
+  }
+
+  #setSheet(sheet: GameSheet | null, ask: Ask | null): void {
+    this.#gameSheet = sheet;
+    this.#gameSheetAsk = sheet ? ask : null;
+    const signature = sheet ? JSON.stringify(sheet) : '';
+    if (signature === this.#gameSheetSignature) return;
+    this.#gameSheetSignature = signature;
+    this.#host?.emit({ type: 'sheet', sheet });
   }
 
   #emitContext(context: SilContext): void {
+    // A new page (or the map) starts fitted, not at the last page's zoom.
+    if (context !== this.#context) {
+      this.#pageZoom = 1;
+      this.#pagePan = { x: 0, y: 0 };
+    }
     this.#context = context;
     this.debug.context = context;
     const state = this.#state;
@@ -599,37 +796,21 @@ class SilAdapter implements GameAdapter {
       if (this.#dead.has(this.#opening)) this.#setDead(this.#opening, false);
       this.#opening = null;
     }
-    // Lettered choices: on title and creation screens anywhere, in menus within the list.
-    const overlay =
-      grid && state && (context === 'menu' || context === 'item') ? mapOverlay(grid, state) : null;
-    let choices =
-      grid && (context === 'title' || context === 'death' || context === 'menu' || context === 'item')
-        ? screenChoices(grid, overlay ?? undefined)
-        : [];
-    // Creation menus keep earlier steps' choices on screen (the race beside the houses).
-    const birth = grid && context === 'title' ? birthStep(grid) : null;
-    if (birth === 'menu') choices = currentColumn(screenChoices(grid!, undefined, true));
-    else if (birth) choices = [];
-    const top = grid ? rowText(grid, 0) : '';
-    const item = grid && context === 'item' ? itemPrompt(top) : null;
-    // The song prompt names only letters: the songs' names are Sil's.
-    const songs = context === 'song' ? songPrompt(top) : null;
-    if (songs)
-      choices = [
-        ...songs.songs.map((key) => ({ key, label: SONG_NAMES[key.charCodeAt(0) - 97] ?? key })),
-        { key: 's', label: 'Stop singing' },
-        ...(songs.exchange ? [{ key: 'x', label: 'Exchange themes' }] : []),
-      ];
-    // Before the list is shown, an item prompt only names its letters.
-    if (item) {
-      const named = new Map(choices.map((choice) => [choice.key, choice.label]));
-      choices = item.letters.map((key) => ({ key, label: named.get(key) ?? '' }));
-    }
+    const ask = this.#ask;
+    const birth = state && context === 'title' ? birthStep(ask, state) : null;
     const layout = controlsFor(
       context,
-      { ...state, hp: state?.hp ?? 0, maxHp: state?.maxHp ?? 0, run: this.#run, prompt: top, birth },
-      choices,
-      item,
+      {
+        ...state,
+        hp: state?.hp ?? 0,
+        maxHp: state?.maxHp ?? 0,
+        run: this.#run,
+        prompt: grid ? rowText(grid, 0) : '',
+        birth,
+        func: ask?.func,
+        left: ask?.left,
+      },
+      this.#choices(context, birth),
       this.#saves,
       this.#dead,
     );
@@ -641,6 +822,21 @@ class SilAdapter implements GameAdapter {
       type: 'input-context',
       context: { textEntry: context === 'text' || context === 'title' || context === 'load', mode: context },
     });
+  }
+
+  /** What can be chosen now, as buttons: from the game's own answer, or the letters it drew. */
+  #choices(context: SilContext, birth: BirthStep | null): Choice[] {
+    const grid = this.#grid;
+    const state = this.#state;
+    if (!grid || !state) return [];
+    // Creation menus keep earlier steps' choices on screen (the race beside the houses).
+    if (birth) return birth === 'menu' ? currentColumn(screenChoices(grid, undefined, true)) : [];
+    if (context === 'title' || context === 'death') return screenChoices(grid);
+    if (context !== 'menu' && context !== 'item' && context !== 'song') return [];
+    const choices = this.#ask ? askChoices(this.#ask) : [];
+    return choices.length || context !== 'menu'
+      ? choices
+      : screenChoices(grid, mapOverlay(grid, state) ?? undefined);
   }
 
   #setDead(name: string, dead: boolean): void {
@@ -689,7 +885,7 @@ class SilAdapter implements GameAdapter {
    * transparent pixels.
    */
   #tileAt(code: number, x: number, y: number): readonly CanvasImageSource[] | null {
-    const grid = this.#grid;
+    const grid = this.#shown?.grid;
     const state = this.#state;
     if (!grid || !state?.graphics || !this.#sheet || code < 0x80) return null;
     const at = (y * grid.cols + x) * 2;
@@ -697,8 +893,8 @@ class SilAdapter implements GameAdapter {
     if (attr < 0x80) return null;
     const row = attr & 0x3f;
     const col = code & 0x3f;
-    const tc = this.#terrain?.[at] ?? 0;
-    const ta = this.#terrain?.[at + 1] ?? 0;
+    const tc = this.#shown?.terrain?.[at] ?? 0;
+    const ta = this.#shown?.terrain?.[at + 1] ?? 0;
     const layered = ta >= 0x80 && tc >= 0x80 && ((ta & 0x3f) !== row || (tc & 0x3f) !== col);
     if (!layered) {
       const image = this.#tileImage(row, col, true);
@@ -713,7 +909,7 @@ class SilAdapter implements GameAdapter {
 
   /** The map is drawn in square tile cells: in tiles mode, with tiles on screen (not a full-screen text page). */
   #tiled(): boolean {
-    const grid = this.#grid;
+    const grid = this.#shown?.grid;
     if (!grid || !this.#sheet || !this.#state?.graphics || !this.#state.inDungeon) return false;
     for (let i = 1; i < grid.cells.length; i += 2) if (grid.cells[i]! >= 0x80) return true;
     return false;
@@ -722,9 +918,10 @@ class SilAdapter implements GameAdapter {
   /** Text drawn over the map (a menu, a list), lifted into a sheet over the dimmed map. */
   #sheetOver(map: View, area: Rect, grid: Grid, dpr: number, views: View[]): void {
     const overlay = this.#state ? mapOverlay(grid, this.#state) : null;
-    if (!overlay || this.#context === 'map') return;
+    if (!overlay || this.#context === 'map' || this.#gameSheet) return;
     const margin = Math.round(8 * dpr);
-    map.dim = 0.62;
+    // Dim enough that the list's own text, drawn on the map underneath, stays out of the way.
+    map.dim = 0.85;
     const left = Math.max(0, overlay.x - 1);
     const src = {
       x: left,
@@ -753,13 +950,17 @@ class SilAdapter implements GameAdapter {
     const renderer = this.#renderer;
     const grid = this.#grid;
     if (!renderer || !grid) return;
+    // Behind a sheet stands the map as it was, not the list or the page the game drew over it.
+    const behind = this.#gameSheet && this.#state?.inDungeon ? this.#mapPicture : null;
+    this.#shown = behind ?? { grid, terrain: this.#terrain };
+    renderer.setGrid(this.#shown.grid);
     const { width, height } = renderer.size;
     const dpr = renderer.dpr;
     const whole: Rect = { x: 0, y: 0, width: grid.cols, height: grid.rows };
     const presentation = this.#presentation;
     // A page (the character sheet, abilities, smithing, options) hides the map
     // and the sidebar: it is shown whole, not cropped to the map.
-    const page = !!this.#state?.page && this.#context !== 'map';
+    const page = !!this.#state?.page && this.#context !== 'map' && !behind;
     const tiled = !page && this.#tiled();
     if (!presentation?.compact) {
       this.#setBand(null);
@@ -817,19 +1018,24 @@ class SilAdapter implements GameAdapter {
     };
     // Full-screen text (title, character creation, the tombstone): the part
     // of the screen in use, fitted; its choices are also large buttons in the dock.
-    if (!state?.inDungeon || this.#context === 'title' || page) {
-      renderer.setViews([fittedView('screen', usedRect(grid), area)]);
+    this.#showingPage = !state?.inDungeon || this.#context === 'title' || page;
+    if (!state || this.#showingPage) {
+      renderer.setViews([this.#pageView(usedRect(grid), area)]);
       return;
     }
-    const map = followView(
-      'map',
-      mapRect(grid),
-      area,
-      this.#mapCellCss * dpr,
-      playerCell(state),
-      this.#pan,
-      tiled ? 1 : undefined,
-    );
+    // Looking around the level: each sector whole, the player need not be on it.
+    const map =
+      this.#context === 'locate'
+        ? fittedView('map', mapRect(grid), area, Infinity, {}, tiled ? 1 : undefined)
+        : followView(
+            'map',
+            mapRect(grid),
+            area,
+            this.#mapCellCss * dpr,
+            playerCell(state),
+            this.#pan,
+            tiled ? 1 : undefined,
+          );
     const views: View[] = [map];
     this.#sheetOver(map, area, grid, dpr, views);
     renderer.setViews(views);
@@ -847,7 +1053,7 @@ class SilAdapter implements GameAdapter {
       const band = document.createElement('div');
       band.className = 'sil-band';
       band.style.cssText =
-        'position:absolute;top:0;left:0;right:0;z-index:1;box-sizing:border-box;padding:6px 10px;display:grid;gap:4px;background:rgba(10,9,7,.94);border-bottom:1px solid rgba(236,227,207,.12);color:#ece3cf;font:13px/1.3 var(--font-body,system-ui,sans-serif);cursor:pointer';
+        'position:absolute;top:0;left:0;right:0;z-index:1;box-sizing:border-box;padding:6px 10px;display:grid;gap:4px;background:var(--surface);border-bottom:1px solid var(--line-strong);color:var(--text);font:0.82rem/1.3 var(--font-mono,ui-monospace,monospace);cursor:pointer';
       band.addEventListener('click', () =>
         this.#host?.emit({ type: 'shell-command', command: SHELL_COMMAND.log }),
       );
@@ -862,10 +1068,13 @@ class SilAdapter implements GameAdapter {
     this.#band.style.paddingRight = toolsAbove ? '10px' : `${reserve + 10}px`;
     const message = this.#grid ? rowText(this.#grid, 0).trim() : '';
     const hpFraction = state.maxHp > 0 ? Math.max(0, Math.min(1, state.hp / state.maxHp)) : 1;
-    const status = `${state.hp}/${state.maxHp} health · ${state.voice}/${state.maxVoice} voice · ${state.depth * 50} ft`;
+    // Up only leads this far now: Sil closes the way back as time goes by.
+    const least = state.minDepth > 1 ? ` (least ${state.minDepth * 50} ft)` : '';
+    const status = `${state.hp}/${state.maxHp} health · ${state.voice}/${state.maxVoice} voice · ${state.depth * 50} ft${least}`;
     // Stealth mode, songs, hunger and conditions (Sil's sidebar and status line, hidden on phones).
     const tags = statusTags(state);
-    const signature = `${status}|${message}|${tags.map((tag) => `${tag.tone}:${tag.text}`).join(',')}`;
+    const asking = state.waiting && !state.command && !this.#gameSheet;
+    const signature = `${status}|${message}|${asking}|${tags.map((tag) => `${tag.tone}:${tag.text}`).join(',')}`;
     if (this.#band.dataset.signature !== signature) {
       this.#band.dataset.signature = signature;
       this.#band.replaceChildren();
@@ -873,19 +1082,19 @@ class SilAdapter implements GameAdapter {
       top.style.cssText =
         'display:flex;align-items:center;gap:8px;font-weight:600;font-variant-numeric:tabular-nums';
       const bar = document.createElement('span');
-      bar.style.cssText = `flex:none;width:64px;height:10px;border-radius:999px;background:linear-gradient(90deg,hsl(${Math.round(hpFraction * 110)} 62% 48%) ${hpFraction * 100}%,rgba(255,255,255,.1) 0)`;
+      bar.style.cssText = `flex:none;width:64px;height:10px;border:1px solid var(--line-strong);background:linear-gradient(90deg,${hpFraction > 0.5 ? 'var(--success)' : 'var(--danger)'} ${hpFraction * 100}%,transparent 0)`;
       const text = document.createElement('span');
       text.textContent = status;
       top.append(bar, text);
       const line = document.createElement('div');
-      line.style.cssText =
-        'font:12px/16px ui-monospace,Menlo,Consolas,monospace;color:#babdb6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:16px';
+      // A question or a message to go past is shown whole; the last message of a turn in one line.
+      line.style.cssText = `font-size:0.76rem;line-height:1.35;min-height:1.35em;overflow:hidden;${asking ? 'overflow-wrap:anywhere;color:var(--text)' : 'white-space:nowrap;text-overflow:ellipsis;color:var(--text-muted)'}`;
       line.textContent = message;
       this.#band.append(top);
       if (tags.length) {
         const row = document.createElement('div');
         row.className = 'sil-band__status';
-        row.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;font-weight:600';
+        row.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px 10px;font-size:0.76rem;font-weight:600';
         for (const tag of tags) {
           const chip = document.createElement('span');
           chip.textContent = tag.text;
@@ -912,9 +1121,16 @@ class SilAdapter implements GameAdapter {
       this.#send([27]);
       return;
     }
+    // Resting or running: a tap stops, as a key does. A message or a page to read: on with it.
+    if (this.#context === 'busy' || this.#context === 'more' || this.#context === 'read') {
+      this.#send([this.#context === 'busy' ? ESCAPE : 32]);
+      return;
+    }
+    // In the pack a letter is a command, not a row (Sil asks for the item afterwards).
+    if (this.#context === 'pack' || this.#context === 'map') return;
     const line = rowText(grid, hit.y);
-    const choice = /([a-zA-Z])\)\s/.exec(line.slice(Math.max(0, hit.x - 40), hit.x + 2));
-    const anywhere = /^\s*([a-zA-Z])\)\s/.exec(line.slice(COL_SAFE(hit.x, line)));
+    const choice = /([a-zA-Z0-9])\)\s/.exec(line.slice(Math.max(0, hit.x - 40), hit.x + 2));
+    const anywhere = /^\s*([a-zA-Z0-9])\)\s/.exec(line.slice(COL_SAFE(hit.x, line)));
     const letter = choice?.[1] ?? anywhere?.[1];
     if (letter && (hit.view === 'sheet' || hit.view === 'screen')) this.#send([letter.charCodeAt(0)]);
   }
@@ -936,14 +1152,38 @@ class SilAdapter implements GameAdapter {
     ]);
   }
 
+  /** A full-screen page: fitted, or zoomed around the cursor (the choice being made) and moved by drags. */
+  #pageView(whole: Rect, area: Rect): View {
+    if (this.#pageZoom <= 1.01) return fittedView('screen', whole, area);
+    const fit = fitCell(whole, area.width, area.height);
+    const cursor = this.#grid?.cursor;
+    return followView(
+      'screen',
+      whole,
+      area,
+      fit.cellHeight * this.#pageZoom,
+      cursor?.visible ? { x: cursor.x, y: cursor.y } : null,
+      this.#pagePan,
+    );
+  }
+
   #panBy(dx: number, dy: number): void {
     if (!this.#presentation?.compact) return;
-    this.#pan = { x: this.#pan.x + dx, y: this.#pan.y + dy };
+    if (this.#showingPage) {
+      if (this.#pageZoom <= 1.01) return;
+      this.#pagePan = { x: this.#pagePan.x + dx, y: this.#pagePan.y + dy };
+    } else this.#pan = { x: this.#pan.x + dx, y: this.#pan.y + dy };
     this.#layout();
   }
 
   #zoomBy(scale: number): void {
     if (!this.#presentation?.compact) return;
+    if (this.#showingPage) {
+      this.#pageZoom = Math.max(1, Math.min(3, this.#pageZoom * scale));
+      if (this.#pageZoom <= 1.01) this.#pagePan = { x: 0, y: 0 };
+      this.#layout();
+      return;
+    }
     this.#mapCellCss = Math.max(12, Math.min(48, this.#mapCellCss * scale));
     this.#host?.emit({ type: 'setting-changed', key: 'mapCellCss', value: Math.round(this.#mapCellCss) });
     this.#layout();

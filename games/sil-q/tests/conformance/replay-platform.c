@@ -4,8 +4,9 @@
  * (normally JavaScript in the worker), written in C, so the same display
  * module and game objects run natively and in WebAssembly (Node).
  *
- * - Keys come from RA_REPLAY_KEYS (comma-separated key codes), one each time
- *   the game waits for input, as a player typing.
+ * - Keys come from RA_REPLAY_KEYS (comma-separated key codes, or the answers
+ *   of port/main-web.c's RA_*), one each time the game waits for input, as a
+ *   player typing. "a+b": both at once, as a command with its item.
  * - At every wait the screen (text, a hash of its colours, the cursor) and the
  *   state snapshot are printed to stdout; messages are printed as they arrive.
  *   When the keys run out the run ends.
@@ -29,6 +30,8 @@
 typedef unsigned char byte;
 
 static int *keys = NULL;
+/* The key after this one comes with it. */
+static char *joined = NULL;
 static int key_count = 0;
 static int key_next = 0;
 static int armed = 0;
@@ -73,6 +76,7 @@ static void load_keys(void)
     if (!spec)
         spec = "";
     keys = calloc(strlen(spec) + 1, sizeof(int));
+    joined = calloc(strlen(spec) + 1, 1);
     const char *p = spec;
     while (*p)
     {
@@ -80,8 +84,9 @@ static void load_keys(void)
         long code = strtol(p, &end, 10);
         if (end == p)
             break;
+        joined[key_count] = *end == '+';
         keys[key_count++] = (int)code;
-        p = *end == ',' ? end + 1 : end;
+        p = (*end == ',' || *end == '+') ? end + 1 : end;
     }
 }
 
@@ -98,9 +103,14 @@ void ra_present(const byte *cells, int cols, int rows, int cx, int cy, int curso
     memcpy(last_state, state, sizeof(int) * last_state_len);
 }
 
+/* What the game asks at this wait (port/ask.c), printed before its screen. */
+static char *last_ask = NULL;
+
 static void dump_frame(void)
 {
     unsigned int hash = 2166136261u;
+    if (last_ask)
+        printf("ask %s\n", last_ask);
     printf("== frame %d cursor %d,%d,%d state", frame_count++, last_cx, last_cy, last_cursor);
     for (int i = 0; i < last_state_len; i++)
         printf(" %d", last_state[i]);
@@ -124,12 +134,33 @@ static void dump_frame(void)
     printf("colours %08x\n", hash);
 }
 
+void ra_ask(const char *json)
+{
+    free(last_ask);
+    last_ask = *json ? strdup(json) : NULL;
+}
+
+int ra_save_request(void)
+{
+    return 0;
+}
+
+void ra_saved(int ok)
+{
+    (void)ok;
+}
+
+int ra_option_request(void)
+{
+    return 0;
+}
+
 int ra_poll_key(void)
 {
     load_keys();
     if (!armed || key_next >= key_count)
         return 0;
-    armed = 0;
+    armed = joined[key_next];
     return keys[key_next++];
 }
 

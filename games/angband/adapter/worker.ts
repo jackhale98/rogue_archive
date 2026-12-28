@@ -251,8 +251,8 @@ async function instantiate(): Promise<void> {
       return event;
     },
     raWaitForEvent(): Promise<void> {
-      if (events.length > 0 || pendingFlushes.length > 0 || graphicsRequest >= 0 || optionRequests.length > 0)
-        return Promise.resolve();
+      // Not for an option: in a prompt it stays queued until the next map command.
+      if (events.length > 0 || pendingFlushes.length > 0 || graphicsRequest >= 0) return Promise.resolve();
       return new Promise<void>((resolve) => {
         wake = resolve;
       });

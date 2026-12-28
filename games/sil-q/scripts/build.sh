@@ -7,7 +7,8 @@
 # 2. Fetches the pinned upstream tag and verifies its commit (upstream.env);
 #    applies games/sil-q/patches/*.patch (currently none).
 # 3. Compiles the sources upstream's Makefile.std lists, except its display
-#    modules, plus port/main-web.c (the browser display module). Upstream's
+#    modules, plus port/main-web.c (the browser display module) and port/ask.c
+#    (what the game asks; scripts/ask-hooks.sh). Upstream's
 #    main.c is compiled unchanged: USE_GCU with init_gcu/help_gcu renamed
 #    makes its "gcu" entry start our module.
 # 4. Packs the game data (lib/, without manuals, sounds, fonts and tiles) and
@@ -21,6 +22,8 @@ ROOT="$(cd "$GAME_DIR/../.." && pwd)"
 source "$GAME_DIR/scripts/upstream.sh"
 # shellcheck source=../../../tools/ensure-emsdk.sh
 source "$ROOT/tools/ensure-emsdk.sh"
+# shellcheck source=ask-hooks.sh
+source "$GAME_DIR/scripts/ask-hooks.sh"
 
 WORK="$RA_CACHE/sil-q"
 SRC="$WORK/src-$UPSTREAM_COMMIT"
@@ -74,10 +77,13 @@ objects=()
 for source in "${SOURCES[@]}" ; do
   object="$OBJ/${source%.c}.o"
   objects+=("$object")
-  emcc "${CPPFLAGS[@]}" "${CFLAGS[@]}" -c "$SRC/src/$source" -o "$object" &
+  mapfile -t hooks < <(ask_hook_flags "$source" "$GAME_DIR/port")
+  emcc "${CPPFLAGS[@]}" "${hooks[@]}" "${CFLAGS[@]}" -c "$SRC/src/$source" -o "$object" &
   while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n; done
 done
 emcc "${CPPFLAGS[@]}" "${CFLAGS[@]}" -c "$GAME_DIR/port/main-web.c" -o "$OBJ/main-web.o" &
+objects+=("$OBJ/ask.o")
+emcc "${CPPFLAGS[@]}" "${CFLAGS[@]}" -c "$GAME_DIR/port/ask.c" -o "$OBJ/ask.o" &
 wait
 game_objects=("${objects[@]}")
 objects+=("$OBJ/main-web.o")
