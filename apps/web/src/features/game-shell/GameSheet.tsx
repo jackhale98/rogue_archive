@@ -123,7 +123,7 @@ export function GameSheetDialog({ sheet, hapticsEnabled, onAnswer, onKey, onMenu
   const [counts, setCounts] = useState<Record<string, number>>({});
   const pending = useRef(new Map<string, number>());
   const countTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const last = useRef({ key: '', at: 0 });
+  const last = useRef({ key: '', screen: '', at: 0 });
 
   const flushCounts = useCallback(() => {
     clearTimeout(countTimer.current);
@@ -141,8 +141,12 @@ export function GameSheetDialog({ sheet, hapticsEnabled, onAnswer, onKey, onMenu
       const key = `${sheetId} ${JSON.stringify(reply)}`;
       const now = performance.now();
       const marking = reply.type === 'item' && current.select === 'many';
-      if (!marking && last.current.key === key && now - last.current.at < REPEAT_MS) return;
-      last.current = { key, at: now };
+      // The same dialog can turn into another screen (Back, then Close): then only a touch meant for
+      // what was there before is ignored, as with a new dialog.
+      const screen = `${current.title}\n${current.cancel}`;
+      const again = last.current.screen === screen ? REPEAT_MS : SETTLE_MS;
+      if (!marking && last.current.key === key && now - last.current.at < again) return;
+      last.current = { key, screen, at: now };
       flushCounts();
       haptic(hapticsEnabled);
       callbacks.current.onAnswer(sheetId, reply);

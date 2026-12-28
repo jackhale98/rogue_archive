@@ -295,7 +295,9 @@ test('DCSS phone: pinch zooms the map (drawn at the new size), a drag looks arou
   expect((await view()).center.y).toBe(zoomed.center.y);
 
   // The player moves (whichever way is open): the view is on the player again.
-  for (const key of ['h', 'l', 'j', 'k', 'y', 'u', 'b', 'n']) {
+  // (Twice round: the first time may only open the one door there is.)
+  const ways = ['h', 'l', 'j', 'k', 'y', 'u', 'b', 'n'];
+  for (const key of [...ways, ...ways]) {
     const at = (await view()).player;
     await page.keyboard.press(key);
     await page.waitForTimeout(400);
