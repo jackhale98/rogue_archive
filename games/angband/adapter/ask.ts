@@ -101,6 +101,8 @@ export interface AskScreen {
 }
 
 const KEY = 'key:';
+/** An action that types an answer and sends it. */
+const TEXT = 'text:';
 const keyAction = (
   code: number | string,
   label: string,
@@ -479,7 +481,22 @@ export function askSheet(ask: Ask | null, screen: AskScreen): GameSheet | null {
       };
     }
     case 'string':
-    case 'name':
+    case 'name': {
+      // "Rest (0-9999, '!' for HP or SP, '*' for HP and SP, '&' as needed):"
+      const rest = /^Rest \(0-(\d+)/.exec(ask.prompt ?? '');
+      if (rest)
+        return {
+          id,
+          title: 'Rest how long?',
+          input: { label: 'Turns', value: '', numeric: true, maxLength: rest[1]!.length, submit: 'Rest' },
+          actions: [
+            { id: `${TEXT}&`, key: '&', label: 'As needed', primary: true },
+            { id: `${TEXT}*`, key: '*', label: 'Until health and mana are full' },
+            { id: `${TEXT}!`, key: '!', label: 'Until health or mana is full' },
+          ],
+          cancel: 'Cancel',
+          size: 'question',
+        };
       return {
         id,
         title: question(ask.prompt ?? '') || 'Type an answer',
@@ -493,6 +510,7 @@ export function askSheet(ask: Ask | null, screen: AskScreen): GameSheet | null {
         cancel: ask.scope === 'birth' ? 'Back' : 'Cancel',
         size: 'question',
       };
+    }
     case 'accept': {
       const verb = /^(Buy|Sell|Give)\b/.exec(ask.prompt ?? '')?.[1] ?? 'Yes';
       const price = screen.row(1).trim();
@@ -558,6 +576,22 @@ export function askChoices(ask: Ask, screen: AskScreen): { key: string; label: s
   });
 }
 
+/**
+ * Typed text and Enter. What is there is taken back first, from its end: right
+ * whether or not something was typed before (Angband's first key would replace
+ * the default, a later one would not).
+ */
+function typedEvents(ask: Ask, text: string): number[] {
+  if (text === (ask.value ?? '')) return [keyEvent(KC.ENTER)];
+  const old = [...(ask.value ?? '')];
+  return [
+    ...old.map(() => keyEvent(KC.ARROW_RIGHT)),
+    ...old.map(() => keyEvent(KC.BACKSPACE)),
+    ...textToAngband(text.replace(/\n/g, ' ')),
+    keyEvent(KC.ENTER),
+  ];
+}
+
 /** The events for a sheet's answer. */
 export function answerEvents(ask: Ask, answer: GameSheetAnswer): number[] {
   switch (answer.type) {
@@ -566,20 +600,9 @@ export function answerEvents(ask: Ask, answer: GameSheetAnswer): number[] {
     case 'item':
       return [pickEvent(ask.id, Number(answer.id))];
     case 'action':
+      if (answer.id.startsWith(TEXT)) return typedEvents(ask, answer.id.slice(TEXT.length));
       return answer.id.startsWith(KEY) ? [keyEvent(Number(answer.id.slice(KEY.length)))] : [];
-    case 'text': {
-      const value = ask.value ?? '';
-      if (answer.text === value) return [keyEvent(KC.ENTER)];
-      // To the end of what is there and back over it, then the new text: right
-      // whether or not something was typed before (the first key alone would
-      // replace the default).
-      const old = [...value];
-      return [
-        ...old.map(() => keyEvent(KC.ARROW_RIGHT)),
-        ...old.map(() => keyEvent(KC.BACKSPACE)),
-        ...textToAngband(answer.text.replace(/\n/g, ' ')),
-        keyEvent(KC.ENTER),
-      ];
-    }
+    case 'text':
+      return typedEvents(ask, answer.text);
   }
 }

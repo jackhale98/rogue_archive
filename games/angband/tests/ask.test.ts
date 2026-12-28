@@ -454,6 +454,21 @@ describe('answers to a sheet', () => {
     ]);
   });
 
+  it('resting: as needed, until something is full, or a number of turns', () => {
+    const ask: Ask = {
+      kind: 'string',
+      id: 22,
+      depth: 1,
+      prompt: "Rest (0-9999, '!' for HP or SP, '*' for HP and SP, '&' as needed): ",
+      value: '& ',
+      max: 4,
+    };
+    const sheet = askSheet(ask, screen())!;
+    expect(sheet).toMatchObject({ title: 'Rest how long?', input: { value: '', maxLength: 4 } });
+    const asNeeded = sheet.actions?.find((action) => action.primary);
+    expect(answerEvents(ask, { type: 'action', id: asNeeded!.id }).slice(-2)).toEqual([38, KC.ENTER]);
+  });
+
   it('keys a prompt names, in the styles Angband uses', () => {
     expect(
       promptKeys("['Y': use as is; 'N': redo; 'C': change name/history; '=': set birth options]"),

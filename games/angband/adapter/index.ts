@@ -128,6 +128,8 @@ export interface AngbandDebugState {
   cursor(): { x: number; y: number } | null;
   /** The tile drawn at a screen cell (0x8000 | row << 7 | col), 0 if none. */
   tileAt(x: number, y: number): number;
+  /** The character code at a screen cell (floors are 0xB7, a middle dot, which rowText leaves out). */
+  codeAt(x: number, y: number): number;
 }
 
 function findFile(files: readonly RuntimeFile[], path: string): RuntimeFile {
@@ -276,6 +278,7 @@ class AngbandAdapter implements GameAdapter {
         const cursor = this.#grid?.cursor;
         return cursor?.visible ? { x: cursor.x, y: cursor.y } : null;
       },
+      codeAt: (x, y) => this.#grid?.cells[(y * this.#grid.cols + x) * 2] ?? 0,
       tileAt: (x, y) => (this.#grid && this.#tiles ? (this.#tiles[(y * this.#grid.cols + x) * 2] ?? 0) : 0),
     };
   }
@@ -343,7 +346,8 @@ class AngbandAdapter implements GameAdapter {
     if (this.#palette.length) renderer.setPalette(this.#palette);
     const contextMenu = (event: MouseEvent) => {
       event.preventDefault();
-      this.#click(event.clientX, event.clientY, 2);
+      // Chrome on Android sends this for a long press too, which is taken as one below.
+      if ((event as PointerEvent).pointerType !== 'touch') this.#click(event.clientX, event.clientY, 2);
     };
     renderer.canvas.addEventListener('contextmenu', contextMenu);
     this.#cleanup.push(
