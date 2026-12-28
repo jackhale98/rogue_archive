@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { getStore } from './store.ts';
 
 export interface PlatformSettings {
@@ -47,13 +56,15 @@ const SettingsContext = createContext<SettingsContextValue>({
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState(firstSettings);
   const [loaded, setLoaded] = useState(false);
+  // What the player chose while the stored settings were still loading: it wins over them.
+  const chosen = useRef<Partial<PlatformSettings>>({});
 
   useEffect(() => {
     let cancelled = false;
     void getStore().then(async (store) => {
       const saved = ((await store?.getSettings(SCOPE)) ?? {}) as Partial<PlatformSettings>;
       if (cancelled) return;
-      setSettings({ ...DEFAULT_SETTINGS, ...saved });
+      setSettings({ ...DEFAULT_SETTINGS, ...saved, ...chosen.current });
       setLoaded(true);
     });
     return () => {
@@ -66,13 +77,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     if (settings.theme === 'system') delete root.dataset.theme;
     else root.dataset.theme = settings.theme;
     // For public/theme.js, which runs before the first paint (IndexedDB answers after it).
-    if (loaded) {
-      try {
-        localStorage.setItem(THEME_KEY, settings.theme);
-        localStorage.setItem(TEXT_SIZE_KEY, settings.textSize);
-      } catch {
-        // No storage: the theme appears a moment after the page does.
-      }
+    try {
+      if (loaded || chosen.current.theme) localStorage.setItem(THEME_KEY, settings.theme);
+      if (loaded || chosen.current.textSize) localStorage.setItem(TEXT_SIZE_KEY, settings.textSize);
+    } catch {
+      // No storage: the theme appears a moment after the page does.
     }
     root.dataset.textSize = settings.textSize;
     if (settings.reducedMotion === 'reduce') root.dataset.motion = 'reduce';
@@ -80,6 +89,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, [settings, loaded]);
 
   const update = useCallback(<K extends keyof PlatformSettings>(key: K, value: PlatformSettings[K]) => {
+    chosen.current[key] = value;
     setSettings((current) => ({ ...current, [key]: value }));
     void getStore().then((store) => store?.setSetting(SCOPE, key, value));
   }, []);
