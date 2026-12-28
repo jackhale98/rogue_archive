@@ -8,8 +8,18 @@ Never update automatically because upstream has new commits. An update is one re
 2. Re-check license files, asset licenses and the contribution policy. Update `LICENSES.md`.
 3. Update `upstream.env` (tag and commit). If needed, update `tools/toolchain.env` in a separate commit, which means rebuilding every game that uses it.
 4. Rebuild, run the game's conformance checks, unit tests and e2e tests, and play a few turns by hand: save, reload, load.
-5. Decide what happens to players' saves from the previous version (see below) and say so in the release notes.
+5. Decide what happens to players' saves from the previous version, by opening one in the new build. Where the new version cannot open them, tell players first: put a `notice` in the game's catalog entry (one or two sentences, shown on its card, its page and under "Continue playing"), publish that, and publish the update after players have had time to finish. Remove the notice with the update.
 6. Update the catalog (`version`, `sourceRevision`), docs, sizes and compatibility.
+
+## What opens what
+
+| Game | Older games in progress |
+|---|---|
+| NetHack | 5.0.0's open in 5.0.1 (checked: saves and games cut off mid-play). `tests/conformance/play.ts <dist> <older dist>` |
+| HyperRogue | One format since 2011; scores and games kept with an Orb of Safety by 13.1p open in 13.1s (`e2e/hyperrogue.spec.ts`) |
+| DCSS | Same `TAG_MAJOR_VERSION` (34 in 0.34 and 0.35): older saves are converted when they are opened, and cannot go back |
+| Brogue CE | Only the same minor version (see below) |
+| DRL | Only the same `VERSION_ENGINE_SAVE` and `VERSION_MODULE_SAVE` (`bin/data/*/main.lua`): 0.10.13 refuses 0.10.12's |
 
 ## Brogue CE specifically
 
@@ -38,6 +48,6 @@ ROGUE_ARCHIVE_UPSTREAM_REF=latest-release pnpm canary:brogue   # or a tag, or ma
 **Saves across versions.** Brogue loads saves from the same minor version (e.g. 1.15.1 → 1.15.2). Across minor versions (1.15 → 1.16) it refuses them with "This file is from version … and cannot be opened", so it doesn't crash, but players' unfinished runs can't continue. The conformance replay shows this: a fixture from the old version stops replaying in the new one, while native and WASM still agree with each other. When updating across a minor version:
 
 - regenerate the fixtures in `tests/recordings` with the new version (play, save, export);
-- choose between telling players in advance to finish their runs, or keeping the previous build playable alongside the new one for saves made in it (runtime builds are content-addressed, so two can coexist; this needs a small catalog/shell feature that doesn't exist yet).
+- choose between telling players in advance to finish their runs (the catalog's `notice`), or keeping the previous build playable alongside the new one for saves made in it (runtime builds are content-addressed, so two can coexist; this needs a small catalog/shell feature that doesn't exist yet).
 
 **Tried in practice:** in November 2026 the development branch (60 commits past 1.15.1) failed to link because it added cJSON for a new config file. That led to reading sources from upstream's Makefile. After that fix it built and passed seed catalogs, key coverage, the drift check and all 19 e2e tests. Only the 1.15.1 save fixture failed to replay, as expected for a new minor version.
