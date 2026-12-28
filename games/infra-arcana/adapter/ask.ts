@@ -217,6 +217,27 @@ function trimmed(lines: readonly Line[]): readonly Line[] {
   return first < 0 ? [] : lines.slice(first, used.lastIndexOf(true) + 1);
 }
 
+/**
+ * A page with sentences one under another, which are not one paragraph: where
+ * the next word would still have fitted, the game ended the line on purpose.
+ */
+function parted(lines: readonly Line[]): Line[] {
+  const texts = lines.map((line) => plain(line).trimEnd());
+  const width = Math.max(...texts.map((text) => text.length));
+  const indent = (text: string) => text.length - text.trimStart().length;
+  return lines.flatMap((line, i) => {
+    const text = texts[i]!;
+    const before = texts[i - 1];
+    const isNew =
+      !!before?.trim() &&
+      /^\s*[A-Z]/.test(text) &&
+      indent(before) === indent(text) &&
+      before.length >= 44 &&
+      before.length + 1 + text.trim().split(' ')[0]!.length <= width;
+    return isNew ? [[], line] : [line];
+  });
+}
+
 /** Text to read: a paragraph for each line that has any. The dialog spaces them itself. */
 const prose = (lines: readonly Line[] | undefined): TextRun[][] =>
   (lines ?? []).filter((line) => plain(line).trim() !== '').map(runs);
@@ -664,7 +685,7 @@ function reading(ask: Ask): Sheet {
   const table = TABLES.has(ask.kind ?? '');
   const isNote = ask.screen === 'note';
   const text = table
-    ? trimmed(ask.text ?? []).map(runs)
+    ? (ask.kind === 'manual' ? trimmed(ask.text ?? []) : parted(trimmed(ask.text ?? []))).map(runs)
     : prose(ask.kind === 'messages' ? whole(ask.text ?? []) : ask.text);
   return {
     sheet: {

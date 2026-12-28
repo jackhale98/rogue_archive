@@ -228,6 +228,26 @@ describe('questions and texts', () => {
     expect(events(shown.answer(cancel))).toEqual([keyEvent('n')]);
   });
 
+  it('keeps sentences apart that stand one under another, and paragraphs together', () => {
+    const shown = open({
+      screen: 'page',
+      kind: 'character',
+      title: 'Character description',
+      text: [
+        line('  Current shock level (including temporary sources) is 0%'),
+        line('  Total shock received is 0%, derived from (rounded values):'),
+        line(''),
+        line('  +6 hit points, +10% chance to resist burning, poisoning and paralysis, less'),
+        line('  likely to sprain when kicking'),
+      ],
+    });
+    const texts = shown.sheet.text!.map((text) =>
+      typeof text === 'string' ? text : text.map((run) => run.text).join(''),
+    );
+    expect(texts[1]).toBe('');
+    expect(texts).toHaveLength(6);
+  });
+
   it('shows the message history with its texts whole', () => {
     const shown = open({
       screen: 'page',
