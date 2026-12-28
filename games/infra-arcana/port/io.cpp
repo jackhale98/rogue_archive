@@ -154,11 +154,17 @@ void present(const Show show)
 }
 
 // As upstream does when its window gets another size (io_window.cpp).
-void resize_screen(const P& dims)
+void resize_screen(const P& wanted)
 {
-    s_screen_dims.set(
-        std::clamp(dims.x, g_min_cols, g_max_dims),
-        std::clamp(dims.y, g_min_rows, g_max_dims));
+    const P dims(
+        std::clamp(wanted.x, g_min_cols, g_max_dims),
+        std::clamp(wanted.y, g_min_rows, g_max_dims));
+
+    if (dims == s_screen_dims) {
+        return;
+    }
+
+    s_screen_dims = dims;
 
     panels::init(s_screen_dims);
 

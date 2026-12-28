@@ -322,13 +322,7 @@ void put_colored_lines(Json& json, const std::vector<ColoredString>& lines)
     json.key("text").begin('[');
 
     for (const ColoredString& line : lines) {
-        json.begin('[');
-
-        if (!line.str.empty()) {
-            json.run(line.str, line.color);
-        }
-
-        json.end(']');
+        json.lines(line.str, line.color);
     }
 
     json.end(']');

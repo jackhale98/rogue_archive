@@ -43,12 +43,12 @@ Two ways to keep a level in progress were compared:
 | | Snapshot of the suspended engine | Replaying the player's input from the seed |
 |---|---|---|
 | What is kept | The engine's memory where it differs from the last time, and where it is suspended | The seed and every key |
-| Size | 1.8 MB in use after some turns; about 140 KB changes in a turn; about 540 KB for all of it with gzip | A few KB |
-| Time to keep it | about 2 ms to find what changed (measured on the memory in use) | none |
-| Time to take it up again | about 35 ms with a new engine | seconds, growing with the length of the level |
+| Size | 2.0 to 2.2 MB in use; about 240 KB of it changes in a turn (measured in pages of 8 KB); about 450 KB for all of it with gzip | A few KB |
+| Time to keep it | 1.2 ms to find what changed | none |
+| Time to take it up again | 20 to 45 ms with a new engine | seconds, growing with the length of the level |
 | Can fail when | the engine is another build | anything differs: the build, the order of input and animation, an option |
 
-**Chosen: the snapshot.** It takes the engine up exactly where it was: in a test, 400 further inputs gave the same frames as an engine that was never interrupted. Its one weakness, that it fits only the build that made it, is met by keeping that build's engine files next to the level: a site update does not end the game, and the new engine takes over at the main menu. The stored level always moves forward with the game and is deleted when the game is over, so it cannot be used to undo a turn. Upstream's own save on the stairs keeps working and can be exported.
+**Chosen: the snapshot.** It takes the engine up exactly where it was: in the test, 250 further inputs gave the same screens as an engine that was never interrupted, from each of five moments in a game. Its one weakness, that it fits only the build that made it, is met by keeping that build's engine files next to the level: a site update does not end the game, and the new engine takes over at the main menu. The stored level always moves forward with the game and is deleted when the game is over, so it cannot be used to undo a turn. Upstream's own save on the stairs keeps working and can be exported.
 
 ## Findings
 
@@ -56,7 +56,7 @@ Two ways to keep a level in progress were compared:
 - **Animations draw from the game's random numbers.** Upstream's colour cycling uses the generator that also decides combat, so the result of a turn would depend on how long the player looked at the screen. In the port, animations have a generator of their own. No rule changes: the numbers are as random as before.
 - **The map view.** The game believes its view is larger than any map, so each frame holds all that the player knows and the page chooses what to show. Upstream's drawing loop goes over the whole view; a wrapper gives it only the squares of the map, which makes drawing about sixteen times faster.
 - **Moving a marker off the map** reads a terrain that is not there in one of upstream's marker screens (controlling an object). In the browser that could stop the game, so the port ignores such a step.
-- **One of upstream's tests reads a creature after the game has freed it** ("Mind leech sting has no effect if the leech is killed by thorns when attacking"). It fails for about one seed in three, in a native build as in WebAssembly (valgrind shows the read). The game itself does not do this. The suite takes its seed from the clock, so the port's test run fixes the clock to have every run the same.
+- **One of upstream's tests depends on luck in two ways** ("Mind leech sting has no effect if the leech is killed by thorns when attacking"). It asks a creature whether it is alive after the game has deleted it, and it fails when the creature first misses often enough for the player to take shock from something else. With random numbers from the clock it failed for about one seed in three, in a native build as in WebAssembly (valgrind shows the read). The game itself does not do this. The port's test program (`tests/conformance/test-host.cpp`) gives deleted memory back a little later and starts its clock at the same moment in every run. What is left is the second cause: of 60 starting moments five fail, the same five in both builds.
 - **The date on the main menu** is the compiler's `__DATE__`; the build sets it to the date of the pinned commit, so two builds are the same.
 
 ## Verification

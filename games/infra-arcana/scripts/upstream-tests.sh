@@ -50,16 +50,16 @@ while [ "$(jobs -rp | wc -l)" -gt 0 ]; do wait -n || failed=1; done
 [ "$failed" = 0 ]
 
 "$CXX" -std=c++17 -O1 "${flags[@]}" "${IA_CPPFLAGS[@]}" \
-  -c "$GAME_DIR/tests/conformance/test-ticks.cpp" -o "$DIR/obj/ticks.o"
+  -c "$GAME_DIR/tests/conformance/test-host.cpp" -o "$DIR/obj/test-host.o"
 ia_stage "$DIR/data"
 if [ "$CXX" = em++ ]; then
   # The test program reads its environment through Node (IA_TEST_TIME).
-  em++ "${objects[@]}" "$DIR/obj/ticks.o" -O1 -fexceptions -sSTACK_SIZE=4194304 \
+  em++ "${objects[@]}" "$DIR/obj/test-host.o" -O1 -fexceptions -sSTACK_SIZE=4194304 \
     -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=node -sEXIT_RUNTIME=1 -sNODERAWFS=1 \
     --pre-js "$GAME_DIR/tests/conformance/test-env.js" -o "$DIR/ia-test.cjs"
   program=(node ../ia-test.cjs)
 else
-  "$CXX" "${flags[@]}" "${objects[@]}" "$DIR/obj/ticks.o" -o "$DIR/ia-test"
+  "$CXX" "${flags[@]}" "${objects[@]}" "$DIR/obj/test-host.o" -o "$DIR/ia-test"
   program=(../ia-test)
 fi
 (cd "$DIR/data" && "${program[@]}" "$@")

@@ -1,0 +1,39 @@
+[
+  { "name": "monkey-1", "seed": 11, "monkey": 4000 },
+  { "name": "monkey-2", "seed": 22, "monkey": 4000 },
+  { "name": "monkey-3", "seed": 33, "monkey": 4000 },
+  { "name": "bot-1", "seed": 4242, "botTurns": 6000 },
+  { "name": "bot-2", "seed": 7, "botTurns": 6000 },
+  {
+    "name": "stairs",
+    "seed": 5,
+    "events": [
+      "key 110",
+      "key 13",
+      "key 13",
+      "type Ada",
+      "key 13",
+      "key 32",
+      "stairs",
+      "key 100",
+      "key 32",
+      "stairs",
+      "key 115",
+      "key 32",
+      "key 32"
+    ],
+    "save": [
+      "key 114",
+      "key 32",
+      "key 32",
+      "cmd 19",
+      "cmd 19",
+      "cmd 26",
+      "key 27",
+      "cmd 3",
+      "cmd 3",
+      "stairs"
+    ],
+    "expect": ["\"name\":\"Ada\"", "escend"]
+  }
+]
