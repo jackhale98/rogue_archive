@@ -187,6 +187,7 @@ Things that cost time on Brogue; check for their equivalents in every port.
 - **Touch before SDL:** SDL turns every touch into a left click; to offer long-press (right-click) or slide-to-choose, handle touches in the capture phase on a parent and synthesise mouse events.
 - **Software WebGL in CI is slow** (about a second per frame for HyperRogue): wait on the state snapshot (turns), not on the screen, and import a recorded save instead of playing to one.
 - **Read the game's own save rule before promising "continue".** HyperRogue resumes a game only with an Orb of Safety (casual mode goes back to the last one picked up); the Android background save records the score. Say so in the resume hint.
+- **`ftell()` on a file opened for appending is 0 in Emscripten's C library,** until something is written; in glibc and on Android it is the end of the file. HyperRogue cuts its score file back to that place at the next save, so a phone sent to the background twice emptied it. Measure the file (`stat`), and test keeping a game more than once.
 - **Upstream's "no-SDL" build may not exist; its headless mode may:** `-nogui` plus a seed (`-fixx`) and a small harness built natively and for Node gave native-vs-WebAssembly equivalence without patching.
 
 ### From Angband
@@ -216,6 +217,8 @@ Things that cost time on Brogue; check for their equivalents in every port.
 - **Look for work upstream does up front for speed.** On a desktop it is right to expand every map generator, make every tile's texture in five variants and cache parsed JSON at start-up; on a phone each is memory for things most games never show. Doing the same work on first use is a small patch that changes no result.
 - **Let the engine drive the phone.** Read the game's own structures where it waits (the menu object, its entries, the keybinding context's registered actions) and answer with its own action ids on its own stack. Screens nobody has reached in testing then work the same way, and rebinding a key breaks nothing.
 - **Saving when the page is hidden:** a hidden page gets no animation frames and few timers. Make the game's waits return at once until the save is written, and store the files in one IndexedDB transaction, so that a page killed halfway keeps the previous save.
+- **An answer can arrive while the engine is between two waits,** and a list drawn ten times a second makes that common: one tap in ten did nothing. Queue answers in the engine, or hold the one it refused and give it at the next wait if the same screen is still up (`adapter/held-answers.ts`). Count lost taps with a few hundred; one passing test shows nothing.
+- **A quick save may decide there is nothing to save.** CDDA's `quicksave()` returns at once when the player has not acted since the last one, so a character made and left at once was gone. Test leaving with a new game before the first move.
 
 ### From DRL
 
