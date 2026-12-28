@@ -1,13 +1,36 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   chooseDisplay,
   drl,
   newGame,
   openDrl,
   screenText,
+  toMainMenu,
   waitForContext,
   waitForText,
 } from './drl-helpers.ts';
+
+/** DRL's mouse: a click where it draws a text. */
+async function clickText(page: Page, text: string): Promise<void> {
+  const at = await page.evaluate((text) => {
+    const d = (
+      window as unknown as {
+        __rogueArchive: {
+          adapter: {
+            debug: {
+              screenText(): string;
+              cellToClient(x: number, y: number): { x: number; y: number } | null;
+            };
+          };
+        };
+      }
+    ).__rogueArchive.adapter.debug;
+    const rows = d.screenText().split('\n');
+    const y = rows.findIndex((row) => row.includes(text));
+    return y < 0 ? null : d.cellToClient(rows[y]!.indexOf(text) + 2, y);
+  }, text);
+  await page.mouse.click(at!.x, at!.y);
+}
 
 // DRL's graphical mode (the Tiles display): WebGL 2 on the page. Headless
 // Chromium draws it in software, slowly; the checks read DRL's text (its GL
@@ -23,31 +46,11 @@ test.describe('DRL, Tiles display', () => {
     await canvas.focus();
     const press = (key: string) => page.keyboard.press(key);
     // DRL's mouse: a click on an entry of its menus chooses it (here the challenge games).
-    for (let i = 0; i < 4 && /Press <Enter> to continue/.test(await screenText(page)); i++) {
-      await press('Enter');
-      await page.waitForTimeout(800);
-    }
+    await toMainMenu(page, press);
     await waitForText(page, /New game/);
     await press('Enter');
     await waitForText(page, /Challenge game/);
-    const challenge = await page.evaluate(() => {
-      const d = (
-        window as unknown as {
-          __rogueArchive: {
-            adapter: {
-              debug: {
-                screenText(): string;
-                cellToClient(x: number, y: number): { x: number; y: number } | null;
-              };
-            };
-          };
-        }
-      ).__rogueArchive.adapter.debug;
-      const rows = d.screenText().split('\n');
-      const y = rows.findIndex((row) => row.includes('Challenge game'));
-      return d.cellToClient(rows[y]!.indexOf('Challenge game') + 2, y);
-    });
-    await page.mouse.click(challenge!.x, challenge!.y);
+    await clickText(page, 'Challenge game');
     await waitForText(page, /Angel Game/);
     await press('Escape');
     await waitForText(page, /New game/);
@@ -88,23 +91,12 @@ test.describe('DRL, Tiles display', () => {
     // DRL's game menu: Save & Quit (its last entry) ends at the main menu.
     await press('Escape');
     await waitForText(page, /Save & Quit/);
-    // The menu fades in, ignoring keys meanwhile: Up until Save & Quit is highlighted.
-    const selected = () =>
-      page.evaluate(() =>
-        (
-          window as unknown as { __rogueArchive: { adapter: { debug: { selectedEntry(): string | null } } } }
-        ).__rogueArchive.adapter.debug.selectedEntry(),
-      );
-    await expect
-      .poll(
-        async () => {
-          if ((await selected()) !== 'Save & Quit') await press('ArrowUp');
-          return selected();
-        },
-        { intervals: [1000] },
-      )
-      .toBe('Save & Quit');
-    await press('Enter');
+    // The menu fades in, taking no keys meanwhile: a click on the entry until it is taken.
+    await expect(async () => {
+      if (/Save & Quit/.test(await screenText(page))) await clickText(page, 'Save & Quit');
+      await page.waitForTimeout(1500);
+      expect(await screenText(page)).toMatch(/Continue game/);
+    }).toPass({ timeout: 60_000 });
     await waitForText(page, /Continue game/, 60_000);
     await expect.poll(async () => (await drl(page))?.hasSave, { timeout: 15_000 }).toBe(true);
 
@@ -112,10 +104,7 @@ test.describe('DRL, Tiles display', () => {
     await page.reload();
     await waitForText(page, /Press <Enter> to continue|Continue game/, 120_000);
     await page.locator('canvas.drl-canvas').focus();
-    for (let i = 0; i < 4 && /Press <Enter> to continue/.test(await screenText(page)); i++) {
-      await press('Enter');
-      await page.waitForTimeout(800);
-    }
+    await toMainMenu(page, press);
     await waitForText(page, /Continue game/);
     await press('Enter');
     for (let i = 0; i < 8 && (await drl(page))?.context !== 'map'; i++) {

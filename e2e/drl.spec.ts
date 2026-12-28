@@ -1,5 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { drl, newGame, openDrl, screenText, settle, waitForContext, waitForText } from './drl-helpers.ts';
+import {
+  drl,
+  newGame,
+  openDrl,
+  screenText,
+  settle,
+  toMainMenu,
+  waitForContext,
+  waitForText,
+} from './drl-helpers.ts';
 
 test.describe('DRL', () => {
   test('a new game, the map and screens, Save & Quit, reload and continue, export', async ({ page }) => {
@@ -51,10 +60,7 @@ test.describe('DRL', () => {
     await page.locator('canvas.drl-canvas').focus();
     // DRL's first-run welcome is not shown again (drl.prc was kept), but its credits are.
     expect(await screenText(page)).not.toMatch(/running DRL for the first time/);
-    for (let i = 0; i < 4 && /Press <Enter> to continue/.test(await screenText(page)); i++) {
-      await press('Enter');
-      await page.waitForTimeout(500);
-    }
+    await toMainMenu(page, press);
     await waitForText(page, /Continue game/);
     await press('Enter');
     for (let i = 0; i < 6 && (await drl(page))?.context !== 'map'; i++) {
@@ -64,8 +70,21 @@ test.describe('DRL', () => {
     await waitForContext(page, 'map');
     expect((await drl(page))?.state?.name).toBe('Tester');
 
-    // The DRL folder for desktop DRL: the first-run marker and settings; the save is
-    // removed when continued, as in DRL.
+    // Leaving from one of DRL's full screens asks the same as from the map, and saves.
+    await press('i');
+    await waitForContext(page, 'menu');
+    await page.getByRole('link', { name: 'Back to library' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Save and leave' }).click();
+    await expect(page).toHaveURL(/#\/games\/drl$/, { timeout: 30_000 });
+    await openDrl(page);
+    await page.locator('canvas.drl-canvas').focus();
+    await toMainMenu(page, press);
+    await waitForText(page, /Continue game/);
+    await press('Enter');
+    await waitForContext(page, 'map');
+    expect((await drl(page))?.state?.name).toBe('Tester');
+
+    // The DRL folder as files: the first-run marker, the settings and the game as it is now.
     const files = await page.evaluate(async () => {
       const adapter = (
         window as unknown as {
@@ -75,6 +94,7 @@ test.describe('DRL', () => {
       return (await adapter.exportSaves()).map((file) => file.path);
     });
     expect(files).toContain('drl.prc');
+    expect(files.some((path) => /(^|\/)save$/.test(path))).toBe(true);
     expect(files).not.toContain('runtime.log');
   });
 });
