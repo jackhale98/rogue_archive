@@ -54,7 +54,7 @@ const WATCHED: { file: string; signature: string; why: string; sha256: string }[
   {
     file: 'system.cpp',
     signature: 'EX void saveStats(bool emergency IS(false))',
-    why: 'which games are recorded or kept (port ra_unrecorded, RA_KEEPS, RA_RECORDS)',
+    why: 'which games are recorded or kept (port ra_unrecorded, RA_KEEPS, RA_RECORDS), and where an emergency save begins (ra_emergency_save)',
     sha256: 'b2529fc4b7692a36ab8a48c32dcf675935c571611e904f72eedeabc98a1867d3',
   },
   {

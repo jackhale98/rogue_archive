@@ -14,6 +14,8 @@
 
 #include "hyperweb.cpp"
 
+#include <sys/stat.h>
+
 namespace hr {
 
 // -- What is on the screen ----------------------------------------------------
@@ -270,17 +272,44 @@ static auto ra_answer_hook = addHook(hooks_control, 100, [] {
   answer();
 });
 
-/** As in saveStats(): these games are not recorded, so they cannot be kept either. */
+/**
+ * As in saveStats(): these games are not recorded, so they cannot be kept
+ * either. (A cheater's is written down, but marked, and never read again.)
+ */
 static bool ra_unrecorded() {
+  if(cheater && !save_cheats) return true;
   if((autocheat || tour::on || randomPatternsMode || peace::on) && !save_cheats) return true;
   return daily::on || experimental || racing::on || scorefile == "";
+}
+
+/**
+ * saveStats(true), an emergency save: the next save cuts the score file back to
+ * where this one began and writes again. Upstream takes that place with ftell()
+ * on a file just opened for appending, which is the end of the file in glibc
+ * and Android but 0 in musl: the next save then emptied the file, with every
+ * score, achievement and mode in it. The place is measured here instead.
+ */
+static void ra_emergency_save() {
+  // Also when nothing is written this time: a game no longer kept is not left behind.
+  remove_emergency_save();
+  // A new mode writes its own line, which has to stay: before the place is taken.
+  if(!ra_unrecorded() && (gold() || items[itOrbSafety] || loaded_from_save)) modecode();
+  struct stat file;
+  long long end = stat(scorefile.c_str(), &file) == 0 ? (long long) file.st_size : 0;
+  saveStats(true);
+  if(saveposition >= 0) saveposition = end;
 }
 
 extern "C" {
 
 /** Saves the game in progress (as hyperroid's keepinmemory: an emergency save). */
 EMSCRIPTEN_KEEPALIVE void ra_save() {
-  if(!casual) saveStats(true);
+  if(!casual) ra_emergency_save();
+}
+
+/** Takes the emergency save back out: call it before another score file replaces this one. */
+EMSCRIPTEN_KEEPALIVE void ra_unsave() {
+  remove_emergency_save();
 }
 
 /**
@@ -290,7 +319,7 @@ EMSCRIPTEN_KEEPALIVE void ra_save() {
  */
 EMSCRIPTEN_KEEPALIVE void ra_leave() {
   if(casual) save_if_needed();
-  else saveStats(true);
+  else ra_emergency_save();
 }
 
 /** The game's own "quit" or "save" was chosen (upstream's web main loop ignores it). Asking clears it. */
@@ -473,7 +502,7 @@ EMSCRIPTEN_KEEPALIVE int ra_state(int *out, int capacity) {
   s[RA_KEEPS] = canmove && !casual && items[itOrbSafety] && !ra_unrecorded() ? 1 : 0;
   s[RA_RECORDS] = !casual && (gold() || items[itOrbSafety] || loaded_from_save) && !ra_unrecorded() ? 1 : 0;
   s[RA_CASUAL] = casual ? 1 : 0;
-  s[RA_SAVES] = savecount;
+  s[RA_SAVES] = ra_unrecorded() ? 0 : savecount;
   s[RA_SINCE_SAVE] = turncount - save_turns;
   s[RA_SHMUP] = shmup::on ? 1 : multi::players > 1 ? 2 : 0;
 #if CAP_TOUR

@@ -111,6 +111,7 @@ interface HyperModule {
   addRunDependency(id: string): void;
   removeRunDependency(id: string): void;
   _ra_save(): void;
+  _ra_unsave(): void;
   _ra_leave(): void;
   _ra_quit_chosen(): number;
   _ra_screen(): number;
@@ -961,8 +962,11 @@ class HyperRogueAdapter implements GameAdapter {
   async importSaves(files: SaveFile[]): Promise<void> {
     const mod = this.#module;
     if (!mod) throw new Error('HyperRogue is not running.');
-    for (const file of files) {
+    for (const file of files)
       if (!/^[\w.() -]+$/.test(file.path)) throw new Error(`Unsupported file name: ${file.path}`);
+    // The running game would otherwise cut the new file where it last saved in the old one.
+    mod._ra_unsave();
+    for (const file of files) {
       mod.FS.writeFile(`${HOME}/${file.path}`, file.bytes);
     }
     await this.#sync();
