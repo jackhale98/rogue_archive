@@ -15,7 +15,7 @@ import { clearMarker, lastInterruption } from '../features/game-shell/session-ma
 import { CrashedView, OtherTabView } from '../features/game-shell/SessionViews.tsx';
 import { ShellMenu, type MenuSection } from '../features/game-shell/ShellMenu.tsx';
 import { ActionDock, ThumbPad } from '../features/game-shell/TouchControls.tsx';
-import { useGameSession } from '../features/game-shell/useGameSession.ts';
+import { useGameSession, type SessionStart } from '../features/game-shell/useGameSession.ts';
 import { VirtualKeyboard, type VirtualKeyboardHandle } from '../features/game-shell/VirtualKeyboard.tsx';
 import '../styles/shell.css';
 
@@ -83,7 +83,7 @@ function GameShell({ gameId }: { gameId: string }) {
   const keyboardRef = useRef<VirtualKeyboardHandle>(null);
   // How the last session in this tab ended, if not by leaving.
   const [interruption, setInterruption] = useState(() => lastInterruption(gameId));
-  const [start, setStart] = useState({ attempt: 0, takeOver: false });
+  const [start, setStart] = useState<Omit<SessionStart, 'enabled'>>({ attempt: 0, takeOver: false });
   const session = useGameSession(game, mountRef, { ...start, enabled: interruption !== 'crashed' });
   const { settings } = useSettings();
   const coarse = useCoarsePointer();
@@ -465,9 +465,10 @@ function GameShell({ gameId }: { gameId: string }) {
         {interruption === 'crashed' ? (
           <CrashedView
             game={game}
-            onContinue={() => {
+            onContinue={(chosen) => {
               clearMarker();
               setInterruption(null);
+              setStart((current) => ({ ...current, settings: chosen }));
             }}
             onLeave={() => {
               clearMarker();
@@ -490,14 +491,14 @@ function GameShell({ gameId }: { gameId: string }) {
           <OtherTabView
             title={game.title}
             moved={phase === 'moved'}
-            onTakeOver={() => setStart(({ attempt }) => ({ attempt: attempt + 1, takeOver: true }))}
+            onTakeOver={() => setStart((last) => ({ ...last, attempt: last.attempt + 1, takeOver: true }))}
             onLeave={toGamePage}
           />
         ) : null}
         {phase === 'error' && session.error ? (
           <ErrorView
             error={session.error}
-            onRetry={() => setStart(({ attempt }) => ({ attempt: attempt + 1, takeOver: false }))}
+            onRetry={() => setStart((last) => ({ ...last, attempt: last.attempt + 1, takeOver: false }))}
             onExit={() => {
               clearMarker();
               leaveTo('/');
