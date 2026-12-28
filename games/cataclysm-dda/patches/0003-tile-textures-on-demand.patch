@@ -1,0 +1,241 @@
+diff --git a/src/cata_tiles.cpp b/src/cata_tiles.cpp
+index 8fb96a1..35e083b 100644
+--- a/src/cata_tiles.cpp
++++ b/src/cata_tiles.cpp
+@@ -20,6 +20,7 @@
+ #include <tuple>
+ #include <unordered_set>
+ #include <variant>
++#include <zlib.h>
+ 
+ #include "action.h"
+ #include "avatar.h"
+@@ -455,24 +456,51 @@ static SDL_Surface_Ptr apply_color_filter( const SDL_Surface_Ptr &original,
+     return surf;
+ }
+ 
+-static bool is_contained( const SDL_Rect &smaller, const SDL_Rect &larger )
++tile_sheet_piece::tile_sheet_piece( const SDL_Surface_Ptr &surf ) : w( surf->w ), h( surf->h )
+ {
+-    return smaller.x >= larger.x &&
+-           smaller.y >= larger.y &&
+-           smaller.x + smaller.w <= larger.x + larger.w &&
+-           smaller.y + smaller.h <= larger.y + larger.h;
++    cata_assert( surf->pitch == w * 4 );
++    const uLong size = static_cast<uLong>( surf->pitch ) * h;
++    uLongf packed_size = compressBound( size );
++    packed.resize( packed_size );
++    throwErrorIf( compress2( packed.data(), &packed_size, static_cast<const Bytef *>( surf->pixels ), size,
++                             Z_BEST_SPEED ) != Z_OK, "compressing a tile sheet failed" );
++    packed.resize( packed_size );
++    packed.shrink_to_fit();
+ }
+ 
+-void tileset_cache::loader::copy_surface_to_texture( const SDL_Surface_Ptr &surf,
+-        const point &offset, std::vector<texture> &target )
++SDL_Surface_Ptr tile_sheet_piece::unpack() const
+ {
++    SDL_Surface_Ptr surf = create_surface_32( w, h );
+     cata_assert( surf );
++    uLongf size = static_cast<uLongf>( surf->pitch ) * h;
++    throwErrorIf( uncompress( static_cast<Bytef *>( surf->pixels ), &size, packed.data(),
++                              packed.size() ) != Z_OK, "unpacking a tile sheet failed" );
++    return surf;
++}
++
++SDL_Texture *lazy_texture::get( const SDL_Renderer_Ptr &renderer )
++{
++    if( !sdl_texture_ptr && piece ) {
++        SDL_Surface_Ptr surf = piece->unpack();
++        if( filter ) {
++            surf = apply_color_filter( surf, filter );
++        }
++        sdl_texture_ptr = CreateTextureFromSurface( renderer, surf );
++        // Even if it failed: once is enough.
++        piece.reset();
++    }
++    return sdl_texture_ptr.get();
++}
++
++void tileset_cache::loader::copy_surface_to_texture( const std::shared_ptr<const tile_sheet_piece>
++        &piece, const point &piece_size, const color_pixel_function_pointer filter,
++        const point &offset, std::vector<texture> &target )
++{
+     const rect_range<SDL_Rect> input_range( sprite_width, sprite_height,
+-                                            point( surf->w / sprite_width,
+-                                                    surf->h / sprite_height ) );
++                                            point( piece_size.x / sprite_width,
++                                                    piece_size.y / sprite_height ) );
+ 
+-    const std::shared_ptr<SDL_Texture> texture_ptr = CreateTextureFromSurface( renderer, surf );
+-    cata_assert( texture_ptr );
++    const std::shared_ptr<lazy_texture> texture_ptr = std::make_shared<lazy_texture>( piece, filter );
+ 
+     for( const SDL_Rect rect : input_range ) {
+         cata_assert( offset.x % sprite_width == 0 );
+@@ -503,17 +531,11 @@ void tileset_cache::loader::create_textures_from_tile_atlas( const SDL_Surface_P
+             { std::make_tuple( &ts.memory_tile_values, tilecontext->memory_map_mode ) }
+         }
+     };
++    const std::shared_ptr<const tile_sheet_piece> piece = std::make_shared<tile_sheet_piece>
++            ( tile_atlas );
+     for( tiles_pixel_color_entry &entry : tile_values_data ) {
+-        std::vector<texture> *tile_values = std::get<0>( entry );
+-        color_pixel_function_pointer color_pixel_function = get_color_pixel_function( std::get<1>
+-                ( entry ) );
+-        if( !color_pixel_function ) {
+-            // TODO: Move it inside apply_color_filter.
+-            copy_surface_to_texture( tile_atlas, offset, *tile_values );
+-        } else {
+-            copy_surface_to_texture( apply_color_filter( tile_atlas, color_pixel_function ), offset,
+-                                     *tile_values );
+-        }
++        copy_surface_to_texture( piece, point( tile_atlas->w, tile_atlas->h ),
++                                 get_color_pixel_function( std::get<1>( entry ) ), offset, *std::get<0>( entry ) );
+     }
+ }
+ 
+@@ -556,6 +578,14 @@ void tileset_cache::loader::load_tileset( const cata_path &img_path, const bool
+     info.max_texture_height = sprite_height * 20 + 1;
+ #endif
+ 
++    // Small pieces: a piece's texture is made when one of its sprites is first
++    // drawn (lazy_texture), so the fewer other sprites it holds the better.
++    if( !( info.flags & SDL_RENDERER_SOFTWARE ) ) {
++        const int piece_size = 256;
++        info.max_texture_width = std::max( sprite_width, piece_size - piece_size % sprite_width );
++        info.max_texture_height = std::max( sprite_height, piece_size - piece_size % sprite_height );
++    }
++
+     const int min_tile_xcount = 128;
+     const int min_tile_ycount = min_tile_xcount * 2;
+ 
+@@ -603,25 +633,19 @@ void tileset_cache::loader::load_tileset( const cata_path &img_path, const bool
+         cata_assert( sub_rect.y % sprite_height == 0 );
+         cata_assert( sub_rect.w % sprite_width == 0 );
+         cata_assert( sub_rect.h % sprite_height == 0 );
+-        SDL_Surface_Ptr smaller_surf;
+-
+-        if( is_contained( SDL_Rect{ 0, 0, tile_atlas->w, tile_atlas->h }, sub_rect ) ) {
+-            // can use tile_atlas directly, it is completely contained in the output rectangle
+-        } else {
+-            // Need a temporary surface that contains the parts of the tile atlas that fit
+-            // into sub_rect. But doesn't always need to be as large as sub_rect.
+-            const int w = std::min( tile_atlas->w - sub_rect.x, sub_rect.w );
+-            const int h = std::min( tile_atlas->h - sub_rect.y, sub_rect.h );
+-            smaller_surf = ::create_surface_32( w, h );
+-            cata_assert( smaller_surf );
+-            const SDL_Rect inp{ sub_rect.x, sub_rect.y, w, h };
+-            throwErrorIf( SDL_BlitSurface( tile_atlas.get(), &inp, smaller_surf.get(),
+-                                           nullptr ) != 0, "SDL_BlitSurface failed" );
+-        }
+-        const SDL_Surface_Ptr &surf_to_use = smaller_surf ? smaller_surf : tile_atlas;
+-        cata_assert( surf_to_use );
+-
+-        create_textures_from_tile_atlas( surf_to_use, point( sub_rect.x, sub_rect.y ) );
++        // The piece may be smaller than sub_rect at the sheet's edges.
++        const int w = std::min( tile_atlas->w - sub_rect.x, sub_rect.w );
++        const int h = std::min( tile_atlas->h - sub_rect.y, sub_rect.h );
++        const SDL_Surface_Ptr piece_surf = ::create_surface_32( w, h );
++        cata_assert( piece_surf );
++        const SDL_Rect inp{ sub_rect.x, sub_rect.y, w, h };
++        // The pixels as they are, partly transparent ones too.
++        throwErrorIf( SDL_SetSurfaceBlendMode( tile_atlas.get(), SDL_BLENDMODE_NONE ) != 0,
++                      "SDL_SetSurfaceBlendMode failed" );
++        throwErrorIf( SDL_BlitSurface( tile_atlas.get(), &inp, piece_surf.get(), nullptr ) != 0,
++                      "SDL_BlitSurface failed" );
++
++        create_textures_from_tile_atlas( piece_surf, point( sub_rect.x, sub_rect.y ) );
+ 
+         if( pump_events ) {
+             inp_mngr.pump_events();
+@@ -4502,7 +4526,8 @@ void tileset_cache::loader::ensure_default_item_highlight()
+     cata_assert( surface );
+     throwErrorIf( SDL_FillRect( surface.get(), nullptr, SDL_MapRGBA( surface->format, 0, 0, 127,
+                                 highlight_alpha ) ) != 0, "SDL_FillRect failed" );
+-    ts.tile_values.emplace_back( CreateTextureFromSurface( renderer, surface ),
++    ts.tile_values.emplace_back( std::make_shared<lazy_texture>( std::make_shared<tile_sheet_piece>
++                                 ( surface ), nullptr ),
+                                  SDL_Rect{ 0, 0, ts.tile_width, ts.tile_height } );
+     ts.tile_ids[ITEM_HIGHLIGHT].fg.add( std::vector<int>( {index} ), 1 );
+ }
+diff --git a/src/cata_tiles.h b/src/cata_tiles.h
+index 5f4a527..e59840b 100644
+--- a/src/cata_tiles.h
++++ b/src/cata_tiles.h
+@@ -26,6 +26,7 @@
+ #include "pimpl.h"
+ #include "point.h"
+ #include "sdl_geometry.h"
++#include "sdl_utils.h"
+ #include "sdl_wrappers.h"
+ #include "type_id.h"
+ #include "units.h"
+@@ -125,15 +126,43 @@ class tile_lookup_res
+         }
+ };
+ 
+-class texture
++/// A piece of a tile sheet, kept compressed. The textures made from it (one per
++/// colour filter) are created when they are first drawn: most never are.
++class tile_sheet_piece
++{
++    private:
++        int w = 0;
++        int h = 0;
++        std::vector<unsigned char> packed;
++
++    public:
++        /// @param surf a surface as made by create_surface_32
++        explicit tile_sheet_piece( const SDL_Surface_Ptr &surf );
++        SDL_Surface_Ptr unpack() const;
++};
++
++class lazy_texture
+ {
+     private:
++        std::shared_ptr<const tile_sheet_piece> piece;
++        color_pixel_function_pointer filter = nullptr;
+         std::shared_ptr<SDL_Texture> sdl_texture_ptr;
++
++    public:
++        lazy_texture( std::shared_ptr<const tile_sheet_piece> piece,
++                      color_pixel_function_pointer filter ) : piece( std::move( piece ) ), filter( filter ) { }
++        SDL_Texture *get( const SDL_Renderer_Ptr &renderer );
++};
++
++class texture
++{
++    private:
++        std::shared_ptr<lazy_texture> lazy;
+         SDL_Rect srcrect = { 0, 0, 0, 0 };
+ 
+     public:
+-        texture( std::shared_ptr<SDL_Texture> ptr,
+-                 const SDL_Rect &rect ) : sdl_texture_ptr( std::move( ptr ) ),
++        texture( std::shared_ptr<lazy_texture> ptr,
++                 const SDL_Rect &rect ) : lazy( std::move( ptr ) ),
+             srcrect( rect ) { }
+         texture() = default;
+ 
+@@ -147,7 +176,7 @@ class texture
+         int render_copy_ex( const SDL_Renderer_Ptr &renderer, const SDL_Rect *const dstrect,
+                             const double angle,
+                             const SDL_Point *const center, const SDL_RendererFlip flip ) const {
+-            return SDL_RenderCopyEx( renderer.get(), sdl_texture_ptr.get(), &srcrect, dstrect, angle, center,
++            return SDL_RenderCopyEx( renderer.get(), lazy ? lazy->get( renderer ) : nullptr, &srcrect, dstrect, angle, center,
+                                      flip );
+         }
+ };
+@@ -329,8 +358,9 @@ class tileset_cache::loader
+ 
+         void ensure_default_item_highlight();
+ 
+-        void copy_surface_to_texture( const SDL_Surface_Ptr &surf, const point &offset,
+-                                      std::vector<texture> &target );
++        void copy_surface_to_texture( const std::shared_ptr<const tile_sheet_piece> &piece,
++                                      const point &piece_size, color_pixel_function_pointer filter,
++                                      const point &offset, std::vector<texture> &target );
+         void create_textures_from_tile_atlas( const SDL_Surface_Ptr &tile_atlas, const point &offset );
+ 
+         void process_variations_after_loading( weighted_int_list<std::vector<int>> &v ) const;

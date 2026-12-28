@@ -1,0 +1,19 @@
+diff --git a/src/flexbuffer_cache.cpp b/src/flexbuffer_cache.cpp
+index c9ed693..1ae6def 100644
+--- a/src/flexbuffer_cache.cpp
++++ b/src/flexbuffer_cache.cpp
+@@ -417,6 +417,14 @@ class flexbuffer_disk_cache
+ flexbuffer_cache::flexbuffer_cache( const std::filesystem::path &cache_directory,
+                                     const std::filesystem::path &root_directory )
+ {
++#if defined(EMSCRIPTEN)
++    // The "disk" is memory in a browser: copies there cost memory and are
++    // never faster to read.
++    ( void )root_directory;
++    if( true ) {
++        return;
++    }
++#endif
+     if( !cache_directory.empty() ) {
+         disk_cache_ = flexbuffer_disk_cache::init_from_folder( cache_directory, root_directory );
+     }

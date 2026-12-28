@@ -6,11 +6,11 @@
 # 1. Installs/activates the pinned Emscripten SDK (tools/toolchain.env) and
 #    supplies the Emscripten ports upstream's web build uses (scripts/ports.sh).
 # 2. Fetches the pinned upstream tag and verifies its commit (upstream.env);
-#    applies games/cataclysm-dda/patches/*.patch (currently none).
+#    applies games/cataclysm-dda/patches/*.patch (memory; PORTING.md lists them).
 # 3. Compiles with upstream's own web build: `make NATIVE=emscripten TILES=1
 #    RELEASE=1 ...` as upstream's build-scripts/build-emscripten.sh runs it.
-#    Rogue Archive adds one file (port/rogue-archive-web.cpp, compiled with
-#    the flags upstream's Makefile prints) and its link flags.
+#    Rogue Archive adds its port files (port/*.cpp, compiled with the flags
+#    upstream's Makefile prints) and its link flags.
 # 4. Packages the game data as upstream's build-scripts/prepare-web.sh does
 #    (the same data directories and mods, LZ4-compressed with Emscripten's
 #    file packager), but only the tilesets Rogue Archive ships (LICENSES.md).
@@ -100,15 +100,24 @@ upstream_var() {
 echo "Compiling Cataclysm: DDA $UPSTREAM_TAG with upstream's Makefile ($JOBS jobs)..."
 make -s --no-print-directory -C "$SRC" -j"$JOBS" "${MAKE_VARS[@]}" "$OBJ/cataclysm.a"
 
-# Rogue Archive's added file, with upstream's flags (as make passes them, so
-# through the shell's quoting).
+# Rogue Archive's added files, with upstream's flags (as make passes them, so
+# through the shell's quoting). rogue-archive-ui.cpp reads upstream's private
+# members (its menus and prompts keep their entries there): -fno-access-control
+# spares a patch to upstream's headers.
 eval "PORT_FLAGS=($(upstream_var CPPFLAGS) $(upstream_var DEFINES) $(upstream_var CXXFLAGS))"
-PORT_STAMP="$(cat "$GAME_DIR/port/rogue-archive-web.cpp" <(printf '%s\n' "${PORT_FLAGS[@]}" "$EMSDK_VERSION") | sha256sum | cut -c1-16)"
-PORT_OBJ="$OBJ/rogue-archive-web-$PORT_STAMP.o"
-if [ ! -f "$PORT_OBJ" ]; then
-  rm -f "$OBJ"/rogue-archive-web-*.o
-  (cd "$SRC" && "$GAME_DIR/scripts/emcc-compile.sh" "${PORT_FLAGS[@]}" -c "$GAME_DIR/port/rogue-archive-web.cpp" -o "$PORT_OBJ")
-fi
+PORT_OBJS=()
+for source in "$GAME_DIR"/port/*.cpp; do
+  name="$(basename "$source" .cpp)"
+  EXTRA=()
+  if [ "$name" = rogue-archive-ui ]; then EXTRA=(-fno-access-control); fi
+  STAMP="$(cat "$source" "$GAME_DIR"/port/*.h <(printf '%s\n' "${PORT_FLAGS[@]}" "${EXTRA[@]}" "$EMSDK_VERSION") | sha256sum | cut -c1-16)"
+  object="$OBJ/$name-$STAMP.o"
+  if [ ! -f "$object" ]; then
+    rm -f "${OBJ:?}/${name:?}"-*.o
+    (cd "$SRC" && "$GAME_DIR/scripts/emcc-compile.sh" "${PORT_FLAGS[@]}" "${EXTRA[@]}" -c "$source" -o "$object")
+  fi
+  PORT_OBJS+=("$object")
+done
 
 # Game data, as upstream's prepare-web.sh assembles it: the same directories,
 # without obsolete mods and the MA mod; only the shipped tilesets.
@@ -145,12 +154,23 @@ WRAPPED=(
   _Z7do_turnv
   _ZN9main_menu14opening_screenEv
   _ZN15options_manager4loadEv
+  _ZN6uilist5queryEbib
+  _ZN11query_popup10query_onceEv
+  _ZN18string_input_popup12query_stringEbb
+  _ZN24string_input_popup_imgui5queryEv
+  _ZN18number_input_popupIiE5queryEv
+  _ZN18number_input_popupIfE5queryEv
+  _ZN18inventory_selector9get_inputEv
+  _ZN4game19inventory_item_menuE13item_locationRKNSt3__28functionIFivEEES6_NS_28inventory_item_menu_positionE
+  _Z14draw_item_infoRKNSt3__28functionIFN10catacurses6windowEvEEER14item_info_data
+  _Z15scrollable_textRKNSt3__28functionIFN10catacurses6windowEvEEERKNS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEESE_
 )
 RSP="$OBJ/rogue-archive-link.rsp"
 {
-  echo "$PORT_OBJ"
+  printf '%s\n' "${PORT_OBJS[@]}"
   for symbol in "${WRAPPED[@]}"; do echo "-Wl,--wrap=$symbol"; done
   echo "--pre-js=$WORK/cataclysm-data.js"
+  echo "--js-library=$GAME_DIR/port/library-page.js"
   # Link at -O1 (the objects keep upstream's -Os), then optimise below.
   # Upstream links at -Os; with the pinned Emscripten that runs two hours of
   # optimisation inside the Asyncify run, then a pass that was killed above
@@ -173,9 +193,12 @@ RSP="$OBJ/rogue-archive-link.rsp"
   echo "-sMODULARIZE=1"
   echo "-sEXPORT_ES6=1"
   echo "-sEXPORT_NAME=createCataclysm"
-  echo "-sEXPORTED_FUNCTIONS=_main,_ra_state,_ra_screen_text,_ra_messages,_ra_message_count,_ra_stop"
+  echo "-sEXPORTED_FUNCTIONS=_main,_ra_state,_ra_screen_text,_ra_messages,_ra_message_count,_ra_stop,_ra_heap_used,_ra_save,_ra_saving,_ra_ui,_ra_hud,_ra_answer_action,_ra_answer_choice,_ra_answer_count,_ra_answer_text"
   # FS, as upstream's; ENV for the keyboard hint; what the data loader uses.
-  echo "-sEXPORTED_RUNTIME_METHODS=FS,ENV,UTF8ToString,FS_createPath,FS_createDataFile,FS_createPreloadedFile,addRunDependency,removeRunDependency"
+  echo "-sEXPORTED_RUNTIME_METHODS=FS,ENV,UTF8ToString,FS_createPath,FS_createDataFile,FS_createPreloadedFile,addRunDependency,removeRunDependency,callMain,ccall"
+  # The adapter starts main() itself: with JSPI the glue would otherwise wait
+  # for main() to return, which it never does, before handing over the module.
+  echo "-sINVOKE_RUN=0"
   # instantiateWasm, not wasmBinary: the page compiles the module itself and
   # lets its bytes go (the glue would keep Module.wasmBinary for good).
   echo "-sINCOMING_MODULE_JS_API=canvas,instantiateWasm,locateFile,print,printErr,onAbort,onExit,preRun,postRun,setStatus,monitorRunDependencies"

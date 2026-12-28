@@ -10,5 +10,17 @@
 # - It warns about things the older one did not, and upstream compiles with
 #   -Werror. Warnings stay on; they just don't stop the build.
 #
+# And one change of ours: WebAssembly's own exceptions instead of upstream's
+# JavaScript ones (-fexceptions), which put a JavaScript frame between the
+# game's functions around every call that may throw. JSPI (emcc-link.sh) cannot
+# suspend across those, and they made up much of the module's size.
+#
 # build.sh keys the object directory on this file, so changing it rebuilds.
-exec emcc "$@" -DEMSCRIPTEN -Wno-error
+args=()
+for arg in "$@"; do
+  case "$arg" in
+    -fexceptions) args+=(-fwasm-exceptions -sSUPPORT_LONGJMP=wasm) ;;
+    *) args+=("$arg") ;;
+  esac
+done
+exec emcc "${args[@]}" -DEMSCRIPTEN -Wno-error

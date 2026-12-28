@@ -6,9 +6,9 @@
  * Emscripten's SDL 2 (which maps the legacy keyCode on keydown to a key and
  * turns the following keypress into text input).
  *
- * The touch layout here is a placeholder (phase 1): a pad, a few obvious
- * actions, More and the keyboard. The phone design is pending
- * (docs/design/mobile-play.md, games/cataclysm-dda/UI-INVENTORY.md).
+ * Touch: on the map a pad and the commands every game needs, with what the
+ * game says suits the moment above them; on its own screens, buttons made
+ * from the actions the screen registers (ui.ts).
  */
 import type {
   GameCommandDescriptor,
@@ -17,6 +17,7 @@ import type {
   TouchControlLayout,
 } from '@rogue-archive/game-api';
 import { SHELL_COMMAND } from '@rogue-archive/game-api';
+import { ALL_COMMANDS, buttonsFor, DO, padKind, shortName, type CddaUi } from './ui.ts';
 
 /** One key press as SDL sees it. */
 export interface KeyStroke {
@@ -371,6 +372,20 @@ export const HELPER_COMMANDS: readonly CddaCommand[] = [
   helper('ra:random', 'Random choice', 'Random', ['*']),
 ];
 
+/** Commands known by different action ids on different screens (uilist's have a prefix). */
+export const ALSO: Readonly<Record<string, readonly string[]>> = {
+  'ra:up': ['UP', 'UILIST.UP', 'TEXT.UP', 'SCROLL_UP'],
+  'ra:down': ['DOWN', 'UILIST.DOWN', 'TEXT.DOWN', 'SCROLL_DOWN'],
+  'ra:left': ['LEFT', 'UILIST.LEFT', 'TEXT.LEFT'],
+  'ra:right': ['RIGHT', 'UILIST.RIGHT', 'TEXT.RIGHT'],
+  PAGE_UP: ['PAGE_UP', 'UILIST.PAGE_UP', 'TEXT.PAGE_UP'],
+  PAGE_DOWN: ['PAGE_DOWN', 'UILIST.PAGE_DOWN', 'TEXT.PAGE_DOWN'],
+  CONFIRM: ['CONFIRM', 'TEXT.CONFIRM'],
+  QUIT: ['QUIT', 'UILIST.QUIT', 'TEXT.QUIT'],
+  'ra:yes': ['YES'],
+  'ra:no': ['NO'],
+};
+
 const BY_ID = new Map([...CDDA_COMMANDS, ...HELPER_COMMANDS].map((command) => [command.id, command]));
 export function findCommand(id: string): CddaCommand | undefined {
   return BY_ID.get(id);
@@ -395,7 +410,7 @@ export const PALETTE = CDDA_COMMANDS.filter(
 ).map((command) => command.id);
 
 /** What the adapter tells apart (state.ts detectContext). */
-export type CddaContext = 'loading' | 'title' | 'map' | 'direction' | 'menu' | 'text' | 'busy';
+export type CddaContext = 'loading' | 'title' | 'map' | 'direction' | 'menu' | 'text' | 'key' | 'busy';
 
 /** Menus: the pad sends arrow keys (Page up/down on the diagonals), Enter in its centre. */
 export const MENU_PAD = {
@@ -417,27 +432,65 @@ const a = (command: string, extra: Omit<TouchAction, 'command'> = {}): TouchActi
 /** Yes/no questions (popup.cpp, query_yn): their keybinding contexts. */
 const YES_NO = new Set(['YESNO', 'YESNOQUIT', 'YES_NO_ALWAYS_NEVER']);
 
+/** Buttons on the map for the moment, at most. */
+const SUGGESTIONS = 3;
+/** Names that need no thought on a button, for what the game suggests. */
+const SUGGESTED: Record<string, string> = {
+  ignore_enemy: 'Ignore enemy',
+  safemode: 'Safe mode off',
+  cycle_move: 'Run / walk',
+  control_vehicle: 'Drive',
+  pickup: 'Pick up',
+  LEVEL_UP: 'Go up',
+  LEVEL_DOWN: 'Go down',
+  examine: 'Examine',
+  eat: 'Eat',
+  toggle_run: 'Stop running',
+  toggle_crouch: 'Stand up',
+  toggle_prone: 'Stand up',
+};
+
 /**
- * Controls for each screen. On the map (phase 1, pending design): the pad
- * and Inventory, Look and Actions. The start screens and menus (enough to
- * start and play a game by touch; the full phone design is still to come):
+ * Controls for each screen:
+ * - the map: the pad, Inventory, Look, Actions (upstream's own action menu),
+ *   More and the keyboard, and above them what the game suggests now (the
+ *   rules of upstream's Android shortcuts: rogue-archive-ui.cpp);
  * - the main menu: Play Now! (the quickest way into a game), New game and
  *   Load, with the pad moving along the menu and Enter in its centre;
- * - yes/no questions: Yes and No;
  * - character creation: the tabs, Random, Finish on the last tab;
- * - other menus and popups: the pad (arrows), Back and OK.
+ * - the game's other screens: buttons for the actions the screen registers.
  * `inputContext` is the game's keybinding context (keybindings.json category).
  */
-export function controlsFor(context: CddaContext, inputContext = ''): TouchControlLayout {
+export function controlsFor(
+  context: CddaContext,
+  inputContext = '',
+  ui: CddaUi | null = null,
+): TouchControlLayout {
   switch (context) {
     case 'map':
       return {
         directionPad: PAD,
-        actions: ['inventory', 'look', 'action_menu', MORE, TYPE],
+        actions: [
+          'inventory',
+          'look',
+          'action_menu',
+          MORE,
+          TYPE,
+          ...(ui?.now ?? []).slice(0, SUGGESTIONS).map((action) =>
+            a(DO + action.id, {
+              label: SUGGESTED[action.id] ?? shortName(action),
+              emphasis: 'primary',
+            }),
+          ),
+        ],
         palette: PALETTE,
       };
     case 'direction':
-      return { directionPad: PAD, actions: ['QUIT', MORE, TYPE], palette: PALETTE };
+      return {
+        directionPad: PAD,
+        actions: [...(ui ? buttonsFor(ui) : ['QUIT'])],
+        palette: PALETTE,
+      };
     case 'title':
       return {
         directionPad: MENU_PAD,
@@ -449,7 +502,7 @@ export function controlsFor(context: CddaContext, inputContext = ''): TouchContr
           a('ra:play-now', { label: 'Play Now!', emphasis: 'primary', wide: true }),
         ],
         reading: true,
-        palette: PALETTE,
+        palette: [],
       };
     case 'text':
       return {
@@ -459,9 +512,15 @@ export function controlsFor(context: CddaContext, inputContext = ''): TouchContr
           { ...TYPE, emphasis: 'primary' },
         ],
         reading: true,
-        palette: PALETTE,
+        palette: [],
       };
-    case 'menu':
+    case 'key':
+      return {
+        actions: [a('CONFIRM', { label: 'Continue', emphasis: 'primary', wide: true })],
+        reading: true,
+        palette: [],
+      };
+    case 'menu': {
       if (YES_NO.has(inputContext))
         return {
           actions: [
@@ -470,7 +529,7 @@ export function controlsFor(context: CddaContext, inputContext = ''): TouchContr
             a('ra:yes', { label: 'Yes', emphasis: 'primary', wide: true }),
           ],
           reading: true,
-          palette: PALETTE,
+          palette: [],
         };
       if (inputContext.startsWith('NEW_CHAR_'))
         return {
@@ -479,28 +538,36 @@ export function controlsFor(context: CddaContext, inputContext = ''): TouchContr
             a('PREV_TAB', { label: '← Tab' }),
             a('NEXT_TAB', { label: 'Tab →' }),
             a('ra:random', { label: 'Random' }),
-            a('QUIT', { label: 'Back' }),
+            a(ALL_COMMANDS, { label: 'All…' }),
             TYPE,
+            a('QUIT', { label: 'Back' }),
             inputContext === 'NEW_CHAR_DESCRIPTION'
               ? a('ra:finish', { label: 'Finish', emphasis: 'primary', wide: true })
               : a('CONFIRM', { label: 'OK', emphasis: 'primary' }),
           ],
           reading: true,
-          palette: PALETTE,
+          palette: [],
         };
+      const pad = ui ? padKind(ui) : 'menu';
       return {
-        directionPad: MENU_PAD,
-        actions: [
-          a('QUIT', { label: 'Back' }),
-          MORE,
-          TYPE,
-          a('CONFIRM', { label: 'OK', emphasis: 'primary' }),
-        ],
+        ...(pad ? { directionPad: pad === 'eight' ? PAD : MENU_PAD } : {}),
+        actions: ui
+          ? [TYPE, ...buttonsFor(ui)]
+          : [TYPE, a('QUIT', { label: 'Back' }), a('CONFIRM', { label: 'OK', emphasis: 'primary' })],
         reading: true,
-        palette: PALETTE,
+        palette: [],
+      };
+    }
+    // Something that takes a while in the game (waiting, crafting, sleeping):
+    // it can be interrupted.
+    case 'busy':
+      return {
+        directionPad: PAD,
+        actions: [a('pause', { label: 'Stop', emphasis: 'primary' })],
+        palette: [],
       };
     default:
-      return { actions: [MORE, TYPE], palette: PALETTE };
+      return { actions: [], palette: [] };
   }
 }
 

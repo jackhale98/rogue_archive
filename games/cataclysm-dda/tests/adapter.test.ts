@@ -108,7 +108,7 @@ describe('Cataclysm: DDA contexts', () => {
     expect(parseState('not json')).toBeNull();
   });
 
-  it('placeholder docks: pad on the map, More and the keyboard everywhere', () => {
+  it('the map: the pad and the usual commands, what suits the moment after them', () => {
     const map = controlsFor('map');
     expect(map.directionPad).toEqual(PAD);
     const commands = (layout: ReturnType<typeof controlsFor>) =>
@@ -121,7 +121,23 @@ describe('Cataclysm: DDA contexts', () => {
       SHELL_COMMAND.keyboard,
     ]);
     expect(controlsFor('direction').directionPad).toEqual(PAD);
-    expect(commands(controlsFor('busy'))).toEqual([SHELL_COMMAND.palette, SHELL_COMMAND.keyboard]);
+    // Something that takes a while can be stopped; loading has nothing to press.
+    expect(commands(controlsFor('busy'))).toEqual(['pause']);
+    expect(commands(controlsFor('loading'))).toEqual([]);
+    const now = controlsFor('map', 'DEFAULTMODE', {
+      context: 'DEFAULTMODE',
+      now: [
+        { id: 'pickup', name: 'Pickup nearby item(s)' },
+        { id: 'examine', name: 'Examine nearby terrain' },
+        { id: 'toggle_x', name: 'Toggle x-ray vision' },
+        { id: 'eat', name: 'Consume item menu' },
+      ],
+    });
+    expect(now.actions.slice(5)).toEqual([
+      { command: 'do:pickup', label: 'Pick up', emphasis: 'primary' },
+      { command: 'do:examine', label: 'Examine', emphasis: 'primary' },
+      { command: 'do:toggle_x', label: 'X-ray vision', emphasis: 'primary' },
+    ]);
   });
 
   it('start screens and menus by touch: Play Now!, yes/no, creation tabs, arrows', () => {
@@ -135,12 +151,10 @@ describe('Cataclysm: DDA contexts', () => {
     expect(findCommand('ra:play-now')!.keys.map((key) => key.key)).toEqual(['n', 'd']);
     // Menus move with the arrow keys, not the vi letters (entry hotkeys there).
     expect(findCommand(MENU_PAD.n)!.keys[0]!.key).toBe('ArrowUp');
-    expect(commands(controlsFor('menu', 'UILIST'))).toEqual([
-      'QUIT',
-      SHELL_COMMAND.palette,
-      SHELL_COMMAND.keyboard,
-      'CONFIRM',
-    ]);
+    expect(commands(controlsFor('menu', 'UILIST'))).toEqual([SHELL_COMMAND.keyboard, 'QUIT', 'CONFIRM']);
+    // "Press any key".
+    expect(detectContext(state({ waiting: true, rawWait: true }))).toBe('key');
+    expect(commands(controlsFor('key'))).toEqual(['CONFIRM']);
     // Yes/no: a capital Y (FORCE_CAPITAL_YN is on by default).
     expect(commands(controlsFor('menu', 'YESNO'))).toEqual(['ra:no', 'ra:yes']);
     expect(findCommand('ra:yes')!.keys[0]!.key).toBe('Y');

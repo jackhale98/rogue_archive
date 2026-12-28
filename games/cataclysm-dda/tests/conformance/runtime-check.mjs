@@ -20,11 +20,24 @@ const wasm = await WebAssembly.compile(readFileSync(join(dist, 'cataclysm-tiles.
 const exports = new Set(WebAssembly.Module.exports(wasm).map((entry) => entry.name));
 if (!exports.has('main') && !exports.has('__main_argc_argv'))
   problems.push('the module does not export main');
-for (const name of ['ra_state', 'ra_screen_text', 'ra_messages', 'ra_message_count', 'ra_stop'])
+for (const name of [
+  'ra_state',
+  'ra_screen_text',
+  'ra_messages',
+  'ra_message_count',
+  'ra_heap_used',
+  'ra_stop',
+])
   if (!exports.has(name)) problems.push(`the module does not export ${name}`);
+// Asyncify would triple the module (BUILDING.md): it must not come back.
+if (exports.has('asyncify_start_unwind')) problems.push('the module was built with Asyncify, not JSPI');
 
 // The file packager's metadata is in the glue (--pre-js): every packaged path.
 const glue = readFileSync(join(dist, 'cataclysm-tiles.mjs'), 'utf8');
+if (!glue.includes('WebAssembly.Suspending')) problems.push('the glue does not use JSPI');
+// Once the page has stopped the game, a pending wait must not resume it (port/library-sleep.js).
+if (!/_emscripten_sleep = [^;]*?safeSetTimeout/s.test(glue))
+  problems.push('emscripten_sleep is not the one of port/library-sleep.js');
 const files = [...glue.matchAll(/"filename":\s*"([^"]+)"/g)].map((match) => match[1]);
 const has = (prefix) => files.some((file) => file.startsWith(prefix));
 for (const prefix of [
