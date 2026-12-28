@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { startCharacter as startDcss, waitForContext as waitDcss, dcssContext } from './dcss-helpers.ts';
+import { startCharacter as startDcss, dcssContext } from './dcss-helpers.ts';
 import { gameContext, openBrogue, screenText, waitForScreenText, waitInGame } from './helpers.ts';
 import { openHyperRogue, waitForContext as waitHyper } from './hyperrogue-helpers.ts';
 import { startRogue } from './rogue-helpers.ts';
