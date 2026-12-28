@@ -57,12 +57,11 @@ test('Save and leave (Brogue): a named save on the title screen', async ({ page 
 
 test('Leaving DCSS asks nothing: the character is kept as it is and continues', async ({ page }) => {
   await startDcss(page, 'Leaver');
-  const frame = page.frameLocator('iframe.dcss-client');
-  for (let i = 0; i < 4 && (await dcssContext(page)) === 'start'; i++) {
-    await frame.locator('.ui-popup .newgame-choice .button').first().click();
-    await page.waitForTimeout(1000);
-  }
-  await waitDcss(page, 'map');
+  // Each step's first choice, by its key, until there are none left.
+  await expect(async () => {
+    if ((await dcssContext(page)) === 'start') await page.keyboard.press('a');
+    expect(await dcssContext(page)).toBe('map');
+  }).toPass({ timeout: 90_000, intervals: [1200] });
   await page.getByRole('link', { name: 'Back to library' }).click();
   await expect(page).toHaveURL(/#\/games\/dcss$/, { timeout: 60_000 });
   await page.goto('?debug=1#/play/dcss');

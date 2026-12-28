@@ -290,7 +290,9 @@ function useSheetKeys(
   useLayoutEffect(() => {
     latest.current = handlers;
   });
-  useEffect(() => {
+  // In the step that opens the dialog: it has the focus from then on, and a key pressed
+  // before a later effect ran would reach nobody.
+  useLayoutEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
       const dialog = dialogRef.current;
