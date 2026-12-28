@@ -89,10 +89,28 @@ export async function memoryHolders(page: Page): Promise<string[]> {
 
 /** Leaving a game must free its engine: a phone has no room for a second one. */
 export async function expectNoEngineLeft(page: Page): Promise<void> {
-  try {
-    await expect.poll(() => engineMemories(page), { timeout: 30_000 }).toEqual([]);
-  } catch (error) {
-    console.log(`The engine's memory is held by:\n  ${(await memoryHolders(page)).join('\n\n  ')}`);
-    throw error;
-  }
+  const left = Date.now();
+  let told = false;
+  await expect
+    .poll(
+      async () => {
+        const memories = await engineMemories(page);
+        // It takes a second or two. Later than that, say what it waits for, also if it goes after all.
+        if (memories.length > 0 && !told && Date.now() - left > 5_000) {
+          told = true;
+          // (The page holds a game's lock until the game has stopped.)
+          const stopping = await page.evaluate(async () =>
+            (await navigator.locks.query()).held?.map(({ name }) => name),
+          );
+          console.log(
+            `The engine is still there after 5 s; locks held: ${JSON.stringify(stopping)}. It is kept by:\n` +
+              (await memoryHolders(page)).map((chain) => `  ${chain}`).join('\n\n'),
+          );
+        }
+        return memories;
+      },
+      { timeout: 30_000 },
+    )
+    .toEqual([]);
+  if (told) console.log(`The engine went after ${Math.round((Date.now() - left) / 1000)} s.`);
 }
