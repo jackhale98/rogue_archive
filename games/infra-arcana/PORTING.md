@@ -35,7 +35,7 @@ No rule is changed. These differences can be noticed:
 - After each turn the pages of 8 KB that changed are found and stored: 300 ms after the last input, at most 2 seconds after the first turn that is not stored, and at once when the page is hidden or left.
 - It is one record that always moves forward, so it cannot be used to undo a turn. It is deleted when the game is over.
 - It fits only the build that made it. The engine files of that build are therefore stored with it, and used to go on. The build the site has now takes over at the main menu.
-- A level that stops the game three times as it is taken up is given up, with a notice. Upstream's own save is then still there.
+- A level that stops the game three times before it is shown is given up, with a notice. Upstream's own save is then still there.
 - If the browser refuses to store the game, a notice says so and play goes on. Leaving then warns.
 
 **Export and import** hold upstream's files and `level-in-progress.ialevel`. The level can be imported only by the same build, the other files by any. Import is refused while a game is in progress.

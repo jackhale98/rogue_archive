@@ -83,6 +83,8 @@ let userFiles = new UserFiles();
 let levelStored = false;
 /** Something is stored that a game that is over leaves behind. */
 let levelLeft = false;
+/** The level is being taken up, and has shown nothing yet. */
+let takingUp = false;
 let unsavedSince = 0;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let storing: Promise<void> | null = null;
@@ -143,6 +145,10 @@ async function arrived(engine: number): Promise<void> {
   const frame = held;
   held = null;
   if (frame) postFrame(frame);
+  if (takingUp) {
+    takingUp = false;
+    void store?.forgetAttempts().catch(() => {});
+  }
   // The level of an old engine is done: the next game gets the one the site has now.
   if (mainMenu && shipped && engineBuild !== shipped.buildId) {
     void launch(null).catch(reportFatal);
@@ -314,6 +320,7 @@ async function launch(level: Level | null): Promise<void> {
   inGame = false;
   levelStored = false;
   levelLeft = (await store.level()) !== null;
+  takingUp = level !== null;
   setClock(level?.ticks ?? 0);
   const current =
     <A extends unknown[]>(run: (...args: A) => void) =>

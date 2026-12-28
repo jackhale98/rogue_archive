@@ -92,6 +92,9 @@ describe('what the browser keeps', () => {
     await store.commit({ level: { level: level(1), pages: [], whole: true } });
     expect(await store.countAttempt()).toBe(1);
     expect(await store.countAttempt()).toBe(2);
+    await store.forgetAttempts();
+    expect(await store.countAttempt()).toBe(1);
+    expect(await store.level()).not.toBeNull();
     expect(await store.level()).toEqual(level(1));
     await store.commit({ level: { level: level(2), pages: [], whole: false } });
     expect(await store.countAttempt()).toBe(1);

@@ -116,15 +116,19 @@ export class Store {
   }
 
   /**
-   * How often this level was taken up without getting as far as its next
-   * wait, this time included: a level that stops the game must not do so
-   * every time.
+   * How often this level was taken up without being shown, this time included:
+   * a level that stops the game must not do so every time.
    */
   async countAttempt(): Promise<number> {
     const store = this.#db.transaction('level', 'readwrite').objectStore('level');
     const attempts = Number((await request(store.get('attempts'))) ?? 0) + 1;
     await request(store.put(attempts, 'attempts'));
     return attempts;
+  }
+
+  /** The level is on show: closing the page now says nothing against it. */
+  async forgetAttempts(): Promise<void> {
+    await request(this.#db.transaction('level', 'readwrite').objectStore('level').delete('attempts'));
   }
 
   async pages(): Promise<Page[]> {

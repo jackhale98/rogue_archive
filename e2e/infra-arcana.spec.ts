@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   comeBack,
   command,
@@ -115,6 +115,22 @@ for (const [where, open, screen] of [
   });
 }
 
+test('Infra Arcana: a page closed again and again before the first turn loses nothing', async ({
+  page,
+  context,
+}) => {
+  await newCharacter(page, 'Norah');
+  await command(page, 'move-e');
+  const before = (await infraArcana(page))!.ask!;
+  await page.waitForTimeout(1_000);
+  let next = page;
+  // Each time as soon as the level is there, before it is stored again.
+  for (let i = 0; i < 6; i++) next = await comeBack(context, next, 'map');
+  const after = (await infraArcana(next))!.ask!;
+  expect(after.at).toEqual(before.at);
+  expect(after.hud).toEqual(before.hud);
+});
+
 test('Infra Arcana: the level in progress can be carried to another browser', async ({
   page,
   browser,
@@ -172,4 +188,65 @@ test('Infra Arcana: says so when the browser cannot store the game, and plays on
   await command(page, 'move-w');
   await expect.poll(async () => (await infraArcana(page))!.problem, { timeout: 30_000 }).toBeNull();
   await expect(page.locator('.ia-notice')).toBeHidden();
+});
+
+test.describe('Infra Arcana after an update of the site', () => {
+  // The service worker's requests would not pass the routes below.
+  test.use({ serviceWorkers: 'block' });
+
+  test('the level in progress goes on with its own engine, the next game with the new one', async ({
+    page,
+    context,
+  }) => {
+    /** The build the stored level belongs to, and the engines stored with it. */
+    const stored = (from: Page) =>
+      from.evaluate(async () => {
+        const request = <T>(req: IDBRequest<T>) =>
+          new Promise<T>((resolve, reject) => {
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error!);
+          });
+        const db = await request(indexedDB.open('rogue-archive-infra-arcana'));
+        const tx = db.transaction(['level', 'engine']);
+        const [level, engines] = await Promise.all([
+          request(tx.objectStore('level').get('level') as IDBRequest<{ buildId: string } | undefined>),
+          request(tx.objectStore('engine').getAllKeys()),
+        ]);
+        db.close();
+        return { level: level?.buildId ?? null, engines };
+      });
+
+    await newCharacter(page, 'Edwin');
+    await command(page, 'move-e');
+    await page.waitForTimeout(1_000);
+    const before = (await infraArcana(page))!.ask!;
+    const old = await stored(page);
+    expect(old.engines).toEqual([old.level]);
+
+    // The site ships another build now.
+    const updated = 'f'.repeat(16);
+    await context.route('**/runtime/infra-arcana/runtime-manifest.json*', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), buildId: updated } });
+    });
+    await context.route(`**/runtime/infra-arcana/${updated}/**`, async (route) => {
+      const url = route.request().url().replace(updated, old.level!);
+      await route.fulfill({ response: await route.fetch({ url }) });
+    });
+    const next = await comeBack(context, page);
+    const after = (await infraArcana(next))!.ask!;
+    expect(after.at).toEqual(before.at);
+    expect(after.hud).toEqual(before.hud);
+    await command(next, 'move-w');
+    await next.waitForTimeout(1_000);
+    expect(await stored(next)).toEqual(old);
+
+    await command(next, 'quit');
+    await next.keyboard.press('y');
+    await waitForGameScreen(next, 'main');
+    await expect.poll(() => stored(next)).toEqual({ level: null, engines: [] });
+    await command(next, 'choose:n');
+    await waitForGameScreen(next, 'background');
+    await expect.poll(() => stored(next)).toEqual({ level: updated, engines: [updated] });
+  });
 });
