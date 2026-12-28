@@ -6,6 +6,7 @@ import { requestDurableStorage } from '../app/durable-storage.ts';
 import { href, navigate } from '../app/router.ts';
 import { useSettings } from '../app/settings.tsx';
 import { ErrorView } from '../features/game-shell/ErrorView.tsx';
+import { GameSheetDialog } from '../features/game-shell/GameSheet.tsx';
 import { ExitDialog } from '../features/game-shell/ExitDialog.tsx';
 import { LoadingView } from '../features/game-shell/LoadingView.tsx';
 import { MessageLog } from '../features/game-shell/MessageLog.tsx';
@@ -96,6 +97,8 @@ function GameShell({ gameId }: { gameId: string }) {
   const { adapter, phase, runtime } = session;
   const running = phase === 'running' && adapter !== null;
   const layout = session.touchLayout;
+  /** One dialog at a time: the shell's own (menu, log, leaving) go before the game's screens. */
+  const sheet = running && !menuOpen && !logOpen && !exitPrompt && !leaving ? session.sheet : null;
   const hapticsEnabled = settings.haptics === 'on';
   /** Phones held sideways: the dock, and the pad under the tools, in rails beside the game. */
   const rails = compact && !portrait;
@@ -370,6 +373,7 @@ function GameShell({ gameId }: { gameId: string }) {
       data-touch={showTouch ? 'on' : 'off'}
       data-hand={settings.handedness}
       data-context={session.touchContext}
+      data-sheet={sheet ? 'open' : undefined}
     >
       {compact ? null : (
         <header className="play__bar">
@@ -442,6 +446,16 @@ function GameShell({ gameId }: { gameId: string }) {
         ) : null}
       </div>
 
+      {running ? (
+        <GameSheetDialog
+          sheet={sheet}
+          hapticsEnabled={hapticsEnabled}
+          onAnswer={session.answerSheet}
+          onKey={(input) => adapter.sendInput(input)}
+          onMenu={() => setMenuOpen(true)}
+          onClosed={focusGame}
+        />
+      ) : null}
       {running ? <VirtualKeyboard ref={keyboardRef} adapter={adapter} /> : null}
       {running ? (
         <MessageLog

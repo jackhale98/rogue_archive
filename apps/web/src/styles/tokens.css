@@ -2,7 +2,6 @@
    terminal with a phosphor-green accent, used sparingly; light is printer paper in the
    same green ink. Headings, labels and data are monospace; reading text is a grotesque. */
 :root {
-  color-scheme: dark;
   --font-display: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --font-body: 'IBM Plex Sans Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
@@ -10,6 +9,28 @@
   --font-wordmark: 'Fraunces Variable', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   --font-wordmark-caps: 'IBM Plex Sans Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
+  --radius-s: 0;
+  --radius-m: 2px;
+  --radius-l: 2px;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+  --content-width: 72rem;
+  --gutter: clamp(1rem, 4vw, 2.5rem);
+  --motion: 160ms ease-out;
+}
+
+/* The dark palette. Games always play in it, whatever the site's theme: the play
+   screen (.play) sets it again, and what a game draws inside (its status band,
+   its start screen) uses these same variables. */
+:root,
+.play {
+  color-scheme: dark;
   --ink-0: #08090a;
   --ink-1: #0e1011;
   --ink-2: #15181a;
@@ -32,22 +53,7 @@
   --surface-raised: var(--ink-3);
   /* Text fields: a black terminal well in the dark theme, white paper in the light one. */
   --field: var(--ink-0);
-
-  --radius-s: 0;
-  --radius-m: 2px;
-  --radius-l: 2px;
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.5rem;
-  --space-6: 2rem;
-  --space-7: 3rem;
-  --space-8: 4.5rem;
-  --content-width: 72rem;
-  --gutter: clamp(1rem, 4vw, 2.5rem);
   --shadow-panel: 0 18px 50px rgb(0 0 0 / 0.45);
-  --motion: 160ms ease-out;
 }
 
 @media (prefers-color-scheme: light) {

@@ -45,6 +45,22 @@ Rules:
 - **The original stays available.** Offer `SHEET_SETTING` and follow `wantsSheets(value, compact)`: large lists on phones by default, the game's own drawing elsewhere.
 - Maps, targeting and screens where position carries meaning stay as the game draws them.
 
+What the shell does with it (`apps/web/src/features/game-shell/GameSheet.tsx`), so an adapter need not:
+
+- **One dialog for all sheets.** `sheet: null` closes it after 90 ms, so a screen that follows at once replaces the contents without a flicker. An update (same `id`) keeps the scroll position; a new sheet with the title of an earlier one in the same chain returns to where that one was scrolled.
+- **Focus** goes to the typed field, else the `current` item (scrolled to, and followed as it changes), else the dialog itself.
+- **Physical keys:** arrows, Page up/down, Home, End and Tab work in the dialog; Enter and Space press what has the focus; Escape cancels. Everything else (letters, digits, Ctrl keys, and Enter with nothing focused) goes to `sendInput` as a `key`, as without a sheet.
+- **Answers:** one per tap (a double tap is sent once), except marks in a choose-many menu. A stepper's `count` is sent when the player pauses, and always before another answer. Touches in the first 180 ms of a new screen are ignored: they were meant for the one before.
+- **Colours** of runs are lightened until they read at 4.5:1 on the panel. `preformatted` text is as large as its longest line allows, then scrolls sideways.
+- **`cancel: null`:** no close button; the sheet has a ⋯ button for the shell's menu, so the player can still leave the game.
+- The dock and the pad are hidden while a sheet is up but keep their place: the insets do not change.
+
+In tests (`?debug`), `window.__rogueArchive.sheet` is the sheet on show and `window.__rogueArchive.emit({ type: 'sheet', sheet })` shows any other.
+
+## Colours for what an adapter draws
+
+Everything inside the mount inherits the shell's design tokens (`apps/web/src/styles/tokens.css`, always the dark palette): `--text`, `--text-muted`, `--accent` (with `--accent-ink` on it), `--danger`, `--success`, `--surface`, `--surface-raised`, `--line` (dividers), `--line-strong` (borders of buttons and fields, 3:1), `--field`, `--font-mono`, `--font-body`, and square corners (`--radius-s`). Status bands, start screens and readers use these, so the games and the shell look like one thing. A canvas reads them with `getComputedStyle(mount)`; a page of its own (an iframe) needs a copy.
+
 ## Events to the host
 
 `status`, `error`, `message`, `message-log` (entries for the shell's scrollable log; ids replace earlier versions), `shell-command` (e.g. open the log), `sheet`, `touch-layout`, `input-context` (`textEntry` true while the game wants typed text, which shows the keyboard prompt), `save-state`, `setting-changed` (persisted per game), `exit`.

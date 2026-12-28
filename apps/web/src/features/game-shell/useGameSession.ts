@@ -7,13 +7,15 @@ import {
   type GameError,
   type GameEvent,
   type GameHost,
+  type GameSheet,
+  type GameSheetAnswer,
   type InputContext,
   type RuntimeStatus,
   type LogEntry,
   type TouchControlLayout,
   SHELL_COMMAND,
 } from '@rogue-archive/game-api';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { loadAdapterModule } from '../../app/adapters.ts';
 import { gameSettingsScope } from '../../app/settings.tsx';
 import { getStore } from '../../app/store.ts';
@@ -34,6 +36,8 @@ export interface GameSession {
   touchContext: string;
   /** The game's message history, oldest first (capped). */
   log: LogEntry[];
+  /** The game's own screen to show as a dialog, while the engine has it open. */
+  sheet: GameSheet | null;
   /** Increments when the game asks the shell to open the log. */
   logRequests: number;
 }
@@ -67,6 +71,7 @@ const INITIAL: GameSession = {
   touchLayout: null,
   touchContext: 'title',
   log: [],
+  sheet: null,
   logRequests: 0,
 };
 
@@ -106,9 +111,11 @@ export function useGameSession(
   game: CatalogGame,
   mountRef: RefObject<HTMLDivElement | null>,
   attempt: number,
-): GameSession {
+): GameSession & { answerSheet(sheetId: string, answer: GameSheetAnswer): void } {
   const [session, setSession] = useState<GameSession>(INITIAL);
   const adapterRef = useRef<GameAdapter | null>(null);
+  /** The sheet the engine has open right now (ahead of React's state). */
+  const sheetRef = useRef<GameSheet | null>(null);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -119,12 +126,19 @@ export function useGameSession(
     const update = (patch: Partial<GameSession>) => {
       if (!controller.signal.aborted) setSession((current) => ({ ...current, ...patch }));
     };
+    const showSheet = (sheet: GameSheet | null) => {
+      if (controller.signal.aborted) return;
+      sheetRef.current = sheet;
+      update({ sheet });
+    };
+    sheetRef.current = null;
     setSession(INITIAL);
 
     const fail = (error: unknown) => {
       if (controller.signal.aborted) return;
       console.error(error);
       if (lifecycle.can('fail')) lifecycle.transition('fail');
+      showSheet(null);
       update({ phase: 'error', error: toGameError(error), status: { stage: 'error' } });
     };
 
@@ -153,6 +167,9 @@ export function useGameSession(
           case 'touch-layout':
             update({ touchLayout: event.layout, touchContext: event.context });
             break;
+          case 'sheet':
+            showSheet(event.sheet);
+            break;
           case 'input-context':
             update({ inputContext: event.context });
             break;
@@ -163,6 +180,7 @@ export function useGameSession(
             break;
           case 'exit':
             if (lifecycle.can('stop')) lifecycle.transition('stop');
+            showSheet(null);
             update({ phase: 'exited' });
             break;
           case 'message':
@@ -219,7 +237,15 @@ export function useGameSession(
         update({ phase: 'running', status: { stage: 'running' } });
         void store?.recordRecentGame(game.id);
         if (import.meta.env.DEV || new URLSearchParams(window.location.search).has('debug')) {
-          (window as unknown as { __rogueArchive?: unknown }).__rogueArchive = { adapter, runtime };
+          // For tests: `emit` shows any layout or sheet, `sheet` is the one on show.
+          (window as unknown as { __rogueArchive?: unknown }).__rogueArchive = {
+            adapter,
+            runtime,
+            emit: (event: GameEvent) => host.emit(event),
+            get sheet() {
+              return sheetRef.current;
+            },
+          };
         }
       } catch (error) {
         fail(error);
@@ -241,5 +267,11 @@ export function useGameSession(
     };
   }, [game, mountRef, attempt]);
 
-  return session;
+  /** The player's answer, unless the engine has moved on from that sheet. */
+  const answerSheet = useCallback((sheetId: string, answer: GameSheetAnswer) => {
+    if (sheetRef.current?.id !== sheetId) return;
+    adapterRef.current?.sendInput({ type: 'sheet', sheetId, answer });
+  }, []);
+
+  return { ...session, answerSheet };
 }

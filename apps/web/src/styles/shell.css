@@ -1,23 +1,7 @@
 /* In-game shell: the game owns the stage; the shell stays out of its way. */
 
-/* The play screen always uses the dark palette so the game sits in a dark frame. */
+/* The play screen always uses the dark palette (tokens.css) so the game sits in a dark frame. */
 .play {
-  color-scheme: dark;
-  --ink-0: #100e0b;
-  --ink-1: #16130f;
-  --ink-2: #1e1a15;
-  --ink-3: #2a251e;
-  --line: #3a3329;
-  --text: #ece3cf;
-  --text-muted: #b3a88f;
-  --accent: #e0aa4a;
-  --accent-strong: #f0be62;
-  --accent-ink: #1a1308;
-  --danger: #e2735f;
-  --success: #9ccf8a;
-  --focus: #f6c86b;
-  --surface: var(--ink-2);
-  --surface-raised: var(--ink-3);
   position: fixed;
   inset: 0;
   display: grid;
@@ -872,4 +856,440 @@
   right: var(--space-5);
   bottom: var(--space-4);
   box-shadow: var(--shadow-panel);
+}
+
+/* Sheets: the game's own menus, questions and texts (GameSheet.tsx) ------------ */
+
+.game-sheet {
+  width: min(40rem, calc(100vw - 2rem));
+  max-width: none;
+  max-height: min(46rem, calc(100dvh - 2rem));
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-panel);
+  overflow: hidden;
+  /* Touches scroll its list, never the page behind. */
+  overscroll-behavior: contain;
+}
+.game-sheet[open] {
+  display: flex;
+  flex-direction: column;
+  animation: sheet-in var(--motion);
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+}
+.game-sheet:focus-visible {
+  outline: none;
+}
+.game-sheet::backdrop {
+  background: rgb(0 0 0 / 0.55);
+}
+/* A question leaves the map in view: it is often about something on it. */
+.game-sheet[data-size='question'] {
+  width: min(26rem, calc(100vw - 1rem));
+}
+.game-sheet[data-size='question']::backdrop {
+  background: rgb(0 0 0 / 0.2);
+}
+.game-sheet[data-size='full'] {
+  width: min(56rem, calc(100vw - 2rem));
+  height: min(60rem, calc(100dvh - 2rem));
+  max-height: none;
+}
+.game-sheet__frame {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+/* A new screen under a finger that was meant for the last one. */
+.game-sheet[data-settling] .game-sheet__frame {
+  pointer-events: none;
+}
+.game-sheet__header {
+  position: relative;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.game-sheet__header h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  line-height: 1.3;
+}
+.game-sheet__subtitle {
+  margin: 0.15rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+.game-sheet__menu {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+.game-sheet__header:has(.game-sheet__menu) h2 {
+  padding-right: 2.5rem;
+}
+.game-sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  container-type: inline-size;
+}
+.game-sheet__text {
+  padding: var(--space-3) var(--space-4);
+  line-height: 1.5;
+}
+.game-sheet__text p {
+  max-width: 68ch;
+  margin: 0 0 0.35rem;
+  overflow-wrap: anywhere;
+}
+.game-sheet__text p:last-child {
+  margin-bottom: 0;
+}
+.game-sheet[data-size='full'] .game-sheet__text:not(.game-sheet__text--pre) {
+  font-size: 1.05rem;
+}
+/* Tables and maps keep their columns: as large as fits, then scrolled sideways. */
+.game-sheet__text--pre {
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: clamp(0.72rem, calc((100cqw - 2rem) / (var(--columns, 80) * 0.61)), 0.95rem);
+  line-height: 1.35;
+}
+.game-sheet__text--pre p {
+  width: max-content;
+  max-width: none;
+  margin: 0;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.game-sheet__list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.game-sheet__group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 0.45rem var(--space-4) 0.35rem;
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.sheet-row {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--line);
+}
+.game-sheet__list section:last-child li:last-child {
+  border-bottom: 0;
+}
+.sheet-row__main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0.4rem var(--space-4);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.sheet-row__main--static {
+  cursor: default;
+}
+.sheet-row__main:focus-visible {
+  outline-offset: -2px;
+}
+/* The game's own cursor. */
+.sheet-row__main[aria-current] {
+  box-shadow: inset 3px 0 0 var(--accent);
+  background: var(--surface-raised);
+}
+button.sheet-row__main:not([aria-disabled]):active,
+.sheet-row--chosen .sheet-row__main {
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+}
+@media (hover: hover) {
+  button.sheet-row__main:not([aria-disabled]):hover {
+    background: var(--surface-raised);
+  }
+}
+.sheet-row__main[aria-disabled] {
+  cursor: default;
+}
+.sheet-row__main[aria-disabled] .sheet-row__label {
+  color: var(--text-muted);
+}
+.sheet-row__main[aria-disabled] .sheet-row__label > span {
+  color: inherit !important;
+}
+.sheet-row__key {
+  flex: none;
+  min-width: 1.6rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.95rem;
+  text-align: center;
+}
+/* No item has a key: no empty column for it. */
+.game-sheet__list:not(:has(kbd.sheet-row__key)) .sheet-row__key {
+  display: none;
+}
+.sheet-row__mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border: 1px solid var(--line-strong);
+  color: var(--accent-ink);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.sheet-row--marked .sheet-row__mark {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.sheet-row__text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.35;
+}
+.sheet-row__label {
+  overflow-wrap: anywhere;
+}
+.sheet-row__detail,
+.sheet-row__reason {
+  color: var(--text-muted);
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+.sheet-row__reason {
+  color: var(--danger);
+}
+.sheet-row__stepper {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding-right: var(--space-3);
+}
+.sheet-row__stepper button {
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 1.2rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.sheet-row__stepper button[aria-disabled] {
+  color: var(--text-muted);
+  cursor: default;
+}
+.sheet-row__stepper input {
+  width: 3rem;
+  height: 2.75rem;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-width: 1px 0;
+  border-radius: 0;
+  background: var(--field);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 16px;
+  text-align: center;
+}
+.sheet-row__max {
+  flex: none;
+  align-self: center;
+  margin-left: var(--space-2);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+.sheet-row > .sheet-row__max {
+  padding-right: var(--space-4);
+}
+.sheet-input {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+.sheet-input__row {
+  display: flex;
+  gap: var(--space-2);
+}
+.sheet-input__field {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--field);
+  color: var(--text);
+  font-family: var(--font-mono);
+  /* Below 16 px iOS zooms the page in on the field. */
+  font-size: max(16px, 1rem);
+}
+.sheet-input__suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.sheet-input__suggestions .button {
+  padding: 0 var(--space-3);
+}
+.game-sheet__actions {
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  gap: var(--space-2);
+  /* Many commands on one item (what to do with it): they scroll, the text above keeps its place. */
+  max-height: 45%;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.game-sheet__actions .button {
+  flex: 1 1 auto;
+  min-width: 5.5rem;
+  min-height: 2.75rem;
+  padding: 0.3rem var(--space-3);
+}
+.game-sheet__actions .button[aria-disabled] {
+  border-color: var(--line);
+  color: var(--text-muted);
+  background: transparent;
+  cursor: default;
+}
+.game-sheet__actions kbd {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.75;
+}
+.sheet-action__reason {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+/* While a sheet is up, the dock and the pad wait (keeping their place, so the game isn't resized). */
+.play[data-sheet] :is(.action-dock, .thumb-pad) {
+  visibility: hidden;
+}
+
+/* Phones, upright: a sheet at the bottom, in the thumb's reach. */
+.play--compact:not(.play--rails) .game-sheet {
+  inset: auto 0 var(--keyboard, 0px) 0;
+  width: 100%;
+  max-height: calc(86dvh - var(--keyboard, 0px));
+  margin: 0;
+  border-width: 1px 0 0;
+}
+.play--compact:not(.play--rails) .game-sheet__actions {
+  padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));
+}
+.play--compact:not(.play--rails) .game-sheet[data-size='question'] {
+  bottom: max(0.5rem, env(safe-area-inset-bottom), var(--keyboard, 0px));
+  width: calc(100% - 1rem);
+  max-height: 62dvh;
+  margin: 0 auto;
+  border-width: 1px;
+}
+.play--compact:not(.play--rails) .game-sheet[data-size='question'] .game-sheet__actions {
+  padding-bottom: var(--space-3);
+}
+.play--compact:not(.play--rails) .game-sheet[data-size='full'] {
+  top: 0;
+  height: calc(100dvh - var(--keyboard, 0px));
+  max-height: none;
+  padding-top: env(safe-area-inset-top);
+  border: 0;
+}
+
+/* Phones held sideways: the title and the buttons beside the list, on the dock's side. */
+.play--rails .game-sheet:not([data-size='question']) {
+  inset: 0;
+  width: 100%;
+  max-height: none;
+  height: calc(100dvh - var(--keyboard, 0px));
+  margin: 0;
+  border: 0;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+.play--rails .game-sheet:not([data-size='question']) .game-sheet__frame {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(9rem, 13rem) minmax(0, 1fr);
+  grid-template-areas: 'header body' 'actions body';
+}
+.play--rails[data-hand='left'] .game-sheet:not([data-size='question']) .game-sheet__frame {
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(9rem, 13rem);
+  grid-template-areas: 'body header' 'body actions';
+}
+.play--rails .game-sheet:not([data-size='question']) .game-sheet__header {
+  grid-area: header;
+  border-bottom: 0;
+}
+.play--rails .game-sheet:not([data-size='question']) .game-sheet__body {
+  grid-area: body;
+  border-left: 1px solid var(--line);
+}
+.play--rails[data-hand='left'] .game-sheet:not([data-size='question']) .game-sheet__body {
+  border-left: 0;
+  border-right: 1px solid var(--line);
+}
+.play--rails .game-sheet:not([data-size='question']) .game-sheet__actions {
+  grid-area: actions;
+  align-self: end;
+  max-height: 100%;
+  padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));
+  border-top: 0;
+}
+/* Short ones side by side, so more of them fit without scrolling. */
+.play--rails .game-sheet:not([data-size='question']) .game-sheet__actions .button {
+  min-width: 4.75rem;
+  padding: 0.3rem var(--space-2);
+}
+.play--rails .game-sheet[data-size='question'] {
+  inset: auto 0 max(0.5rem, env(safe-area-inset-bottom)) 0;
+  max-height: calc(100dvh - 1rem);
+  margin: 0 auto;
 }
