@@ -21,6 +21,8 @@ const GameEntry = z
     subtitle: nonEmpty,
     description: nonEmpty.max(280),
     about: z.array(nonEmpty).default([]),
+    /** Something players must know now, e.g. that the next version cannot open their games in progress. */
+    notice: nonEmpty.max(200).optional(),
     status: z.enum(GAME_STATUSES),
     /** Position in the post-launch expansion order (lower first). */
     priority: z.number().int().nonnegative(),

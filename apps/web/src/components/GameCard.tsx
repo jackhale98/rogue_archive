@@ -24,6 +24,7 @@ export function GameCard({ game }: { game: CatalogGame }) {
         </h3>
         <p className="game-card__subtitle">{game.subtitle}</p>
         <p className="game-card__description">{game.description}</p>
+        {game.notice ? <p className="notice game-card__notice">{game.notice}</p> : null}
         <ul className="tag-list" aria-label="Interface and input">
           {game.interface.map((style) => (
             <li key={style}>{INTERFACE_LABELS[style]}</li>

@@ -747,6 +747,9 @@ main h1[tabindex='-1']:focus {
   font-size: 0.95rem;
   flex: 1;
 }
+.game-card__notice {
+  font-size: 0.9rem;
+}
 .game-card__actions {
   display: flex;
   flex-wrap: wrap;
@@ -861,6 +864,10 @@ p.download-all {
   color: var(--text);
   text-decoration: none;
   transition: border-color var(--motion);
+}
+.resume-notice {
+  margin: var(--space-2) 0 0;
+  font-size: 0.9rem;
 }
 .resume-card:hover {
   border-color: var(--accent);

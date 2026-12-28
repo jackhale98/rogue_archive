@@ -81,6 +81,7 @@ function ContinuePlaying({ recent }: { recent: RecentEntry[] }) {
                 Continue →
               </span>
             </a>
+            {game.notice ? <p className="notice resume-notice">{game.notice}</p> : null}
           </li>
         ))}
       </ul>

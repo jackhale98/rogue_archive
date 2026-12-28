@@ -177,6 +177,7 @@ export function GameDetailPage({ gameId }: { gameId: string }) {
           <h1 className="detail__title">{game.title}</h1>
           <p className="detail__subtitle">{game.subtitle}</p>
           <p className="detail__description">{game.description}</p>
+          {game.notice ? <p className="notice">{game.notice}</p> : null}
           {launchable ? (
             <div className="detail__actions">
               <a className="button button--primary button--large" href={href(`/play/${game.id}`)}>
