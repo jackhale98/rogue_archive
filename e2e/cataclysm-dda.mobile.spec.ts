@@ -20,6 +20,9 @@ async function playNowByTouch(page: Page): Promise<void> {
       async () => {
         const d = await cddaDebug(page);
         if (d?.context === 'map') return 'map';
+        // The game's report of an error in itself (one game in a hundred or so): its text is worth
+        // knowing, and Continue goes on.
+        if (d?.context === 'key') console.log(`Cataclysm: DDA asks for a key:\n${d.screen.trim()}`);
         const answer = sheet(page)
           .getByRole('button', { name: /^(Yes|Continue|OK)\b/ })
           .first();
