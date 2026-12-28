@@ -254,16 +254,12 @@ test('Angband phone: hidden pages save the game; a page the browser closed loses
   };
   // The tap walks there step by step: wait until the character stands still.
   let moved = await world();
-  await expect
-    .poll(
-      async () => {
-        const before = moved;
-        moved = await world();
-        return JSON.stringify(moved) === JSON.stringify(before);
-      },
-      { intervals: [700] },
-    )
-    .toBe(true);
+  await expect(async () => {
+    const before = moved;
+    await page.waitForTimeout(700);
+    moved = await world();
+    expect(moved).toEqual(before);
+  }).toPass({ timeout: 20_000 });
   await hidePage(page);
   await page.waitForTimeout(1500);
   await reopen();

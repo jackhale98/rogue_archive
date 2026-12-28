@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '../testing/dom.ts';
 import type { ArchiveStore } from '@rogue-archive/game-storage';
-import { act } from 'react';
+import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SettingsProvider, useSettings, type PlatformSettings } from './settings.tsx';
@@ -16,7 +16,10 @@ let stored: (settings: Partial<PlatformSettings>) => void;
 const setSetting = vi.fn();
 
 function Probe() {
-  shown = useSettings();
+  const value = useSettings();
+  useEffect(() => {
+    shown = value;
+  }, [value]);
   return null;
 }
 
