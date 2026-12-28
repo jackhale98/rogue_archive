@@ -450,9 +450,9 @@ export interface GameAdapter {
   exportSaves?(): Promise<SaveFile[]>;
   importSaves?(files: SaveFile[]): Promise<void>;
   /**
-   * Whether importing a file replaces the one of the same path here (true), or
-   * keeps both, the imported one under a new name (false, the default). The
-   * shell asks before anything is replaced.
+   * Whether importing a file replaces the one of the same path here (true, and
+   * assumed when this is missing), or keeps both, the imported one under a new
+   * name (false). The shell asks before anything is replaced.
    */
   replacesOnImport?(path: string): boolean;
   shutdown(): Promise<void>;
