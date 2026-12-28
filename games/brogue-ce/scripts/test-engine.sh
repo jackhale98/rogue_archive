@@ -69,7 +69,9 @@ for file in "$GAME_DIR"/tests/recordings/*.broguesave "$GAME_DIR"/tests/recordin
   if ! diff -q "$TMP/native/out.txt" "$TMP/wasm/out.txt" > /dev/null; then
     echo "✗ $name: native and WASM replays differ"; diff "$TMP/native/out.txt" "$TMP/wasm/out.txt" | head; exit 1
   fi
-  if grep -qi "out of sync\|OOS" "$TMP/native/out.txt"; then
+  # Brogue stops the same way at the last byte whether the file ends well or its last turn's
+  # checksum is missing or wrong; only the message before it tells.
+  if grep -qi "out of sync\|OOS\|Expected RNG output\|mismatch in RNG check" "$TMP/native/out.txt"; then
     echo "✗ $name: replay went out of sync"; cat "$TMP/native/out.txt"; exit 1
   fi
   # A finished recording exits 0; an unfinished save ends with a playback panic exactly at its last byte.

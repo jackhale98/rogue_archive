@@ -9,31 +9,31 @@ import type { Description } from './describe.ts';
 
 const STYLE = `
 .brogue-chip{position:absolute;left:50%;transform:translateX(-50%);z-index:1;display:flex;align-items:center;gap:10px;
-  max-width:min(80%,520px);min-height:38px;padding:0 6px 0 14px;border-radius:999px;border:1px solid rgba(224,170,74,.45);
-  background:rgba(16,14,11,.92);color:#ece3cf;font:14px/1.2 var(--font-body,system-ui,sans-serif);box-shadow:0 8px 24px rgba(0,0,0,.45);
+  max-width:min(80%,520px);min-height:44px;padding:0 6px 0 14px;border:1px solid var(--line-strong);border-radius:0;
+  background:var(--surface-raised);color:var(--text);font:14px/1.2 var(--font-body,system-ui,sans-serif);
   cursor:pointer;animation:brogue-chip-in .18s ease-out both}
-.brogue-chip__icon{color:#e0aa4a;font-weight:700}
-.brogue-chip__title{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
-.brogue-chip__read{flex:none;padding:6px 12px;border-radius:999px;background:#e0aa4a;color:#1a1308;font-weight:700;font-size:13px}
+.brogue-chip__icon{color:var(--accent);font-weight:700}
+.brogue-chip__title{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:var(--font-mono,ui-monospace,Menlo,Consolas,monospace);font-size:13px}
+.brogue-chip__read{flex:none;padding:6px 12px;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:13px}
 .brogue-chip[hidden]{display:none}
 @keyframes brogue-chip-in{from{opacity:0;transform:translate(-50%,-6px)}}
 @media (prefers-reduced-motion:reduce){.brogue-chip{animation:none}}
-.brogue-reader{width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100dvh - 1.5rem);padding:0;border:1px solid rgba(224,170,74,.35);
-  border-radius:16px;background:#16130f;color:#ece3cf;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+.brogue-reader{width:min(40rem,calc(100vw - 1.5rem));max-height:calc(100dvh - 1.5rem);padding:0;border:1px solid var(--line-strong);
+  border-radius:0;background:var(--surface);color:var(--text)}
 .brogue-reader[open]{display:flex;flex-direction:column}
-.brogue-reader::backdrop{background:rgba(0,0,0,.55)}
+.brogue-reader::backdrop{background:rgb(0 0 0 / .55)}
 .brogue-reader__bar{display:flex;justify-content:flex-end;padding:8px 8px 0}
-.brogue-reader__close{min-width:44px;min-height:44px;border-radius:999px;border:1px solid rgba(236,227,207,.18);background:#1e1a15;
-  color:#ece3cf;font-size:20px;line-height:1;cursor:pointer}
+.brogue-reader__close{min-width:44px;min-height:44px;border-radius:0;border:1px solid var(--line-strong);background:var(--surface-raised);
+  color:var(--text);font-size:20px;line-height:1;cursor:pointer}
 .brogue-reader__body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
   padding:0 22px 22px;touch-action:pan-y;
   /* Soft shadows at the top/bottom edge appear only when there is more text to scroll to. */
-  background:linear-gradient(#16130f 30%,rgba(22,19,15,0)) center top,linear-gradient(rgba(22,19,15,0),#16130f 70%) center bottom,
-    radial-gradient(farthest-side at 50% 0,rgba(0,0,0,.6),rgba(0,0,0,0)) center top,
-    radial-gradient(farthest-side at 50% 100%,rgba(0,0,0,.6),rgba(0,0,0,0)) center bottom;
+  background:linear-gradient(var(--surface) 30%,transparent) center top,linear-gradient(transparent,var(--surface) 70%) center bottom,
+    radial-gradient(farthest-side at 50% 0,rgb(0 0 0 / .6),transparent) center top,
+    radial-gradient(farthest-side at 50% 100%,rgb(0 0 0 / .6),transparent) center bottom;
   background-repeat:no-repeat;background-size:100% 36px,100% 36px,100% 14px,100% 14px;
-  background-attachment:local,local,scroll,scroll;background-color:#16130f;
-  font:clamp(16px,2.3vmin + 8px,19px)/1.55 ui-monospace,Menlo,Consolas,monospace}
+  background-attachment:local,local,scroll,scroll;background-color:var(--surface);
+  font:clamp(16px,2.3vmin + 8px,19px)/1.55 var(--font-mono,ui-monospace,Menlo,Consolas,monospace)}
 .brogue-reader__body p{margin:0 0 .8em}
 .brogue-reader__body p:first-child{font-weight:700}
 `;

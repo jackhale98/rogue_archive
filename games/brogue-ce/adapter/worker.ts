@@ -67,6 +67,8 @@ let exited = false;
 const queue: BrogueEventTuple[] = [];
 let wake: (() => void) | null = null;
 let modifiers = { shift: false, ctrl: false };
+/** The file the player chose in the page's list, for Brogue's next file question. */
+let chosenFile: string | null = null;
 
 // Flush requests from the host: queued until the game reaches a safe point.
 let pendingFlushIds: number[] = [];
@@ -286,6 +288,14 @@ async function init(message: Extract<ToWorker, { type: 'init' }>): Promise<void>
       archive.position = position;
       if (entries.length > 0 || cleared) post({ type: 'messages', reset: cleared, entries });
     },
+    raScreen(json: string | null) {
+      post({ type: 'screen', json });
+    },
+    raTakeChosenFile(): string | null {
+      const path = chosenFile;
+      chosenFile = null;
+      return path && mod?.FS.analyzePath(`${SAVE_DIR}/${path}`).exists ? path : null;
+    },
     raGraphicsModeChanged(mode: number) {
       post({ type: 'graphics-mode', mode });
     },
@@ -352,6 +362,19 @@ function listSaveFiles(): SaveFile[] {
     files.push({ path: name, bytes: FS.readFile(path), modifiedAt: mtime });
   }
   return files;
+}
+
+/** Enough of a save to describe it (Recordings.c RECORDING_HEADER_LENGTH). */
+const HEADER_BYTES = 36;
+
+function listSaves(): void {
+  if (!mod) return;
+  const files = listSaveFiles().map(({ path, bytes, modifiedAt }) => ({
+    path,
+    modifiedAt,
+    header: bytes.slice(0, HEADER_BYTES),
+  }));
+  post({ type: 'saves', files });
 }
 
 let internalFlushId = 0;
@@ -431,6 +454,12 @@ scope.onmessage = (event: MessageEvent<ToWorker>) => {
       break;
     case 'import':
       void importFiles(message.id, message.files);
+      break;
+    case 'choose-file':
+      chosenFile = message.path;
+      break;
+    case 'list-saves':
+      listSaves();
       break;
   }
 };

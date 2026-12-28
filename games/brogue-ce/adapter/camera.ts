@@ -36,8 +36,13 @@ function isLetter(sprite: number): boolean {
  * Bounding box (screen cells) of text drawn over the dungeon map, or null.
  * Text glyphs are ASCII sprites in every display mode, while map features in
  * tiles mode are sprites >= 256, so this works in text, tiles and hybrid modes.
+ * Text is looked for on the map, up to `limitX`, and followed left to `startX`.
  */
-export function findTextOverlay(cells: Uint8Array, limitX = MAP_ORIGIN_X + DCOLS - 1): Rect | null {
+export function findTextOverlay(
+  cells: Uint8Array,
+  limitX = MAP_ORIGIN_X + DCOLS - 1,
+  startX = MAP_ORIGIN_X,
+): Rect | null {
   const spriteAt = (x: number, y: number) => {
     const offset = (y * COLS + x) * CELL_BYTES;
     return cells[offset]! | (cells[offset + 1]! << 8);
@@ -51,8 +56,7 @@ export function findTextOverlay(cells: Uint8Array, limitX = MAP_ORIGIN_X + DCOLS
   /** Grows [from, to] over neighbouring text, allowing single spaces between words. */
   const extend = (y: number, from: number, to: number): [number, number] => {
     let left = from;
-    while (left - 1 >= mapLeft && (isText(left - 1, y) || (left - 2 >= mapLeft && isText(left - 2, y))))
-      left--;
+    while (left - 1 >= startX && (isText(left - 1, y) || (left - 2 >= startX && isText(left - 2, y)))) left--;
     let right = to;
     while (right + 1 <= mapRight && (isText(right + 1, y) || (right + 2 <= mapRight && isText(right + 2, y))))
       right++;
@@ -83,7 +87,7 @@ export function findTextOverlay(cells: Uint8Array, limitX = MAP_ORIGIN_X + DCOLS
     }
   }
   if (words < MIN_WORDS) return null;
-  const x0 = Math.max(mapLeft, minX - OVERLAY_PADDING);
+  const x0 = Math.max(startX, minX - OVERLAY_PADDING);
   const y0 = Math.max(MAP_ORIGIN_Y, minY - OVERLAY_PADDING);
   const x1 = Math.min(mapRight, maxX + OVERLAY_PADDING);
   const y1 = Math.min(MAP_ORIGIN_Y + DROWS - 1, maxY + OVERLAY_PADDING);
@@ -166,7 +170,7 @@ export function inventoryColumn(cells: Uint8Array): number | null {
     }
   }
   let best: number | null = null;
-  let bestCount = 2; // at least three entries
+  let bestCount = 0;
   for (const [x, count] of counts) {
     if (count > bestCount) {
       best = x;
@@ -195,36 +199,4 @@ export function findItemDetails(cells: Uint8Array): Rect | null {
   // into the message rows (views.ts sheetSource extends boxes touching them).
   const y = Math.max(text.y, MAP_ORIGIN_Y + 1);
   return { x, y, width: column - 1 - x, height: text.y + text.height - y };
-}
-
-/** The details panel's action buttons (IO.c printCarriedItemDetails), as command ids. */
-const ITEM_ACTIONS: Record<string, string> = {
-  apply: 'apply',
-  equip: 'equip',
-  remove: 'unequip',
-  drop: 'drop',
-  throw: 'throw',
-  call: 'call',
-  Relabel: 'relabel',
-};
-
-export function itemActions(cells: Uint8Array, box: Rect): string[] {
-  const actions: string[] = [];
-  for (let y = box.y; y < box.y + box.height; y++) {
-    let line = '';
-    for (let x = box.x; x < box.x + box.width; x++) {
-      const offset = (y * COLS + x) * CELL_BYTES;
-      const sprite = cells[offset]! | (cells[offset + 1]! << 8);
-      line += sprite >= 32 && sprite < 127 ? String.fromCharCode(sprite) : ' ';
-    }
-    // A row of buttons: every word on it is an action (description text never
-    // is). The panel is translucent, so map glyphs show through the gaps
-    // between buttons ("drop  #  remove"); only words of three or more letters
-    // count (glyphs are symbols or single letters, every action is longer).
-    const words = line.match(/[A-Za-z]{3,}/g) ?? [];
-    if (words.length > 0 && words.every((word) => word in ITEM_ACTIONS)) {
-      for (const word of words) actions.push(ITEM_ACTIONS[word]!);
-    }
-  }
-  return actions;
 }

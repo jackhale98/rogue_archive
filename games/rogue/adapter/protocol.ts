@@ -20,6 +20,8 @@ export type ToWorker =
   | { type: 'start'; name: string; restore: boolean }
   /** Key codes for the game (ASCII and control codes, as Rogue reads them). */
   | { type: 'keys'; keys: number[] }
+  /** Whether the page shows Rogue's lists and texts itself; else Rogue draws them. */
+  | { type: 'sheets'; on: boolean }
   | { type: 'flush'; id: number }
   | { type: 'export'; id: number }
   | { type: 'import'; id: number; files: SaveFile[] };
@@ -38,6 +40,8 @@ export type FromWorker =
       /** Read-only game state; see adapter/state.ts for the field order. */
       state: Int32Array;
     }
+  /** What Rogue waits for now, before its frame (JSON of adapter/screens.ts RogueScreen). */
+  | { type: 'screen'; json: string }
   /**
    * The game ended (Rogue exits after saving, dying or quitting); a fresh
    * process is ready. `scores`: the top ten Rogue printed as it ended, if it did.

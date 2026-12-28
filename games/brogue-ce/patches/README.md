@@ -1,6 +1,6 @@
 # Brogue CE patches
 
-**None.** The port compiles pinned upstream source unmodified and adds `port/rogue-archive-platform.c`.
+**None.** The port compiles pinned upstream source unmodified and adds the C files in `port/`.
 
 If a patch ever becomes necessary:
 

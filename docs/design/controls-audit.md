@@ -25,6 +25,8 @@ Done in the follow-up (new read-only fields `ST_ON_STAIRS`, `ST_AMULET`, `ST_HUN
 
 Done later: per-item actions in the inventory. A tapped line offers the item's actions; one sends Space (Rogue's lists take only Space), the command, and answers the item prompt with the letter when it comes.
 
+Done in the December 2026 audit: the engine now says what it is waiting for (`port/rogue-archive.c`), so contexts no longer depend on the text on the screen, and its questions, lists and options are dialogs. An item's actions come from its class (a slime-mold is food, whatever it is called). Rest, Run and a throw down a line of sight have buttons; Eat needs food in the pack; the game is kept when the page goes away. The table of docks is in [mobile-play.md](mobile-play.md).
+
 ## Brogue CE
 
 Done (November 2026): all of the list below. Read-only `ST_*` fields for danger, rethrow, food letter and playback; danger and quiet docks; Long search; Go ↓/↑; playback dock; touch commands in the key coverage.
@@ -36,6 +38,12 @@ Done (November 2026): all of the list below. Read-only `ST_*` fields for danger,
 - **Recording playback** (`ST_PLAYBACK` already parsed, unused): Pause, slower/faster, seek, levels, omniscience.
 - Labels from prompt text: "Throw" vs "Zap" on the targeting dock.
 - Add touch commands to the key-coverage check, as the other ports do.
+
+Added December 2026, all from the engine's own state (`port/rogue-archive-screens.c`):
+
+- Every wait has its own controls: help, discoveries, feats and the message archive no longer show the map buttons; a scroll that insists on an item has no Back; questions name their answers and highlight the safe one.
+- Menus, questions, pages and the end of a game are dialogs on phones (Menus: *Large on phones*).
+- On the map: status effects beside the health bar; the stairs only when known, up with the Amulet; Search or Rest instead of Explore when Brogue would refuse (dark, confused, trapped) or has nothing to explore; Long search when no way on is known; Free ⟨captive⟩; Use key; Throw a harmful potion; Swap back to the last weapon by name.
 
 ## Dungeon Crawl Stone Soup
 
@@ -74,7 +82,7 @@ Done (December 2026): the moments where the site itself lacked a button. Back mi
 
 ## Where the engines don't give enough context
 
-- **Brogue:** the targeting cursor and the pending item verb are local to their functions; only on-screen prompt text tells them apart. No "level explored" flag (message text only). No "last applied item" for "zap again".
+- **Brogue:** the pending verb while aiming (throw or zap) is local to its function; only the prompt text tells them apart. No "last applied item" for "zap again". Since December 2026 the port reports the rest itself through wrappers around Brogue's functions (`rogue-archive-screens.c`): the open menu, question or page, and whether anything is left to explore.
 - **DCSS:** known spells and abilities only inside their menus; background not sent; why travel or rest stopped (message text only); rune count only on the `}` screen.
 - **Sil-Q:** whether an unidentified potion or herb heals; whether a monster is worth fighting; whether an adjacent door is locked (known to the game, maybe not to the player).
 - **Rogue:** secret doors, unseen monsters, wand charges and item identities are hidden by design.

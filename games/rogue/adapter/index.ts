@@ -5,8 +5,12 @@
  * Rogue runs in a Web Worker on a small curses (port/curses-web.c) that sends
  * its 80x24 screen on each refresh. The screen is drawn with the shared
  * terminal renderer (@rogue-archive/term-view): whole on desktop; on phones
- * the map is zoomed and follows the hero, lists drawn over the map are
- * lifted into a large sheet, and the status line becomes a band.
+ * the map is zoomed and follows the hero, and the status line becomes a band.
+ *
+ * At every wait the port also describes what Rogue is asking or showing
+ * (port/rogue-archive.c, screens.ts). From that come the dock and, on phones
+ * (or when chosen), native dialogs for the pack, item questions, options,
+ * names, discoveries, help and the ends of the game.
  *
  * Rogue never asks who you are: as on a terminal, the name and savefile are
  * its options, and continuing a game restarts it with the savefile. A start
@@ -15,8 +19,10 @@
  */
 import {
   GAME_API_VERSION,
+  SHEET_SETTING,
   SHELL_COMMAND,
   waitUntil,
+  wantsSheets,
   type GameAdapter,
   type GameExitPrompt,
   type GameHost,
@@ -57,18 +63,30 @@ import {
   type RunMode,
 } from './input.ts';
 import type { FromWorker, SavedGame, ToWorker } from './protocol.ts';
+import {
+  answerSheet,
+  contextOf,
+  itemUses,
+  onlyOnPage,
+  sheetFor,
+  type PackItem,
+  type RogueScreen,
+  type SheetResult,
+  type SheetView,
+} from './screens.ts';
 import { loadTiles, type TileSet, type TileStyle } from './tiles.ts';
 import {
   MESSAGE_ROW,
   STATUS_ROW,
-  detectContext,
   heroCell,
   listBox,
   mapOverlay,
   mapLeads,
   mapRect,
+  mapSymbols,
   parseState,
-  screenChoices,
+  statusParts,
+  writtenBox,
   type MapLeads,
   type RogueState,
 } from './state.ts';
@@ -79,6 +97,8 @@ const BUSY_DELAY_MS = 350;
 /** How long after its last key an item action still answers the item prompt. */
 const USE_ANSWER_MS = 5000;
 const DEFAULT_MAP_CELL_CSS = 20;
+/** Rogue's questions on the message line ("Which direction?", "Which object do you want to eat? (* for list):"). */
+const QUESTION = /[?:]$|\(\* for \w+\)$/;
 /** Rogue is monochrome: normal text, and standout (reverse video). */
 const PALETTE = ['#e6e1d3', '#e6e1d3'];
 const STANDOUT = 1;
@@ -91,12 +111,14 @@ export interface RogueDebugState {
   /** The tile style drawn when tiled ('tiles' or 'one-bit'), else null. */
   tileStyle: TileStyle | null;
   state: RogueState | null;
+  /** What Rogue is asking or showing, and its data (the pack on the map). */
+  screen: RogueScreen | null;
   /** Monsters next to the hero and an aquator in sight, as the map dock reads them. */
   leads: MapLeads | null;
   /** The latched run toggle ('run' or 'run-ctrl'), if any. */
   run: RunMode | false;
   /** The inventory line picked for its actions. */
-  picked: { letter: string; text: string } | null;
+  picked: { letter: string; text: string; uses: readonly string[] } | null;
   saves: string[];
   screenText(): string;
   rowText(y: number): string;
@@ -107,6 +129,12 @@ export interface RogueDebugState {
 /** The Display setting's value. */
 function displayOf(value: unknown): 'text' | TileStyle {
   return value === 'tiles' || value === 'one-bit' ? value : 'text';
+}
+
+/** What to throw at a monster down the line: what the bow in hand shoots, else made to be thrown. */
+function bestMissile(pack: readonly PackItem[]): PackItem | null {
+  const missiles = pack.filter((item) => item.missile && !item.used);
+  return missiles.find((item) => item.shot) ?? missiles.find((item) => !item.needsBow) ?? null;
 }
 
 function findFile(files: RuntimeFile[], path: string): RuntimeFile {
@@ -130,6 +158,7 @@ class RogueAdapter implements GameAdapter {
   readonly commands = ROGUE_COMMANDS;
   readonly touchLayout = ROGUE_TOUCH_LAYOUT;
   readonly settings: readonly GameSettingDescriptor[] = [
+    SHEET_SETTING,
     {
       key: 'display',
       label: 'Display',
@@ -157,7 +186,7 @@ class RogueAdapter implements GameAdapter {
     },
   ];
   readonly resumeHint =
-    'Rogue saves only when you press S (and keeps no save while you play, like the original). Continue a saved game from the start screen.';
+    'Your game is kept when you leave or the page closes: continue it from the start screen. S saves and stops playing, as in the original.';
 
   #host: GameHost | null = null;
   #worker: Worker | null = null;
@@ -167,6 +196,15 @@ class RogueAdapter implements GameAdapter {
   #grid: Grid | null = null;
   #state: RogueState | null = null;
   #context: RogueContext | null = null;
+  /** What Rogue waits for now, and the last map prompt (the pack, effects). */
+  #screen: RogueScreen | null = null;
+  #situation: Extract<RogueScreen, { kind: 'map' }> | null = null;
+  /** The Menus setting, whether Rogue's lists and questions are dialogs now, and the one on show. */
+  #menus: unknown = SHEET_SETTING.default;
+  #sheets = false;
+  #sheetId: string | null = null;
+  #sheetSignature = '';
+  #view: SheetView | null = null;
   #playing = false;
   #name = '';
   #defaultName = '';
@@ -197,17 +235,16 @@ class RogueAdapter implements GameAdapter {
   #lastMessage = '';
   /** --More--: continue automatically (the message is logged first), or wait as the original. */
   #autoMore = true;
-  /** The list on screen was opened from an item prompt, so its items answer it. */
-  #listFromPrompt = false;
   /** The inventory line tapped in a plain list: the dock offers its actions. */
-  #picked: { letter: string; text: string } | null = null;
+  #picked: { letter: string; text: string; uses: readonly string[] } | null = null;
   /**
    * An item action from the inventory: the letter that answers the command's
    * "which object?" prompt when it comes (Throw asks for the direction
-   * first). Kept until then, for a few seconds after the last key, or until
-   * the player does anything but answer a direction.
+   * first), or the hand a ring is taken off. Kept until then, for a few
+   * seconds after the last key, or until the player does anything but answer
+   * a direction.
    */
-  #useLetter: { code: number; at: number } | null = null;
+  #useLetter: { code: number; at: number; for: 'item' | 'hand' } | null = null;
   #cleanup: (() => void)[] = [];
   readonly debug: RogueDebugState;
 
@@ -219,6 +256,7 @@ class RogueAdapter implements GameAdapter {
       tiled: false,
       tileStyle: null,
       state: null,
+      screen: null,
       leads: null,
       run: false,
       picked: null,
@@ -244,6 +282,7 @@ class RogueAdapter implements GameAdapter {
     this.#defaultName = String(options.settings.lastName ?? '');
     this.#display = displayOf(options.settings.display);
     this.#autoMore = options.settings.more !== 'wait';
+    this.#menus = options.settings[SHEET_SETTING.key];
     this.#runtimeFiles = runtime.files;
     this.#runtimeBaseUrl = runtimeBaseUrl;
 
@@ -273,6 +312,7 @@ class RogueAdapter implements GameAdapter {
     this.#post({ type: 'init', glue: verified('rogue.mjs'), wasm: verified('rogue.wasm') });
     await ready;
     if (signal.aborted) return;
+    this.#chooseSheets();
 
     const renderer = new TermRenderer(options.mount, {
       inverse: (color) => color === STANDOUT,
@@ -319,11 +359,16 @@ class RogueAdapter implements GameAdapter {
     return this.#display === 'text' ? null : (this.#tiles.get(this.#display) ?? null);
   }
 
-  /** Whether the map is drawn with tiles now (chosen, loaded, in a game, no list over it). */
+  /** Whether the map is drawn with tiles now (chosen, loaded, in a game, no page of text over it). */
   #tiled(): boolean {
-    const grid = this.#grid;
-    if (!this.#tileSet() || !grid || !this.#state?.inGame) return false;
-    return this.#context === 'map' || !(listBox(grid) ?? mapOverlay(grid));
+    return Boolean(this.#tileSet() && this.#grid && this.#state?.inGame && !this.#page());
+  }
+
+  /** Whether the screen is a page of text (a list, help, the options, the end) rather than the map. */
+  #page(): boolean {
+    const kind = this.#screen?.kind;
+    if (kind === 'end' || kind === 'won') return true;
+    return Boolean(this.#state?.overlay) && kind !== 'overlay';
   }
 
   #tileFor(code: number, _x: number, y: number, view: string): readonly CanvasImageSource[] | null {
@@ -345,7 +390,7 @@ class RogueAdapter implements GameAdapter {
     this.#start ??= new StartScreen(mount, {
       title: 'Rogue',
       subtitle: 'Exploring the Dungeons of Doom · 5.4.4',
-      hint: 'Rogue saves only when you press S, and a saved game is removed when you continue it, as in the original.',
+      hint: 'Your game is kept when you leave. A saved game is used up when you continue it, and death is final, as in the original.',
       defaultName: this.#defaultName,
       onNew: (name) => this.#launch(name, false),
       onContinue: (name) => this.#launch(name, true),
@@ -366,6 +411,8 @@ class RogueAdapter implements GameAdapter {
     this.#run = false;
     this.debug.run = false;
     this.#autoList = false;
+    this.#screen = this.debug.screen = null;
+    this.#situation = null;
     this.#host?.emit({ type: 'setting-changed', key: 'lastName', value: name });
     this.#post({ type: 'start', name, restore });
     this.#renderer?.canvas.focus({ preventScroll: true });
@@ -378,9 +425,27 @@ class RogueAdapter implements GameAdapter {
       if (this.#context === 'direction') this.#useLetter.at = Date.now();
       else this.#useLetter = null;
     }
+    if (input.type === 'sheet') {
+      const screen = this.#screen;
+      if (!screen || input.sheetId !== this.#sheetId) return;
+      this.#answer(answerSheet(screen, this.#view, input.answer));
+      return;
+    }
     if (input.type === 'key') {
       const keys = keyToRogue(input);
       if (!keys) return;
+      // A letter in the pack's dialog picks that item (Rogue is not reading letters there).
+      if (this.#sheetId && this.#screen?.kind === 'inventory' && !input.modifiers.ctrl && keys[0]! > 32) {
+        const letter = String.fromCharCode(keys[0]!);
+        const { pack, serial } = this.#screen;
+        if (this.#view?.serial === serial && this.#view.picked) {
+          const item = pack.find((candidate) => candidate.key === this.#view?.picked);
+          const command = item && itemUses(item).find((id) => findCommand(id)?.shortcut === letter);
+          if (command) this.#answer(answerSheet(this.#screen, this.#view, { type: 'action', id: command }));
+        } else if (pack.some((item) => item.key === letter))
+          this.#answer(answerSheet(this.#screen, this.#view, { type: 'item', id: letter }));
+        return;
+      }
       const directionKey = isDirectionKey(input);
       if (!directionKey && keys[0] !== 32) this.#unlatchRun();
       this.#send(continueFirst(this.#context, keys, { directionKey }));
@@ -397,16 +462,12 @@ class RogueAdapter implements GameAdapter {
       this.#choose(input.commandId.charCodeAt(CHOOSE.length));
       return;
     }
-    // An item's action from the inventory: close the list (Rogue's lists take
-    // only Space), give the command, and answer its item prompt with the letter.
+    // An item's action from the inventory Rogue drew: close the list (Rogue's
+    // lists take only Space), give the command, and answer its item prompt.
     if (input.commandId.startsWith(USE)) {
-      const [id, letter] = input.commandId.slice(USE.length).split(':');
-      const command = findCommand(id ?? '');
-      if (!command || !letter) return;
-      this.#unlatchRun();
-      this.#picked = null;
-      this.#useLetter = { code: letter.charCodeAt(0), at: Date.now() };
-      this.#send([32, ...command.keys]);
+      const [command, letter] = input.commandId.slice(USE.length).split(':');
+      const item = this.#pack().find((candidate) => candidate.key === letter);
+      if (command && item) this.#answer({ keys: [32], use: { command, item } });
       return;
     }
     if (input.commandId === 'run' || input.commandId === 'run-ctrl') {
@@ -417,8 +478,9 @@ class RogueAdapter implements GameAdapter {
     const directed = directedKeys(input.commandId);
     if (directed) {
       this.#unlatchRun();
-      this.#autoList = this.#context === 'map';
-      this.#send(directed);
+      if (directed.item) this.#useLetter = { code: directed.item.charCodeAt(0), at: Date.now(), for: 'item' };
+      else this.#autoList = this.#context === 'map';
+      this.#send(directed.keys);
       return;
     }
     const command = findCommand(input.commandId);
@@ -442,6 +504,62 @@ class RogueAdapter implements GameAdapter {
     this.#send(continueFirst(this.#context, command.keys, { commandId: command.id }));
   }
 
+  /** The pack as Rogue last described it. */
+  #pack(): readonly PackItem[] {
+    const screen = this.#screen;
+    return (screen && 'pack' in screen ? screen.pack : this.#situation?.pack) ?? [];
+  }
+
+  /** What a dialog's answer means: keys for Rogue (and an item command to go with them), or another view of it. */
+  #answer(result: SheetResult): void {
+    if (!result) return;
+    if ('view' in result) {
+      this.#view = result.view;
+      this.#publishSheet();
+      return;
+    }
+    this.#view = null;
+    if (!result.use) {
+      this.#send(result.keys);
+      return;
+    }
+    const { command, item } = result.use;
+    const keys = findCommand(command)?.keys;
+    if (!keys) return;
+    this.#unlatchRun();
+    this.#picked = null;
+    if (command === 'remove-ring')
+      this.#useLetter = { code: item.used === 'left' ? 108 : 114, at: Date.now(), for: 'hand' };
+    else if (command !== 'take-off')
+      this.#useLetter = { code: item.key.charCodeAt(0), at: Date.now(), for: 'item' };
+    this.#send([...result.keys, ...keys]);
+  }
+
+  /** Whether Rogue's own lists and questions are shown as dialogs (the Menus setting, the screen's size). */
+  #chooseSheets(): void {
+    const wanted = wantsSheets(this.#menus, this.#presentation?.compact ?? false);
+    if (wanted === this.#sheets) return;
+    this.#sheets = wanted;
+    this.#post({ type: 'sheets', on: wanted });
+    // A list only the dialog shows is closed: Rogue has not drawn it.
+    if (!wanted && this.#sheetId && this.#screen && onlyOnPage(this.#screen.kind)) this.#send([27]);
+    this.#publishSheet();
+  }
+
+  /** Shows, updates or closes the dialog for what Rogue is waiting for. */
+  #publishSheet(): void {
+    const screen = this.#screen;
+    const grid = this.#grid;
+    const waiting = this.#playing && this.#state?.waiting;
+    const sheet =
+      this.#sheets && waiting && screen && grid ? sheetFor(screen, this.#view, mapSymbols(grid)) : null;
+    const signature = JSON.stringify(sheet);
+    if (signature === this.#sheetSignature) return;
+    this.#sheetSignature = signature;
+    this.#sheetId = sheet?.id ?? null;
+    this.#host?.emit({ type: 'sheet', sheet });
+  }
+
   #setRun(run: RunMode | false): void {
     this.#run = run;
     this.debug.run = run;
@@ -458,19 +576,21 @@ class RogueAdapter implements GameAdapter {
   }
 
   exitPrompt(): GameExitPrompt | null {
-    // Nothing to keep at the start screen or on the tombstone and scores.
+    // Nothing to keep at the start screen or once the game has ended.
     if (!this.#playing || !this.#state?.inGame || this.#context === 'enter') return null;
     return {
-      message:
-        'Rogue keeps no save while you play: leave without saving and this game is over, as in the original. Save and leave keeps it, to continue from the start screen.',
-      options: [
-        { id: 'save', label: 'Save and leave', primary: true },
-        { id: 'leave', label: 'Leave without saving', destructive: true },
-      ],
+      message: 'Your game is kept: continue it from the start screen.',
+      options: [{ id: 'save', label: 'Save and leave', primary: true }],
+      // persist() writes the game in progress, and exports include it.
+      saved: true,
     };
   }
 
-  /** Save and leave: Rogue's own save (`S`, then `y`), which ends the game at the start screen. */
+  /**
+   * Save and leave: Rogue's own save (`S`, then `y`), which ends the game at
+   * the start screen. If Rogue won't take a command now (it insists on an
+   * answer), the copy persist() keeps of the last command does as well.
+   */
   async exitWith(optionId: string): Promise<void> {
     if (optionId !== 'save') return;
     // Back to the map first: close --More--, lists and questions.
@@ -478,14 +598,16 @@ class RogueAdapter implements GameAdapter {
       if (this.#context !== 'busy')
         this.#send([this.#context === 'more' || this.#context === 'menu' ? 32 : 27]);
       await new Promise((resolve) => setTimeout(resolve, 200));
+      if (!this.#playing) return;
     }
-    if (this.#context !== 'map') throw new Error('Rogue is not ready for a command.');
+    if (this.#context !== 'map') return;
     this.#send(['S'.charCodeAt(0)]);
     await waitUntil(() => this.#context === 'yesno', 5000, "Rogue's save question");
     this.#send(['y'.charCodeAt(0)]);
     await waitUntil(() => !this.#playing, 15_000, 'Saving');
   }
 
+  /** Rogue writes the game in progress (as it was at the last command), and everything goes to storage. */
   async persist(): Promise<void> {
     if (!this.#worker) return;
     const reply = await this.#request<'flushed'>((id) => ({ type: 'flush', id }), FLUSH_TIMEOUT_MS);
@@ -499,6 +621,7 @@ class RogueAdapter implements GameAdapter {
 
   setPresentation(presentation: Presentation): void {
     this.#presentation = presentation;
+    this.#chooseSheets();
     this.#layout();
   }
 
@@ -506,6 +629,11 @@ class RogueAdapter implements GameAdapter {
     if (key === 'more') {
       this.#autoMore = value !== 'wait';
       if (this.#autoMore && this.#context === 'more') this.#send([32]);
+      return;
+    }
+    if (key === SHEET_SETTING.key) {
+      this.#menus = value;
+      this.#chooseSheets();
       return;
     }
     if (key !== 'display') return;
@@ -596,6 +724,12 @@ class RogueAdapter implements GameAdapter {
       case 'ready':
         this.#setSaves(message.saves);
         break;
+      case 'screen': {
+        const screen = JSON.parse(message.json) as RogueScreen;
+        this.#screen = this.debug.screen = screen;
+        if (screen.kind === 'map') this.#situation = screen;
+        break;
+      }
       case 'frame': {
         const grid: Grid = {
           cols: message.cols,
@@ -613,6 +747,7 @@ class RogueAdapter implements GameAdapter {
         this.#renderer?.setGrid(grid);
         this.#logMessage(grid);
         this.#publishContext();
+        this.#publishSheet();
         this.#layout();
         // Each frame is a new screen: at most one Space per --More-- shown.
         if (this.#autoMore && this.#context === 'more' && this.#state.waiting) this.#send([32]);
@@ -620,8 +755,12 @@ class RogueAdapter implements GameAdapter {
       }
       case 'exit': {
         this.#setSaves(message.saves);
+        this.#playing = false;
         this.#grid = null;
         this.#state = null;
+        this.#screen = this.debug.screen = null;
+        this.#situation = null;
+        this.#publishSheet();
         this.#renderer?.setGrid({ cols: 80, rows: 24, cells: new Uint8Array(80 * 24 * 2) });
         this.#setBand(null);
         const notice = message.saved
@@ -664,6 +803,8 @@ class RogueAdapter implements GameAdapter {
     const text = rowText(grid, MESSAGE_ROW)
       .replace(/--More--/g, '')
       .trim();
+    // Questions are not news ("Which object do you want to quaff? (* for list):").
+    if (QUESTION.test(text)) return;
     if (!text || text === this.#lastMessage || !this.#state?.inGame) {
       if (!text) this.#lastMessage = '';
       return;
@@ -685,7 +826,7 @@ class RogueAdapter implements GameAdapter {
     const grid = this.#grid;
     const state = this.#state;
     if (!grid || !state) return;
-    const context = detectContext(grid, state);
+    const context = contextOf(this.#screen, state.waiting, state.overlay);
     clearTimeout(this.#busyTimer);
     if (context === 'busy' && !force) {
       this.#busyTimer = setTimeout(() => this.#emitContext('busy'), BUSY_DELAY_MS);
@@ -695,14 +836,10 @@ class RogueAdapter implements GameAdapter {
   }
 
   #emitContext(context: RogueContext): void {
-    // A list opened from an item prompt can be chosen from; any other list
-    // (the inventory, Discoveries) is only read.
-    if (context === 'menu') this.#listFromPrompt ||= this.#context === 'item';
-    else if (context !== 'busy') this.#listFromPrompt = false;
     if (context !== 'menu') this.#picked = this.debug.picked = null;
-    // An item action from the inventory answers its "which object?" prompt.
+    // An item action from the inventory answers its "which object?" (or "which hand?").
     const use = this.#useLetter;
-    if (use && context === 'item') {
+    if (use && context === use.for) {
       this.#useLetter = null;
       if (Date.now() - use.at < USE_ANSWER_MS) {
         this.#context = context;
@@ -715,19 +852,18 @@ class RogueAdapter implements GameAdapter {
     this.debug.context = context;
     // A touch command that asks for an item ("Eat", "Throw ↖E") shows the
     // list at once (`*`, as the prompt offers); its lines then answer it.
-    // (Throw asks for the direction first.)
+    // (Throw asks for the direction first.) A dialog lists them itself.
     if (context !== 'busy' && context !== 'more' && context !== 'direction' && this.#autoList) {
       this.#autoList = false;
-      if (context === 'item') {
+      if (context === 'item' && !this.#sheets) {
         this.#send([42]);
         return;
       }
     }
     const state = this.#state;
     const grid = this.#grid;
-    const choosable = context === 'item' || (context === 'menu' && this.#listFromPrompt);
-    const list = grid && choosable ? listBox(grid) : null;
-    const choices = grid && list ? screenChoices(grid, list) : [];
+    const screen = this.#screen;
+    const situation = this.#situation;
     const leads = grid && state && context === 'map' ? mapLeads(grid, state) : null;
     this.debug.leads = leads;
     const layout = controlsFor(
@@ -739,13 +875,20 @@ class RogueAdapter implements GameAdapter {
         onStairs: state?.onStairs,
         amulet: state?.amulet,
         hunger: state?.hunger,
+        food: situation?.pack.some((item) => item.type === ':'),
         under: Boolean(state?.under),
         armor: state?.armor,
+        floating: situation?.floating,
         adjacent: leads?.adjacent,
+        inLine: leads?.inLine,
+        monsters: leads?.monsters,
+        missile: situation ? bestMissile(situation.pack) : null,
+        wand: situation?.pack.some((item) => item.type === '/'),
         aquator: leads?.aquator,
-        picked: context === 'menu' && !this.#listFromPrompt ? this.#picked : null,
+        picked: context === 'menu' ? this.#picked : null,
+        asking: screen?.kind === 'options' ? screen.asking : undefined,
       },
-      choices,
+      this.#choices(context),
     );
     const signature = JSON.stringify([context, layout]);
     if (signature === this.#layoutSignature) return;
@@ -755,6 +898,22 @@ class RogueAdapter implements GameAdapter {
       type: 'input-context',
       context: { textEntry: context === 'text' || context === 'start', mode: context },
     });
+  }
+
+  /** Lettered answers for the dock: the items that fit the prompt, the symbols on the map. */
+  #choices(context: RogueContext): { key: string; label: string }[] {
+    const screen = this.#screen;
+    if (context === 'item' && screen?.kind === 'item')
+      return screen.pack.filter((item) => item.suits).map((item) => ({ key: item.key, label: item.name }));
+    if (context === 'menu' && screen?.kind === 'page' && screen.of === 'item')
+      return (screen.pack ?? [])
+        .filter((item) => item.suits)
+        .map((item) => ({ key: item.key, label: item.name }));
+    if (context === 'symbol' && screen?.kind === 'symbol' && this.#grid)
+      return mapSymbols(this.#grid)
+        .filter((symbol) => /[A-Z]/.test(symbol))
+        .map((symbol) => ({ key: symbol, label: '' }));
+    return [];
   }
 
   /** Views for the current presentation and screen. */
@@ -806,9 +965,12 @@ class RogueAdapter implements GameAdapter {
       width: Math.max(1, width - Math.round((insets.left + insets.right) * dpr)),
       height: Math.max(1, height - Math.round((band + insets.bottom) * dpr)),
     };
-    if (!state?.inGame) {
-      // The tombstone and the scores: the whole screen.
-      renderer.setViews([fittedView('screen', whole, area)]);
+    const kind = this.#screen?.kind;
+    if (!state?.inGame || kind === 'end' || kind === 'won') {
+      // The tombstone and the last words: all of what is written, as large as it
+      // goes; the dialog over it has the button for "[Press return to continue]".
+      const written = writtenBox(grid, this.#sheetId ? /^\s*\[Press return/ : undefined);
+      renderer.setViews([fittedView('screen', written ?? whole, area)]);
       return;
     }
     const map = followView(
@@ -821,8 +983,12 @@ class RogueAdapter implements GameAdapter {
       this.#tiledNow ? 1 : undefined,
     );
     const views: View[] = [map];
-    // Lists (with their "a) " labels), or other text drawn over the map.
-    const overlay = this.#context !== 'map' ? (listBox(grid) ?? mapOverlay(grid)) : null;
+    // A page of text Rogue drew: a list (perhaps over the map), or help and the options.
+    const overlay = !this.#page()
+      ? null
+      : kind === 'page'
+        ? (listBox(grid) ?? mapOverlay(grid) ?? writtenBox(grid))
+        : writtenBox(grid);
     if (overlay) {
       const margin = Math.round(8 * dpr);
       map.dim = 0.62;
@@ -862,7 +1028,7 @@ class RogueAdapter implements GameAdapter {
       const band = document.createElement('div');
       band.className = 'rogue-band';
       band.style.cssText =
-        'position:absolute;top:0;left:0;right:0;z-index:1;box-sizing:border-box;padding:6px 10px;display:grid;gap:4px;background:rgba(10,9,7,.94);border-bottom:1px solid rgba(236,227,207,.12);color:#ece3cf;font:13px/1.3 var(--font-body,system-ui,sans-serif);cursor:pointer';
+        'position:absolute;top:0;left:0;right:0;z-index:1;box-sizing:border-box;padding:6px 10px;display:grid;gap:4px;background:var(--surface);border-bottom:1px solid var(--line);color:var(--text);font:13px/1.3 var(--font-body,system-ui,sans-serif);cursor:pointer';
       band.addEventListener('click', () =>
         this.#host?.emit({ type: 'shell-command', command: SHELL_COMMAND.log }),
       );
@@ -876,30 +1042,69 @@ class RogueAdapter implements GameAdapter {
     this.#band.style.paddingTop = toolsAbove ? 'max(50px, env(safe-area-inset-top))' : '';
     this.#band.style.paddingRight = toolsAbove ? '10px' : `${reserve + 10}px`;
     const grid = this.#grid;
-    const message = grid ? rowText(grid, MESSAGE_ROW).trim() : '';
+    // A question belongs here only while Rogue asks it on the map: it stays on
+    // the message line once answered, and a dialog asks its own.
+    const line = grid ? rowText(grid, MESSAGE_ROW).trim() : '';
+    const asking = this.#context !== 'map' && (!this.#sheetId || this.#context === 'busy');
+    const message = QUESTION.test(line) && !asking ? '' : line;
     const statusLine = grid ? rowText(grid, STATUS_ROW).replace(/\s+/g, ' ').trim() : '';
     const hpFraction = state.maxHp > 0 ? Math.max(0, Math.min(1, state.hp / state.maxHp)) : 1;
-    const signature = `${statusLine}|${message}|${hpFraction}`;
+    const chips = this.#effects(state);
+    const signature = JSON.stringify([statusLine, message, hpFraction, chips]);
     if (this.#band.dataset.signature !== signature) {
       this.#band.dataset.signature = signature;
-      this.#band.replaceChildren();
       const top = document.createElement('div');
       top.style.cssText =
-        'display:flex;align-items:center;gap:8px;font-weight:600;font-variant-numeric:tabular-nums;min-width:0';
+        'display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-weight:600;font-variant-numeric:tabular-nums;min-width:0';
       const bar = document.createElement('span');
-      bar.style.cssText = `flex:none;width:48px;height:10px;border-radius:999px;background:linear-gradient(90deg,hsl(${Math.round(hpFraction * 110)} 62% 48%) ${hpFraction * 100}%,rgba(255,255,255,.1) 0)`;
+      const color =
+        hpFraction > 0.5 ? 'var(--success)' : hpFraction > 0.25 ? 'var(--accent)' : 'var(--danger)';
+      bar.style.cssText = `flex:none;width:48px;height:10px;border:1px solid var(--line-strong);background:linear-gradient(90deg,${color} ${hpFraction * 100}%,transparent 0)`;
       const text = document.createElement('span');
-      text.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px';
-      text.textContent = statusLine;
+      text.style.cssText =
+        'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;min-width:0';
+      text.textContent = statusParts(statusLine).join('  ');
+      text.style.whiteSpace = 'pre';
       top.append(bar, text);
-      const line = document.createElement('div');
-      line.style.cssText =
-        'font:12px/16px ui-monospace,Menlo,Consolas,monospace;color:#babdb6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:16px';
-      line.textContent = message;
-      this.#band.append(top, line);
-      this.#band.setAttribute('aria-label', `${statusLine}. ${message}. Open the message log`);
+      for (const { label, bad } of chips) {
+        const chip = document.createElement('span');
+        chip.className = 'rogue-chip';
+        const tone = bad ? 'var(--danger)' : 'var(--accent)';
+        chip.style.cssText = `flex:none;padding:0 6px;border:1px solid ${tone};color:${tone};font-size:12px;line-height:16px`;
+        chip.textContent = label;
+        top.append(chip);
+      }
+      const last = document.createElement('div');
+      last.style.cssText =
+        'font:12px/16px var(--font-mono,ui-monospace,Menlo,Consolas,monospace);color:var(--text-muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-height:32px';
+      last.textContent = message;
+      this.#band.replaceChildren(top, last);
+      const effects = chips.map((chip) => chip.label).join(', ');
+      this.#band.setAttribute(
+        'aria-label',
+        `${statusLine}. ${effects ? `${effects}. ` : ''}${message}. Open the message log`,
+      );
     }
     return this.#band.getBoundingClientRect().height;
+  }
+
+  /** What is wrong (or odd) with the hero now, from Rogue's own flags. */
+  #effects(state: RogueState): { label: string; bad: boolean }[] {
+    const now = this.#situation;
+    const chips: { label: string; bad: boolean }[] = [];
+    const add = (on: boolean | undefined, label: string, bad = true) => {
+      if (on) chips.push({ label, bad });
+    };
+    add(state.hunger === 1, 'Hungry', false);
+    add(state.hunger === 2, 'Weak');
+    add(state.hunger === 3, 'Fainting');
+    add(now?.held, 'Held');
+    add(now?.blind, 'Blind');
+    add(now?.confused, 'Confused');
+    add(state.hallucinating, 'Hallucinating');
+    add(now?.floating, 'Floating', false);
+    add(now?.hasted, 'Fast', false);
+    return chips;
   }
 
   /** A tap on a lettered line of a sheet chooses it ("a) ...", as Rogue's lists show). */
@@ -917,8 +1122,8 @@ class RogueAdapter implements GameAdapter {
     const line = rowText(grid, hit.y);
     let start = hit.x;
     while (start > 0 && !(line[start - 1] === ' ' && line[start - 2] === ' ')) start--;
-    const match = /^\s*([a-z])\)\s+(.*?)(?:\s{2,}|$)/.exec(line.slice(start));
-    if (match) this.#choose(match[1]!.charCodeAt(0), match[2]!);
+    const match = /^\s*([a-z])\)\s+/.exec(line.slice(start));
+    if (match) this.#choose(match[1]!.charCodeAt(0));
   }
 
   /**
@@ -926,15 +1131,22 @@ class RogueAdapter implements GameAdapter {
    * shown from an item prompt ("Quaff what? (* for list)") is closed first
    * and the letter then answers the prompt.
    */
-  #choose(letter: number, text = ''): void {
-    // In a plain list (the inventory), a line is picked: the dock offers its actions.
-    if (this.#context === 'menu' && !this.#listFromPrompt) {
-      this.#picked = { letter: String.fromCharCode(letter), text };
+  #choose(letter: number): void {
+    const screen = this.#screen;
+    if (this.#context === 'menu' && screen?.kind === 'page') {
+      if (screen.of === 'item') {
+        this.#send([32, letter]);
+        return;
+      }
+      // In a plain list (the inventory), a line is picked: the dock offers its actions.
+      const item = screen.pack?.find((candidate) => candidate.key.charCodeAt(0) === letter);
+      if (!item) return;
+      this.#picked = { letter: item.key, text: item.name, uses: itemUses(item) };
       this.debug.picked = this.#picked;
       this.#publishContext(true);
       return;
     }
-    this.#send(this.#context === 'menu' && this.#listFromPrompt ? [32, letter] : [letter]);
+    this.#send([letter]);
   }
 
   /** Long press on the map: identify the symbol there ("/" then the symbol). */

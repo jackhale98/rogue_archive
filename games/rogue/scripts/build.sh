@@ -9,7 +9,8 @@
 # 3. Compiles the sources upstream's Makefile.std lists, unchanged, with
 #    port/config.h in place of the one upstream's configure would generate,
 #    port/curses.h + curses-web.c (a small curses that hands the screen to the
-#    page) and port/platform.c (the browser's "user", for the home directory).
+#    page), port/platform.c (the browser's "user", for the home directory) and
+#    port/rogue-archive.c (what Rogue is waiting for, and the game in progress).
 # 4. Writes games/rogue/dist with runtime-manifest.json, and links the same
 #    objects for Node as the conformance harness (not deployed). Copies the
 #    tiles tiles/tiles.json names from the pinned CC0 crawl/tiles export, and
@@ -64,6 +65,18 @@ CPPFLAGS=(-I"$GAME_DIR/port" -I"$SRC" -DHAVE_CONFIG_H)
 # compilers reject it, so the dialect is pinned (and in test-engine.sh).
 CFLAGS=(-std=gnu17 -O2 -w)
 
+# Rogue's functions that wait for the player, linked through port/rogue-archive.c
+# (__wrap_f() notes what Rogue is doing and calls Rogue's own f()). wasm-ld
+# redirects calls within one file too, unless the compiler inlined them.
+WRAPPED=(command endmsg show_win add_line get_item whatis inventory picky_inven discovered help
+  identify get_dir gethand get_bool get_inv_t get_str option call call_it save_game save_file quit
+  shell death total_winner score)
+WRAP_LDFLAGS=()
+for name in "${WRAPPED[@]}"; do
+  CFLAGS+=(-mllvm "-force-attribute=$name:noinline")
+  WRAP_LDFLAGS+=("-Wl,--wrap=$name")
+done
+
 rm -rf "$OBJ" && mkdir -p "$OBJ"
 objects=()
 for source in "${SOURCES[@]}"; do
@@ -73,9 +86,10 @@ for source in "${SOURCES[@]}"; do
   while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n; done
 done
 emcc "${CPPFLAGS[@]}" "${CFLAGS[@]}" -c "$GAME_DIR/port/platform.c" -o "$OBJ/platform.o" &
+emcc "${CPPFLAGS[@]}" "${CFLAGS[@]}" -c "$GAME_DIR/port/rogue-archive.c" -o "$OBJ/rogue-archive.o" &
 emcc "${CPPFLAGS[@]}" "${CFLAGS[@]}" -c "$GAME_DIR/port/curses-web.c" -o "$OBJ/curses-web.o" &
 wait
-game_objects=("${objects[@]}" "$OBJ/platform.o")
+game_objects=("${objects[@]}" "$OBJ/platform.o" "$OBJ/rogue-archive.o")
 
 rm -rf "$OUT" && mkdir -p "$OUT"
 # Rogue is K&R C: its daemons and fuses are stored as void (*)() and called
@@ -91,7 +105,7 @@ COMMON_LDFLAGS=(
   -sINITIAL_MEMORY=16777216
   -sALLOW_MEMORY_GROWTH=1
 )
-emcc "${game_objects[@]}" "$OBJ/curses-web.o" "${COMMON_LDFLAGS[@]}" \
+emcc "${game_objects[@]}" "$OBJ/curses-web.o" "${COMMON_LDFLAGS[@]}" "${WRAP_LDFLAGS[@]}" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createRogue \
   -sENVIRONMENT=worker -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
   -sFORCE_FILESYSTEM=1 -lidbfs.js \
@@ -152,7 +166,7 @@ if [ "${ROGUE_ARCHIVE_HARNESS:-1}" != "0" ]; then
   rm -rf "$HARNESS" && mkdir -p "$HARNESS"
   emcc "${CPPFLAGS[@]}" "${CFLAGS[@]}" -DRA_REPLAY -c "$GAME_DIR/port/curses-web.c" -o "$HARNESS/curses-replay.o"
   emcc "${CFLAGS[@]}" -c "$GAME_DIR/tests/conformance/replay-platform.c" -o "$HARNESS/replay-platform.o"
-  emcc "${game_objects[@]}" "$HARNESS/curses-replay.o" "$HARNESS/replay-platform.o" \
+  emcc "${game_objects[@]}" "$HARNESS/curses-replay.o" "$HARNESS/replay-platform.o" "${WRAP_LDFLAGS[@]}" \
     -O2 -sEMULATE_FUNCTION_POINTER_CASTS=1 -sSTACK_SIZE=1048576 -sALLOW_MEMORY_GROWTH=1 \
     -sENVIRONMENT=node -sEXIT_RUNTIME=1 -sFORCE_FILESYSTEM=1 -lnodefs.js \
     -sEXPORTED_RUNTIME_METHODS=FS,NODEFS,ENV \

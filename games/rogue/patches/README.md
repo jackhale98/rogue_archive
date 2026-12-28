@@ -1,6 +1,6 @@
 # Rogue patches
 
-**None.** The port compiles the pinned Rogue 5.4.4 source release unmodified. It adds `port/config.h` (in place of the header upstream's `configure` would generate), `port/curses.h` + `port/curses-web.c` (a small curses for the browser) and `port/platform.c` (the browser's "user", so Rogue's home directory lookup works).
+**None.** The port compiles the pinned Rogue 5.4.4 source release unmodified. It adds `port/config.h` (in place of the header upstream's `configure` would generate), `port/curses.h` + `port/curses-web.c` (a small curses for the browser), `port/platform.c` (the browser's "user", so Rogue's home directory lookup works) and `port/rogue-archive.c` (wrappers around some of Rogue's functions, added by the linker, that tell the page what Rogue is waiting for and keep a copy of the game in progress).
 
 If a patch ever becomes necessary:
 

@@ -9,6 +9,7 @@
     FS.mount(NODEFS, { root: process.env.RA_HOME_DIR }, '/rogue');
     ENV.RA_REPLAY_KEYS = process.env.RA_REPLAY_KEYS || '';
     ENV.ROGUEOPTS = process.env.ROGUEOPTS || '';
+    if (process.env.RA_REPLAY_SCREENS) ENV.RA_REPLAY_SCREENS = '1';
   });
   // Relative paths (the savefile in ROGUEOPTS) resolve there, as natively.
   // (The runtime's start-up resets the working directory after preRun.)

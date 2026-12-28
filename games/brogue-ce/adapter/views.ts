@@ -66,6 +66,8 @@ export interface CompactInput {
   focus: { x: number; y: number } | null;
   overlay: Rect | null;
   overlayKind: OverlayKind;
+  /** False for lists beside the map's edge, which must not take in the message lines above them. */
+  overlayIsPage?: boolean;
   drawer: Rect | null;
 }
 
@@ -260,7 +262,7 @@ export function compactViews(input: CompactInput): View[] {
     views.push(
       fitted(
         'sheet',
-        sheetSource(input.overlay),
+        input.overlayIsPage === false ? input.overlay : sheetSource(input.overlay),
         {
           x: free.x + margin,
           y: free.y + margin,

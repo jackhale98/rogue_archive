@@ -1,6 +1,7 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { dcssContext, startCharacter as startDcss, waitForContext as waitForDcss } from './dcss-helpers.ts';
-import { rogueContext, startRogue, waitForContext } from './rogue-helpers.ts';
+import { keepNothingUnsaved, rogueContext, startRogue, waitForContext } from './rogue-helpers.ts';
 
 // What the shell does around a game in progress: Back, a second tab, a page
 // the browser closed, and a site that was updated under an open page. Rogue
@@ -147,12 +148,27 @@ test('after the browser closes the page mid-game, it asks before starting again'
 
 test('exporting mid-game says that the game in progress is not in it', async ({ page }) => {
   await startRogue(page, 'Exporter');
+  await keepNothingUnsaved(page);
   await page.getByRole('button', { name: 'Menu' }).click();
   const menu = page.getByRole('dialog', { name: 'Rogue' });
   await menu.getByRole('button', { name: 'Export saves' }).click();
   await expect(menu.getByText('The game you are playing now would not be in the export')).toBeVisible();
   await menu.getByRole('button', { name: 'Save and leave…' }).click();
   await expect(leaveDialog(page)).toBeVisible();
+});
+
+test('exporting mid-game goes ahead where the game in progress is kept', async ({ page }, testInfo) => {
+  await startRogue(page, 'Keeper');
+  await page.getByRole('button', { name: 'Menu' }).click();
+  const menu = page.getByRole('dialog', { name: 'Rogue' });
+  const downloading = page.waitForEvent('download');
+  await menu.getByRole('button', { name: 'Export saves' }).click();
+  const download = await downloading;
+  await expect(menu.getByText('would not be in the export')).toBeHidden();
+  const path = testInfo.outputPath('rogue.roguearchive');
+  await download.saveAs(path);
+  // The archive names what it holds.
+  expect((await readFile(path)).toString('latin1')).toContain('Keeper.save.auto');
 });
 
 test.describe('without the service worker', () => {

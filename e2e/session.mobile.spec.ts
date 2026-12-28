@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { startRogue } from './rogue-helpers.ts';
+import { keepNothingUnsaved, startRogue } from './rogue-helpers.ts';
 
 // The shell's own controls on a phone, upright and sideways, for either hand.
 // Rogue stands for every game.
@@ -53,6 +53,7 @@ test('sideways, every way of leaving is on the screen', async ({ page }) => {
   await page.setViewportSize({ width: 734, height: 343 });
   await setting(page, 'Text size', 'large');
   await startRogue(page, 'Thumbs');
+  await keepNothingUnsaved(page);
   await page.getByRole('link', { name: 'Back to library' }).tap();
   const dialog = page.getByRole('dialog', { name: 'Leave Rogue?' });
   for (const name of ['Save and leave', 'Leave without saving', 'Keep playing'])

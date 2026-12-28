@@ -114,8 +114,9 @@ int ra_poll_key(void)
     return keys[key_next++];
 }
 
-void ra_wait_for_key(void)
+void ra_wait_for_key(int ms)
 {
+    (void)ms;
     load_keys();
     dump_frame();
     if (key_next >= key_count)
@@ -129,6 +130,24 @@ void ra_wait_for_key(void)
 
 void ra_service(void)
 {
+}
+
+/* No page: port/rogue-archive.c (in the WebAssembly build) describes every
+   wait and copies the game at every command, but writes no file. */
+void ra_screen(const char *json)
+{
+    if (getenv("RA_REPLAY_SCREENS"))
+        fprintf(stderr, "%s\n", json);
+}
+
+int ra_sheets_wanted(void)
+{
+    return -1;
+}
+
+int ra_save_wanted(void)
+{
+    return 0;
 }
 
 void ra_sleep(int ms)

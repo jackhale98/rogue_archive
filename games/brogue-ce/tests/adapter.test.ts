@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { glyphRect } from '../adapter/atlas.ts';
-import { cameraFocus, findTextOverlay, itemActions, messageLines } from '../adapter/camera.ts';
+import {
+  cameraFocus,
+  findItemDetails,
+  findTextOverlay,
+  inventoryColumn,
+  messageLines,
+} from '../adapter/camera.ts';
 import { COLS, EventType, Key, ROWS } from '../adapter/constants.ts';
 import {
   ADAPTER_COMMANDS,
@@ -11,6 +17,7 @@ import {
   textToBrogue,
 } from '../adapter/input.ts';
 import { controlsFor, parseState } from '../adapter/state.ts';
+import type { BrogueScreen } from '../adapter/screens.ts';
 import type { TouchAction } from '@rogue-archive/game-api';
 import { computeLayout } from '../adapter/renderer.ts';
 import { compactViews, hitTest, sheetSource } from '../adapter/views.ts';
@@ -144,6 +151,15 @@ describe('camera', () => {
     expect(overlay).toEqual({ x: 23, y: 4, width: 2 + 25 + 2, height: 7 });
   });
 
+  it('follows a line to type on left over the sidebar', () => {
+    const cells = frame({
+      15: [6, 'Save game as (<esc> to cancel):'],
+      16: [6, 'Saved CE 1.15.1 at depth 1'],
+    });
+    expect(findTextOverlay(cells)!.x).toBeGreaterThan(20);
+    expect(findTextOverlay(cells, undefined, 0)).toMatchObject({ x: 4, width: 35 });
+  });
+
   it('keeps the player and any overlay in focus', () => {
     expect(cameraFocus(null, null)).toBeNull();
     const focus = cameraFocus({ x: 70, y: 20 }, { x: 23, y: 4, width: 29, height: 7 })!;
@@ -153,29 +169,19 @@ describe('camera', () => {
     expect(focus.y + focus.height).toBe(24);
   });
 
-  it("reads an item panel's buttons, with map glyphs showing through its gaps", () => {
-    const box = { x: 20, y: 4, width: 42, height: 18 };
-    // Rows as the e2e test's random dungeons drew them (the panel is translucent).
-    const cells = frame({
-      8: [20, 'A simple iron dagger with a well-worn'],
-      17: [20, '    throw        drop     #  remove     '],
-      19: [20, '                Relabel  #?   call    ##'],
-      20: [20, '    throw        drop        remove  #~~'],
+  it("finds an item's details beside the pack, however few items it holds", () => {
+    const list = frame({ 4: [62, 'a) some food'] });
+    expect(inventoryColumn(list)).toBe(62);
+    expect(findItemDetails(list)).toBeNull();
+    const shown = frame({
+      4: [62, 'a) some food'],
+      6: [21, 'some food (a)'],
+      8: [21, 'It will satisfy your hunger for quite some time'.slice(0, 38)],
+      12: [21, '   eat       throw     drop'],
     });
-    expect(itemActions(cells, { ...box, height: 16 })).toEqual([
-      'throw',
-      'drop',
-      'unequip',
-      'relabel',
-      'call',
-    ]);
-    expect(itemActions(frame({ 17: [20, 'throw drop remove      #~~~~ k'] }), box)).toEqual([
-      'throw',
-      'drop',
-      'unequip',
-    ]);
-    // Description text is never a button row.
-    expect(itemActions(frame({ 8: [20, 'You can throw it or drop it.'] }), box)).toEqual([]);
+    const details = findItemDetails(shown)!;
+    expect(details).toMatchObject({ x: 19, width: 42 });
+    expect(details.y + details.height).toBeGreaterThanOrEqual(13);
   });
 
   it('extracts colored message lines', () => {
@@ -332,28 +338,29 @@ describe('latching Shift', () => {
   it('the end of a game: Continue (and the pack after dying); keep or skip the recording', () => {
     const labels = (actions: (string | TouchAction)[]) =>
       actions.map((action) => (typeof action === 'string' ? action : (action.label ?? action.command)));
-    expect(labels(controlsFor('more', state, [], false, [], { died: true }).actions)).toEqual([
-      'Continue',
-      'Inventory',
-    ]);
-    expect(labels(controlsFor('title', state, [], false, [], { saveRecording: true }).actions)).toEqual([
+    const dock = (context: 'more' | 'text', screen: object) =>
+      labels(controlsFor(context, state, [], { screen: { serial: 1, ...screen } as BrogueScreen }).actions);
+    expect(dock('more', { kind: 'death' })).toEqual(['Continue', 'Inventory']);
+    expect(dock('more', { kind: 'grave' })).toEqual(['Continue']);
+    expect(dock('text', { kind: 'text', prompt: 'Save recording as (<esc> to cancel): ' })).toEqual([
       'Save recording',
       "Don't save",
       'Rename',
     ]);
   });
 
-  it('offers Shift in menus and shows whether it is latched', () => {
-    const off = shiftOf(controlsFor('menu', state, [], false).actions);
-    const on = shiftOf(controlsFor('menu', state, [], true).actions);
+  it('offers Shift where Brogue asks for an item, and shows whether it is latched', () => {
+    const screen = { kind: 'inventory', serial: 1, prompt: 'Drop what?', actions: true } as BrogueScreen;
+    const off = shiftOf(controlsFor('menu', state, [], { screen }).actions);
+    const on = shiftOf(controlsFor('menu', state, [], { screen, shift: true }).actions);
     expect(off).toMatchObject({ active: false });
     expect(on).toMatchObject({ active: true });
   });
 
   it('shows Run while Shift is latched on the map', () => {
-    const first = controlsFor('map', state, [], true).actions[0];
+    const first = controlsFor('map', state, [], { shift: true }).actions[0];
     expect(first).toMatchObject({ command: 'shift', label: 'Run ⇧', active: true });
-    const normal = controlsFor('map', state, [], false).actions[0];
+    const normal = controlsFor('map', state, []).actions[0];
     expect(normal).toMatchObject({ command: 'explore' });
     expect(typeof normal === 'object' ? normal.alternates : []).toContain('shift');
   });

@@ -24,9 +24,11 @@
 #include <string.h>
 #include "platform.h"
 #include "GlobalsBase.h"
+#include "rogue-archive-port.h"
 #include <emscripten.h>
 
 #define PAUSE_BETWEEN_EVENT_POLLING 36 // same cadence as the SDL platform
+#define FLUSH_CHECK_MS 1000 // how often a still command prompt looks whether to write the recording
 #define MAX_REMAPS 128
 #define CELL_BYTES 8 // u16 sprite index (LE), fg r,g,b, bg r,g,b (0..255)
 
@@ -45,6 +47,7 @@ static rogueEvent lastEvent;
 static uint8_t cells[ROWS * COLS * CELL_BYTES];
 static boolean cellsChanged = true;
 static double lastDelayTime = 0;
+boolean portActive = false;
 
 // Read-only snapshot of game state sent with each frame, so the browser can
 // offer context-aware controls and a compact status bar. Nothing here is ever
@@ -147,11 +150,12 @@ static void reportMessageArchive(void) {
 }
 
 // Read-only: the same checks the game makes, none of which change state.
+// Enemies in the line of sight, not those only sensed from afar (telepathy, clairvoyance).
 static int32_t visibleEnemies(void) {
     int32_t count = 0;
     for (creatureIterator it = iterateCreatures(monsters); hasNextCreature(it);) {
         creature *monst = nextCreature(&it);
-        if (canSeeMonster(monst) && monstersAreEnemies(&player, monst)) count++;
+        if (canDirectlySeeMonster(monst) && monstersAreEnemies(&player, monst)) count++;
     }
     return count;
 }
@@ -179,7 +183,8 @@ static void present(void) {
     if (!cellsChanged) return;
     cellsChanged = false;
     int px = -1, py = -1;
-    boolean inGame = rogue.gameInProgress && !rogue.gameHasEnded;
+    // (The dungeon is still what the player sees while Brogue tells of his death.)
+    boolean inGame = (rogue.gameInProgress && !rogue.gameHasEnded) || showsDeath();
     if (inGame) {
         px = player.loc.x;
         py = player.loc.y;
@@ -193,10 +198,15 @@ static void present(void) {
         state[ST_DEPTH] = rogue.depthLevel;
         state[ST_DEEPEST] = rogue.deepestLevel;
         state[ST_GOLD] = (int32_t) rogue.gold;
-        state[ST_UP_X] = rogue.upLoc.x;
-        state[ST_UP_Y] = rogue.upLoc.y;
-        state[ST_DOWN_X] = rogue.downLoc.x;
-        state[ST_DOWN_Y] = rogue.downLoc.y;
+        // Only stairs the player knows of.
+        if (isKnown(rogue.upLoc)) {
+            state[ST_UP_X] = rogue.upLoc.x;
+            state[ST_UP_Y] = rogue.upLoc.y;
+        }
+        if (isKnown(rogue.downLoc)) {
+            state[ST_DOWN_X] = rogue.downLoc.x;
+            state[ST_DOWN_Y] = rogue.downLoc.y;
+        }
         state[ST_SEARCHING] = player.status[STATUS_SEARCHING];
         state[ST_CAN_RETHROW] = rogue.lastItemThrown != NULL && itemIsCarried(rogue.lastItemThrown) ? 1 : 0;
         state[ST_FOOD_LETTER] = firstFoodLetter();
@@ -219,14 +229,12 @@ static void present(void) {
     ra_present(cells, (int) sizeof(cells), px, py, (int) showGraphics, inGame ? 1 : 0, state, ST_FIELDS);
 }
 
-// Brogue may ask for a flush at any input wait; this is the same operation the
-// game performs itself whenever its recording buffer fills or a level changes,
-// so it is safe at these points and does not alter gameplay.
+// The page may ask at any input wait or pause for the game to be made durable (it is
+// being hidden, or the player leaves). flushRecording() writes Brogue's own recording,
+// as Brogue does when its buffer fills or a level changes, up to the last finished turn.
 static void serviceHostRequests(void) {
     if (ra_take_flush_request()) {
-        if (rogue.recording && !rogue.playbackMode) {
-            flushBufferToFile();
-        }
+        flushRecording();
         ra_sync_fs();
     }
 }
@@ -267,6 +275,7 @@ static void delayUpTo(int ms) {
 }
 
 static void ra_gameLoop(void) {
+    portActive = true;
     lastEvent.eventType = EVENT_ERROR;
     int statusCode = rogueMain();
     serviceHostRequests();
@@ -280,6 +289,7 @@ static boolean ra_pauseForMilliseconds(short ms, PauseBehavior behavior) {
         waitingForInput = false;
         cellsChanged = true; // report the state change even if nothing was redrawn
     }
+    reportScreen();
     present();
     delayUpTo(ms);
     serviceHostRequests();
@@ -301,6 +311,7 @@ static void ra_nextKeyOrMouseEvent(rogueEvent *returnEvent, boolean textInput, b
         waitingColorsDance = colorsDance;
         cellsChanged = true; // report the new input state even if nothing was redrawn
     }
+    reportScreen();
     present();
 
     if (lastEvent.eventType != EVENT_ERROR) {
@@ -309,12 +320,16 @@ static void ra_nextKeyOrMouseEvent(rogueEvent *returnEvent, boolean textInput, b
         return;
     }
 
+    const double waitingSince = emscripten_get_now();
     while (true) {
         serviceHostRequests();
         if (pollBrogueEvent(returnEvent, textInput)) {
             waitingForInput = false;
             break;
         }
+        // Every few turns, and when the player pauses, write the recording so that a tab
+        // that vanishes loses little. (The worker stores each file Brogue writes at once.)
+        if (recordingFlushDue((int) min(emscripten_get_now() - waitingSince, INT_MAX))) flushRecording();
 
         if (colorsDance) {
             shuffleTerrainColors(3, true);
@@ -322,8 +337,9 @@ static void ra_nextKeyOrMouseEvent(rogueEvent *returnEvent, boolean textInput, b
             present();
             ra_wait_for_input(PAUSE_BETWEEN_EVENT_POLLING);
         } else {
-            // Nothing animates: sleep until input or a host request arrives.
-            ra_wait_for_input(INT_MAX);
+            // Nothing animates: sleep until input or a host request arrives (or, at the
+            // command prompt, until the recording is due to be written).
+            ra_wait_for_input(recordingFlushDue(INT_MAX) ? FLUSH_CHECK_MS : INT_MAX);
         }
         lastDelayTime = emscripten_get_now();
     }

@@ -56,6 +56,8 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] Phone title screen: large buttons for new game, loading saves (a list with dates), recordings, scores, variant and mode
 - [x] Touch controls audit (docs/design/controls-audit.md): palette no longer offers `y`/`n` (they move diagonally); five-turn search (Ctrl+S) and Look (Tab) by touch; "Go ↓/↑" once the stairs route is shown, Stairs after exploring; a danger dock (Fight, Throw again in one tap; never Rest/Search as the lead); Eat leads when Hungry; search progress; Rest until better vs Rest 100 named by what `Z` will do; Throw/Zap/Go on the targeting dock; a recording-playback dock; every touch command checked against upstream's key handlers
 - [x] Played on a real iPhone (iOS Safari), November 2026: all five games playable
+- [x] Losing the page never damages a save: the recording is only cut at the end of a turn, and written every ten turns and when idle; saves damaged by earlier versions load again; Rapid and Bullet Brogue saves load from any title screen
+- [x] Dialogs from the engine's own data on phones (pack, items, questions, typing, help, discoveries, feats, scores, statistics, saves, the end of a game), Continue on the title screen, status effects beside the health bar, and a dock that follows the situation (captives, keys, harmful potions, known stairs, the Amulet)
 - [x] Starting and ending a game by touch, every game (docs/design/mobile-play.md, "Starting and ending a game"): a random name ready on the start screens; typed confirmations as buttons (DCSS "quit", Sil-Q and Angband "@"); death menus led by Back to title / New game; NetHack's tombstone, "Goodbye" and scores restored (the window port now marks its windows up); Rogue's and NetHack's scores on the start screen; dead savefiles labelled as such; e2e plays each game's start and end by touch alone (emulated phone)
 - [ ] Tune default map size, dock contents and fan timing from real-phone feedback (continuing)
 - [ ] iPhone: one-time "Add to Home Screen" hint for full screen
@@ -116,6 +118,8 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] Phone layout: status band, map around the hero with pinch zoom, lists as tappable sheets, long-press to identify a symbol
 - [x] Context docks: --More--, scores, yes/no, direction, item prompts, lists, text
 - [x] Map leads from new read-only fields (stairs, Amulet, hunger, object underfoot, armour, hallucination) and the screen: one-tap "Fight ↖B", Throw at a floating eye, Take off near an aquator; Search/Rest ×10 and the careful run in the Search fan; item lists shown at once from the dock
+- [x] The engine says what it is waiting for (functions wrapped at link time, no patches): questions, the pack, options, Discoveries, help and the end of a game as dialogs
+- [x] The game in progress is kept when the page is hidden, closed or dropped (Rogue's own save on a dropped line), and gone when the game ends
 - [x] Engine conformance: key coverage against `command.c`; native vs WebAssembly replay (screens, scoreboard and savefiles identical)
 - [x] e2e: desktop (moves, inventory, item prompt, log, save, reload, continue) and phone (band, pad, dock, sheet, direction prompt)
 - [x] CI build, deploy, weekly canary

@@ -15,6 +15,11 @@
  * Saves: /rogue (Rogue's home directory: <name>.save files and the
  * scoreboard, rogue54.scr) is an IDBFS mount with autoPersist, so each file
  * the game closes is in IndexedDB at once.
+ *
+ * The game in progress: a terminal that hangs up makes Rogue save. Here the
+ * port writes <name>.save.auto while Rogue waits (when the page is hidden,
+ * and now and then), and deletes it when the game ends. One that is left when
+ * no game runs was interrupted: it becomes <name>.save, an ordinary saved game.
  */
 import type { RuntimeFile, SaveFile } from '@rogue-archive/game-api';
 import type { FromWorker, SavedGame, ToWorker, VerifiedFile } from './protocol.ts';
@@ -22,6 +27,8 @@ import { scoreList } from './state.ts';
 
 const HOME = '/rogue';
 const SAVE_SUFFIX = '.save';
+/** The game in progress, as the port keeps it beside its savefile (port/rogue-archive.c). */
+const KEPT_SUFFIX = '.save.auto';
 
 interface EmscriptenFS {
   mkdir(path: string): void;
@@ -30,6 +37,7 @@ interface EmscriptenFS {
   readdir(path: string): string[];
   stat(path: string): { mode: number; mtime: Date | number };
   isFile(mode: number): boolean;
+  rename(from: string, to: string): void;
   readFile(path: string): Uint8Array;
   writeFile(path: string, data: Uint8Array): void;
   analyzePath(path: string): { exists: boolean };
@@ -64,6 +72,8 @@ let current = '';
 const keys: number[] = [];
 let wake: (() => void) | null = null;
 let pendingFlushes: number[] = [];
+/** Whether the page shows Rogue's lists and texts itself (else Rogue draws them). */
+let sheets = false;
 let syncChain: Promise<void> = Promise.resolve();
 
 function wakeGame(): void {
@@ -131,12 +141,28 @@ function reportFatal(error: unknown): void {
     integrity: 'Reload the page to fetch a fresh copy of the game.',
     'out-of-memory': 'Close other tabs or apps and try again.',
     storage: 'Check that site storage is allowed for this page (private browsing can block it).',
-    crash: 'Return to the library and launch the game again. Games you saved with S are kept.',
+    crash: 'Return to the library and launch the game again: it goes on where you were a moment ago.',
   };
   post({
     type: 'error',
     error: { kind, message: error instanceof Error ? error.message : text, action: actions[kind] },
   });
+}
+
+/**
+ * Games the page went away from (a closed tab, a crash) become saved games.
+ * Never over another save: a second game of that name becomes "Name-2".
+ */
+function adoptInterrupted(): void {
+  if (!mod) return;
+  const { FS } = mod;
+  for (const file of FS.readdir(HOME)) {
+    if (!file.endsWith(KEPT_SUFFIX) || file.startsWith('.')) continue;
+    const name = file.slice(0, -KEPT_SUFFIX.length);
+    let target = `${HOME}/${name}${SAVE_SUFFIX}`;
+    for (let n = 2; FS.analyzePath(target).exists; n++) target = `${HOME}/${name}-${n}${SAVE_SUFFIX}`;
+    FS.rename(`${HOME}/${file}`, target);
+  }
 }
 
 /** Saved games: <name>.save files in Rogue's home, most recent first. */
@@ -194,12 +220,19 @@ async function instantiate(options = ''): Promise<void> {
     raPollKey(): number {
       return keys.shift() ?? 0;
     },
-    raWaitForKey(): Promise<void> {
+    raWaitForKey(ms: number): Promise<void> {
       if (keys.length > 0 || pendingFlushes.length > 0) return Promise.resolve();
       return new Promise<void>((resolve) => {
-        wake = resolve;
+        const timer = ms > 0 ? setTimeout(wakeGame, ms) : undefined;
+        wake = () => {
+          clearTimeout(timer);
+          resolve();
+        };
       });
     },
+    raScreen: (json: string) => post({ type: 'screen', json }),
+    raSheetsWanted: () => (sheets ? 1 : 0),
+    raSaveWanted: () => (pendingFlushes.length > 0 ? 1 : 0),
     raSleep(ms: number): Promise<void> {
       return new Promise((resolve) => setTimeout(resolve, Math.min(ms, 1000)));
     },
@@ -257,6 +290,7 @@ async function init(message: Extract<ToWorker, { type: 'init' }>): Promise<void>
   wasmBinary = wasm!;
   post({ type: 'status', status: { stage: 'restoring-saves', detail: 'Restoring saved games' } });
   await instantiate();
+  adoptInterrupted();
   post({ type: 'ready', saves: listSaves() });
 }
 
@@ -295,6 +329,7 @@ async function exited(status: number): Promise<void> {
     reportFatal(error);
     return;
   }
+  adoptInterrupted();
   post({ type: 'exit', status, saved, saves: listSaves(), scores: scoreList(printed) });
 }
 
@@ -321,7 +356,8 @@ async function importFiles(id: number, files: SaveFile[]): Promise<void> {
   try {
     const { FS } = mod;
     for (const file of files) {
-      const name = file.path.split('/').pop() ?? '';
+      // (A backup made while playing holds the game in progress: a saved game here.)
+      const name = (file.path.split('/').pop() ?? '').replace(/\.auto$/, '');
       if (!name || name.startsWith('.')) throw new Error(`Unsupported file name: ${file.path}`);
       let target = `${HOME}/${name}`;
       // Never overwrite: "Name.save" becomes "Name-2.save" if Name has one.
@@ -350,6 +386,9 @@ scope.onmessage = (event: MessageEvent<ToWorker>) => {
     case 'keys':
       keys.push(...message.keys);
       wakeGame();
+      break;
+    case 'sheets':
+      sheets = message.on;
       break;
     case 'flush':
       if (running) {
