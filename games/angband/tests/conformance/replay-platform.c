@@ -107,6 +107,11 @@ static void load_events(void)
 			long y = strtol(end + 1, &end, 10);
 			long button = strtol(end + 1, &end, 10);
 			events[event_count++] = -(int)(1 + x + y * 256 + button * 65536);
+		} else if (*p == 'p') {
+			/* A menu row, as adapter/input.ts pickEvent encodes it. */
+			long menu = strtol(p + 1, &end, 10);
+			long row = strtol(end + 1, &end, 10);
+			events[event_count++] = -(int)(1 + row + (menu & 0x3FFF) * 65536 + (1L << 30));
 		} else {
 			long code = strtol(p, &end, 10);
 			if (end == p)
@@ -161,6 +166,28 @@ static void dump_frame(void)
 			printf("%02d|%s\n", y, line);
 	}
 	printf("colours %08x rng %08x\n", hash, rng_hash());
+}
+
+/* What the game asks at this wait, printed before its screen. */
+void ra_ask(const char *json)
+{
+	if (*json)
+		printf("ask %s\n", json);
+}
+
+int ra_save_request(void)
+{
+	return 0;
+}
+
+void ra_saved(int ok)
+{
+	(void)ok;
+}
+
+int ra_option_request(void)
+{
+	return 0;
 }
 
 int ra_poll_event(void)

@@ -16,14 +16,17 @@
  */
 import {
   GAME_API_VERSION,
+  SHEET_SETTING,
   SHELL_COMMAND,
   waitUntil,
+  wantsSheets,
   type GameAdapter,
   type GameExitPrompt,
   type GameHost,
   type GameInput,
   type GameModule,
   type GameSettingDescriptor,
+  type GameSheet,
   type InitializeOptions,
   type LogEntry,
   type Presentation,
@@ -42,6 +45,7 @@ import {
   type Rect,
   type View,
 } from '@rogue-archive/term-view';
+import { answerEvents, askChoices, askSheet, moreSheet, parseAsk, type Ask, type AskScreen } from './ask.ts';
 import {
   ANGBAND_COMMANDS,
   ANGBAND_TOUCH_LAYOUT,
@@ -63,6 +67,7 @@ import {
 import type { FromWorker, ToWorker } from './protocol.ts';
 import {
   detectContext,
+  isMore,
   itemPrompt,
   lastLine,
   mapOverlay,
@@ -91,12 +96,29 @@ const TILESET = { mode: 2, sheet: 'tiles/adam-bolt.png', size: 16, name: "Adam B
 
 type Display = 'text' | 'tiles';
 
+/** Options of Angband's own that are also settings here: site setting → option name. */
+const ENGINE_OPTIONS = { autoexplore: 'autoexplore_commands', autoMore: 'auto_more' } as const;
+type EngineSetting = keyof typeof ENGINE_OPTIONS;
+const isEngineSetting = (key: string): key is EngineSetting => key in ENGINE_OPTIONS;
+const OFF_ON = [
+  { value: 'off', label: 'Off (as Angband comes)' },
+  { value: 'on', label: 'On' },
+];
+
+/** What is drawn: a screen with its tiles. */
+interface Picture {
+  grid: Grid;
+  tiles: Uint16Array;
+}
+
 export interface AngbandDebugState {
   context: AngbandContext | null;
   inGame: boolean;
   /** The map is drawn with tiles now. */
   tiled: boolean;
   state: AngbandState | null;
+  /** What the game asks, as port/ask.c says. */
+  ask: Ask | null;
   saves: string[];
   screenText(): string;
   rowText(y: number): string;
@@ -150,9 +172,28 @@ class AngbandAdapter implements GameAdapter {
       default: 'text',
       appliesOn: 'immediately',
     },
+    SHEET_SETTING,
+    {
+      key: 'autoexplore',
+      label: 'Auto-explore',
+      description:
+        'Angband’s own option “Auto-explore commands”: buttons to explore on your own and to travel to the nearest known stairs. It stops when a monster comes into view.',
+      options: OFF_ON,
+      default: 'off',
+      appliesOn: 'immediately',
+    },
+    {
+      key: 'autoMore',
+      label: 'Skip -more- prompts',
+      description:
+        'Angband’s own option “Automatically clear -more- prompts”. Messages stay in the message log, but nothing waits for you to read them: danger can go by unseen.',
+      options: OFF_ON,
+      default: 'off',
+      appliesOn: 'immediately',
+    },
   ];
   readonly resumeHint =
-    'Angband saves when you take the stairs, with Ctrl-S, and when you save and quit (Ctrl-X). Saved characters are listed when the game starts.';
+    'Angband saves when you take the stairs, and here also when you switch away and every minute or so (not while a menu or a prompt is open). Saved characters are listed when the game starts.';
 
   #host: GameHost | null = null;
   #worker: Worker | null = null;
@@ -161,6 +202,21 @@ class AngbandAdapter implements GameAdapter {
   #grid: Grid | null = null;
   #tiles: Uint16Array | null = null;
   #state: AngbandState | null = null;
+  #ask: Ask | null = null;
+  /** The screen at the last map command: what stands behind a sheet. */
+  #mapPicture: Picture | null = null;
+  /** What is drawn now. */
+  #shown: Picture | null = null;
+  #menus: unknown = SHEET_SETTING.default;
+  /** The sheet the shell shows, and what its answers are sent to (null: a message to go past). */
+  #gameSheet: GameSheet | null = null;
+  #gameSheetAsk: Ask | null = null;
+  #gameSheetSignature = '';
+  /** Settings to pass on as Angband's own options at the next map command. */
+  #optionsDue = new Map<EngineSetting, boolean>();
+  #engineSettings: Record<EngineSetting, boolean> = { autoexplore: false, autoMore: false };
+  /** The player chose to leave without saving. */
+  #leaving = false;
   /** Times the game has stopped to wait for input: grows with each key it has acted on. */
   #waits = 0;
   #palette: string[] = [];
@@ -209,6 +265,7 @@ class AngbandAdapter implements GameAdapter {
       inGame: false,
       tiled: false,
       state: null,
+      ask: null,
       saves: [],
       rowText: row,
       screenText: () =>
@@ -236,6 +293,9 @@ class AngbandAdapter implements GameAdapter {
     const stored = Number(options.settings.mapCellCss);
     if (Number.isFinite(stored) && stored > 0) this.#mapCellCss = stored;
     this.#display = options.settings.display === 'tiles' ? 'tiles' : 'text';
+    this.#menus = options.settings[SHEET_SETTING.key];
+    for (const key of Object.keys(ENGINE_OPTIONS) as EngineSetting[])
+      this.#engineSettings[key] = options.settings[key] === 'on';
 
     const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'angband' });
     this.#worker = worker;
@@ -371,10 +431,11 @@ class AngbandAdapter implements GameAdapter {
       y < under.y + under.height
     )
       return [];
-    if (code !== TILE_CELL || view === 'sheet' || !this.#grid || !this.#tiles) return null;
-    const at = (y * this.#grid.cols + x) * 2;
-    const fg = this.#tiles[at] ?? 0;
-    const bg = this.#tiles[at + 1] ?? 0;
+    const picture = this.#shown;
+    if (code !== TILE_CELL || view === 'sheet' || !picture) return null;
+    const at = (y * picture.grid.cols + x) * 2;
+    const fg = picture.tiles[at] ?? 0;
+    const bg = picture.tiles[at + 1] ?? 0;
     const images: CanvasImageSource[] = [];
     const terrain = bg && bg !== fg ? this.#tileImage(bg) : null;
     if (terrain) images.push(terrain);
@@ -401,6 +462,12 @@ class AngbandAdapter implements GameAdapter {
     }
     if (input.type === 'text') {
       this.#send(textToAngband(input.text));
+      return;
+    }
+    if (input.type === 'sheet') {
+      // Answers to a sheet that is gone are dropped: they were meant for it.
+      if (input.sheetId !== this.#gameSheet?.id) return;
+      this.#send(this.#gameSheetAsk ? answerEvents(this.#gameSheetAsk, input.answer) : [keyEvent(KC.ENTER)]);
       return;
     }
     if (input.type !== 'command') return;
@@ -445,7 +512,9 @@ class AngbandAdapter implements GameAdapter {
     if (this.#exited || !this.#state?.inGame) return null;
     return {
       message:
-        'Angband saves when you take the stairs. Save and leave keeps everything up to now; leaving without saving goes back to your last save.',
+        'Save and leave keeps everything up to now. Leaving without saving goes back to your last save: on the stairs, when you last switched away, or a minute or so ago.',
+      // At a map command persist() has Angband save first.
+      saved: this.#state.command,
       options: [
         { id: 'save', label: 'Save and leave', primary: true },
         { id: 'leave', label: 'Leave without saving', destructive: true },
@@ -470,7 +539,8 @@ class AngbandAdapter implements GameAdapter {
 
   /** Save and leave: Angband's own save (Ctrl-S), from the map, then wait for "Saving game... done.". */
   async exitWith(optionId: string): Promise<void> {
-    if (optionId !== 'save') return;
+    this.#leaving = optionId !== 'save';
+    if (this.#leaving) return;
     if (!(await this.#toMap())) throw new Error('Angband is not ready for a command.');
     this.#send([keyEvent(19)]);
     await waitUntil(
@@ -484,9 +554,15 @@ class AngbandAdapter implements GameAdapter {
     );
   }
 
+  /**
+   * Angband saves the game (its own save, if it waits for a map command: it
+   * can't be saved in the middle of a prompt, and then does so at the next
+   * command), and the files are written.
+   */
   async persist(): Promise<void> {
     if (!this.#worker || this.#exited) return;
-    const reply = await this.#request<'flushed'>((id) => ({ type: 'flush', id }), FLUSH_TIMEOUT_MS);
+    const save = !this.#leaving;
+    const reply = await this.#request<'flushed'>((id) => ({ type: 'flush', id, save }), FLUSH_TIMEOUT_MS);
     if (reply.error) throw new Error(reply.error);
   }
 
@@ -497,10 +573,23 @@ class AngbandAdapter implements GameAdapter {
 
   setPresentation(presentation: Presentation): void {
     this.#presentation = presentation;
+    this.#publishSheet();
     this.#layout();
   }
 
   applySetting(key: string, value: string | number): void {
+    if (key === SHEET_SETTING.key) {
+      this.#menus = value;
+      this.#publishSheet();
+      this.#layout();
+      return;
+    }
+    if (isEngineSetting(key)) {
+      this.#engineSettings[key] = value === 'on';
+      this.#optionsDue.set(key, value === 'on');
+      this.#sendOptions();
+      return;
+    }
     if (key !== 'display') return;
     this.#display = value === 'tiles' ? 'tiles' : 'text';
     if (this.#display === 'tiles') void this.#loadTiles();
@@ -508,7 +597,22 @@ class AngbandAdapter implements GameAdapter {
     this.#layout();
   }
 
+  /**
+   * Angband's own options from the settings here, once it waits for a map
+   * command: those turned on when a character is loaded, and either way when
+   * the player changes the setting. An option turned on or off in Angband's
+   * own menu stays as it is there.
+   */
+  #sendOptions(): void {
+    if (!this.#state?.command || !this.#state.inGame) return;
+    for (const [key, value] of this.#optionsDue)
+      this.#post({ type: 'option', name: ENGINE_OPTIONS[key], value });
+    this.#optionsDue.clear();
+  }
+
   async exportSaves(): Promise<SaveFile[]> {
+    // The game in progress too, as it is now.
+    await this.persist().catch((error: unknown) => this.#host?.logger.warn('persist failed', error));
     const reply = await this.#request<'exported'>((id) => ({ type: 'export', id }), FLUSH_TIMEOUT_MS * 2);
     if (reply.error) throw new Error(reply.error);
     return reply.files;
@@ -590,15 +694,22 @@ class AngbandAdapter implements GameAdapter {
         };
         this.#grid = grid;
         this.#tiles = message.tiles;
+        const generated = this.#state?.generated ?? false;
         this.#state = parseState(message.state);
+        this.#ask = parseAsk(message.ask);
         if (this.#state.waiting) this.#waits++;
+        if (this.#state.command) this.#mapPicture = { grid, tiles: message.tiles };
+        if (this.#state.generated && !generated)
+          for (const key of Object.keys(ENGINE_OPTIONS) as EngineSetting[])
+            if (this.#engineSettings[key]) this.#optionsDue.set(key, true);
+        if (this.#optionsDue.size) this.#sendOptions();
         this.debug.state = this.#state;
+        this.debug.ask = this.#ask;
         this.debug.inGame = this.#state.inGame;
         const player = playerCell(this.#state);
         if (player?.x !== this.#lastPlayer?.x || player?.y !== this.#lastPlayer?.y)
           this.#pan = { x: 0, y: 0 };
         this.#lastPlayer = player;
-        this.#renderer?.setGrid(grid);
         this.#publishContext();
         this.#layout();
         break;
@@ -643,6 +754,7 @@ class AngbandAdapter implements GameAdapter {
         // After a save and quit Angband starts again at its savefile menu; quitting there ends the session.
         if (message.restarted) {
           this.#requestedMode = 0;
+          this.#mapPicture = null;
           break;
         }
         this.#exited = true;
@@ -674,13 +786,56 @@ class AngbandAdapter implements GameAdapter {
     const grid = this.#grid;
     const state = this.#state;
     if (!grid || !state) return;
-    const context = detectContext(grid, state);
+    const context = detectContext(grid, state, this.#ask);
     clearTimeout(this.#busyTimer);
     if (context === 'busy' && !force) {
-      this.#busyTimer = setTimeout(() => this.#emitContext('busy'), BUSY_DELAY_MS);
+      // A sheet stays up while the game works on its answer, unless that takes a while.
+      this.#busyTimer = setTimeout(() => {
+        this.#setSheet(null, null);
+        this.#emitContext('busy');
+        this.#layout();
+      }, BUSY_DELAY_MS);
       return;
     }
     this.#emitContext(context);
+    this.#publishSheet();
+  }
+
+  #askScreen(state: AngbandState): AskScreen {
+    return {
+      row: (y) => (this.#grid ? rowText(this.#grid, y) : ''),
+      color: (index) => this.#palette[index] ?? '#fff',
+      gold: state.gold,
+      covered: state.screens > 0 || !state.inGame,
+    };
+  }
+
+  /** What the game asks as a sheet, if sheets are wanted and it is one. */
+  #publishSheet(): void {
+    const grid = this.#grid;
+    const state = this.#state;
+    if (!grid || !state?.waiting) return;
+    if (!wantsSheets(this.#menus, this.#presentation?.compact ?? false)) {
+      this.#setSheet(null, null);
+      return;
+    }
+    const screen = this.#askScreen(state);
+    if (isMore(grid)) {
+      this.#setSheet(screen.covered ? moreSheet(this.#waits, this.#ask, screen) : null, null);
+      return;
+    }
+    // The savefile menu's few rows are buttons; many saves need a list.
+    const few = this.#context === 'select' && this.#saveMenu.length <= 6;
+    this.#setSheet(few || state.command ? null : askSheet(this.#ask, screen), this.#ask);
+  }
+
+  #setSheet(sheet: GameSheet | null, ask: Ask | null): void {
+    this.#gameSheet = sheet;
+    this.#gameSheetAsk = sheet ? ask : null;
+    const signature = sheet ? JSON.stringify(sheet) : '';
+    if (signature === this.#gameSheetSignature) return;
+    this.#gameSheetSignature = signature;
+    this.#host?.emit({ type: 'sheet', sheet });
   }
 
   #emitContext(context: AngbandContext): void {
@@ -702,7 +857,14 @@ class AngbandAdapter implements GameAdapter {
       context === 'menu' ||
       context === 'item' ||
       context === 'store';
-    const choices = grid && lettered ? screenChoices(grid, overlay ?? undefined) : [];
+    const choices =
+      grid && state && lettered
+        ? this.#ask?.kind === 'menu'
+          ? askChoices(this.#ask, this.#askScreen(state))
+          : context === 'birth'
+            ? []
+            : screenChoices(grid, overlay ?? undefined)
+        : [];
     this.#saveMenu = grid && context === 'select' ? (saveMenu(grid) ?? []) : [];
     const layout = controlsFor(
       context,
@@ -711,6 +873,10 @@ class AngbandAdapter implements GameAdapter {
         hp: state?.hp ?? 0,
         maxHp: state?.maxHp ?? 0,
         run: this.#run,
+        menuKeys: this.#ask?.keys,
+        options: this.#ask?.options,
+        quantity: this.#ask?.kind === 'quantity',
+        aiming: this.#ask?.kind === 'look' && this.#ask.depth > 1,
         prompt: top,
         bottom: grid ? lastLine(grid) : '',
         cursorLine: grid?.cursor?.visible ? rowText(grid, grid.cursor.y) : '',
@@ -743,6 +909,10 @@ class AngbandAdapter implements GameAdapter {
     if (!renderer || !grid) return;
     this.#sheetSource = null;
     this.#showingPage = false;
+    // Behind a sheet stands the map as it was, not the list the game drew over it.
+    const behind = this.#gameSheet && state?.inGame && !state.page ? this.#mapPicture : null;
+    this.#shown = behind ?? { grid, tiles: this.#tiles ?? new Uint16Array() };
+    renderer.setGrid(this.#shown.grid);
     this.#tiledNow = this.#tiled();
     this.debug.tiled = this.#tiledNow;
     const { width, height } = renderer.size;
@@ -752,7 +922,7 @@ class AngbandAdapter implements GameAdapter {
     const inMap = !!state?.inGame && this.#context !== 'store';
     if (!presentation?.compact) {
       this.#setBand(null);
-      const covered = !!state?.over && this.#context !== 'map';
+      const covered = !!state?.over && this.#context !== 'map' && !behind;
       if (!this.#tiledNow || !inMap || covered || !state) {
         renderer.setViews([fittedView('screen', whole, { x: 0, y: 0, width, height })]);
         return;
@@ -807,7 +977,7 @@ class AngbandAdapter implements GameAdapter {
     };
     // Full-screen text (the savefile menu, character creation, stores): the
     // whole screen fitted (pinch to zoom); its choices are also large buttons in the dock.
-    const overlay = inMap && state && this.#context !== 'map' ? mapOverlay(grid, state) : null;
+    const overlay = inMap && state && !behind && this.#context !== 'map' ? mapOverlay(grid, state) : null;
     // A page (the character sheet, knowledge, options) hides the map and the sidebar:
     // it is shown whole too, not cropped to the map.
     this.#showingPage = page;
@@ -874,7 +1044,7 @@ class AngbandAdapter implements GameAdapter {
       const band = document.createElement('div');
       band.className = 'angband-band';
       band.style.cssText =
-        'position:absolute;top:0;left:0;right:0;z-index:1;box-sizing:border-box;padding:6px 10px;display:grid;gap:4px;background:rgba(10,9,7,.94);border-bottom:1px solid rgba(236,227,207,.12);color:#ece3cf;font:13px/1.3 var(--font-body,system-ui,sans-serif);cursor:pointer';
+        'position:absolute;top:0;left:0;right:0;z-index:1;box-sizing:border-box;padding:6px 10px;display:grid;gap:4px;background:var(--surface);border-bottom:1px solid var(--line-strong);color:var(--text);font:0.82rem/1.3 var(--font-mono,ui-monospace,monospace);cursor:pointer';
       band.addEventListener('click', () =>
         this.#host?.emit({ type: 'shell-command', command: SHELL_COMMAND.log }),
       );
@@ -893,7 +1063,8 @@ class AngbandAdapter implements GameAdapter {
     const status = `${state.hp}/${state.maxHp} HP${mana} · Level ${state.level} · ${depth}`;
     // Angband's status line (light, hunger, speed, timed effects; hidden on phones).
     const conditions = statusLine(this.#grid);
-    const signature = `${status}|${message}|${conditions}`;
+    const asking = state.waiting && !state.command && !this.#gameSheet;
+    const signature = `${status}|${message}|${conditions}|${asking}`;
     if (this.#band.dataset.signature !== signature) {
       this.#band.dataset.signature = signature;
       this.#band.replaceChildren();
@@ -901,7 +1072,7 @@ class AngbandAdapter implements GameAdapter {
       top.style.cssText =
         'display:flex;align-items:center;gap:8px;font-weight:600;font-variant-numeric:tabular-nums';
       const bar = document.createElement('span');
-      bar.style.cssText = `flex:none;width:64px;height:10px;border-radius:999px;background:linear-gradient(90deg,hsl(${Math.round(hpFraction * 110)} 62% 48%) ${hpFraction * 100}%,rgba(255,255,255,.1) 0)`;
+      bar.style.cssText = `flex:none;width:64px;height:10px;border:1px solid var(--line-strong);background:linear-gradient(90deg,${hpFraction > 0.5 ? 'var(--success)' : 'var(--danger)'} ${hpFraction * 100}%,transparent 0)`;
       const text = document.createElement('span');
       text.textContent = status;
       top.append(bar, text);
@@ -909,13 +1080,13 @@ class AngbandAdapter implements GameAdapter {
       if (conditions) {
         const row = document.createElement('div');
         row.className = 'angband-band__status';
-        row.style.cssText = 'font-size:12px;font-weight:600;color:#fcaf3e';
+        row.style.cssText = 'font-size:0.76rem;color:var(--text-muted)';
         row.textContent = conditions;
         this.#band.append(row);
       }
       const line = document.createElement('div');
-      line.style.cssText =
-        'font:12px/16px ui-monospace,Menlo,Consolas,monospace;color:#babdb6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:16px';
+      // A question or a message to go past is shown whole; the last message of a turn in one line.
+      line.style.cssText = `font-size:0.76rem;line-height:1.35;min-height:1.35em;overflow:hidden;${asking ? 'overflow-wrap:anywhere;color:var(--text)' : 'white-space:nowrap;text-overflow:ellipsis;color:var(--text-muted)'}`;
       line.textContent = message;
       this.#band.append(line);
       this.#band.setAttribute(
@@ -952,11 +1123,15 @@ class AngbandAdapter implements GameAdapter {
     this.#click(clientX, clientY, 1);
   }
 
-  /** Long-press on the map looks at that cell (Alt+click: ui-context.c target_set_interactive TARGET_LOOK). */
+  /**
+   * Long-press on the map opens Angband's own menu for that square, as its
+   * second mouse button does (ui-context.c context_menu_cave, or
+   * context_menu_player on the player): look, attack, open, disarm, travel...
+   */
   #longPress(clientX: number, clientY: number): void {
     const hit = this.#cellAt(clientX, clientY);
     if (hit?.kind !== 'cell' || hit.view !== 'map' || this.#context !== 'map') return;
-    this.#send([clickEvent(hit.x, hit.y, 1, MOD.ALT)]);
+    this.#send([clickEvent(hit.x, hit.y, 2)]);
   }
 
   /** A full-screen page: fitted, or zoomed around the cursor (the choice being made) and moved by drags. */

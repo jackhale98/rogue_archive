@@ -21,6 +21,8 @@ GAME_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ROOT="$(cd "$GAME_DIR/../.." && pwd)"
 # shellcheck source=upstream.sh
 source "$GAME_DIR/scripts/upstream.sh"
+# shellcheck source=ask-hooks.sh
+source "$GAME_DIR/scripts/ask-hooks.sh"
 # shellcheck source=../../../tools/ensure-emsdk.sh
 source "$ROOT/tools/ensure-emsdk.sh"
 
@@ -88,11 +90,14 @@ for source in "${SOURCES[@]}"; do
   object="$OBJ/${source%.c}.o"
   mkdir -p "$(dirname "$object")"
   objects+=("$object")
-  emcc "${CPPFLAGS[@]}" "${CFLAGS[@]}" -c "$SRC/src/$source" -o "$object" &
+  mapfile -t hooks < <(ask_hook_flags "$source")
+  emcc "${CPPFLAGS[@]}" "${hooks[@]}" "${CFLAGS[@]}" -c "$SRC/src/$source" -o "$object" &
   while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n; done
 done
+emcc "${CPPFLAGS[@]}" "${CFLAGS[@]}" -c "$GAME_DIR/port/ask.c" -o "$OBJ/ask.o" &
 emcc "${CPPFLAGS[@]}" "${CFLAGS[@]}" -c "$GAME_DIR/port/main-web.c" -o "$OBJ/main-web.o" &
 wait
+objects+=("$OBJ/ask.o")
 game_objects=("${objects[@]}")
 objects+=("$OBJ/main-web.o")
 

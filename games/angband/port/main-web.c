@@ -34,7 +34,11 @@
 #include "obj-util.h"
 #include "player-calcs.h"
 #include "player-timed.h"
+#include "obj-chest.h"
+#include "obj-tval.h"
+#include "option.h"
 #include "player-util.h"
+#include "savefile.h"
 #include "target.h"
 #include "ui-birth.h"
 #include "ui-display.h"
@@ -47,6 +51,8 @@
 
 #include <stdlib.h>
 #include <string.h>
+
+#include "ask.h"
 
 /* The main window; Angband needs at least 80x24. */
 #define WEB_COLS_MIN 80
@@ -114,7 +120,8 @@ enum
 	ST_CAN_FIRE,
 	/* Items in the quiver (ammunition and throwing weapons). */
 	ST_QUIVER,
-	/* The class casts spells, and can now (not blind, confused or in the dark). */
+	/* The class casts spells; there is one it can cast now, from a book in the
+	 * pack (it is not blind, confused or in the dark, and knows one). */
 	ST_CASTER,
 	ST_CAN_CAST,
 	/* Known closed doors next to the player. */
@@ -139,6 +146,25 @@ enum
 	ST_OVER_WIDTH,
 	ST_OVER_HEIGHT,
 	ST_PAGE,
+	/* A spell can be learned from a book in the pack. */
+	ST_CAN_STUDY,
+	/* Carried: potions, scrolls (0 while they can't be read) and food, in stacks. */
+	ST_POTIONS,
+	ST_SCROLLS,
+	ST_FOOD,
+	/* 1 hungry, 2 weak or worse with hunger. */
+	ST_HUNGER,
+	/* Weapons made for throwing, in the quiver or the pack. */
+	ST_THROWING,
+	/* Next to the player: a monster to steal from (for those who can),
+	 * disarmable traps, chests (underfoot too), rubble or a vein with treasure. */
+	ST_CAN_STEAL,
+	ST_TRAPS_ADJACENT,
+	ST_CHESTS_ADJACENT,
+	ST_DIGGABLE_ADJACENT,
+	/* The autoexplore_commands and auto_more options. */
+	ST_AUTOEXPLORE,
+	ST_AUTO_MORE,
 	ST_FIELDS
 };
 static int state[ST_FIELDS];
@@ -160,10 +186,14 @@ EM_JS(void, ra_present, (const uint8_t *cells, const uint16_t *tile_cells, int c
 	                 cx, cy, cursor, HEAP32.slice(state >> 2, (state >> 2) + stateLen));
 });
 
+/* What the game asks on the next screen presented (ask.c), "" if nothing. */
+EM_JS(void, ra_ask, (const char *json), { Module.raAsk(UTF8ToString(json)); });
+
 /*
  * Next input event, or 0 if none is queued: a key is code | mods << 21; a
  * mouse click is -(1 + x + y * 256 + button * 65536), button carrying the
- * modifiers in its high nibble as Term_mousepress expects.
+ * modifiers in its high nibble as Term_mousepress expects; choosing a menu
+ * row is -(1 + row + (menu serial & 0x3FFF) * 65536 + 2^30).
  */
 EM_JS(int, ra_poll_event, (void), { return Module.raPollEvent(); });
 
@@ -180,6 +210,15 @@ EM_ASYNC_JS(void, ra_service, (void), { await Module.raService(); });
 /* A graphics mode the page asked for (-1 if none). */
 EM_JS(int, ra_graphics_request, (void), { return Module.raGraphicsRequest(); });
 
+/* The page is being hidden, or the last save is a while ago: save now if the
+ * game can (asked only while it waits for a map command). */
+EM_JS(int, ra_save_request, (void), { return Module.raSaveRequest() ? 1 : 0; });
+EM_JS(void, ra_saved, (int ok), { Module.raSaved(ok !== 0); });
+
+/* An option the player set on the page: 0 none, else 1 auto_more or 2
+ * autoexplore_commands, plus 16 to turn it on. */
+EM_JS(int, ra_option_request, (void), { return Module.raOptionRequest(); });
+
 EM_JS(void, ra_palette, (const uint8_t *table, int count), {
 	Module.raPalette(HEAPU8.slice(table, table + count * 4));
 });
@@ -191,6 +230,10 @@ EM_JS(void, ra_message, (int repeat, const char *text, int color), {
 #else
 void ra_present(const uint8_t *cells, const uint16_t *tile_cells, int cols, int rows, int cx,
                 int cy, int cursor, const int *state, int stateLen);
+void ra_ask(const char *json);
+int ra_save_request(void);
+void ra_saved(int ok);
+int ra_option_request(void);
 int ra_poll_event(void);
 void ra_wait_for_event(void);
 void ra_flush_events(void);
@@ -262,6 +305,41 @@ static int direction_to(struct loc from, struct loc to)
 	return digits[dy + 1][dx + 1];
 }
 
+/* What the player carries that a button can stand for; reads only. */
+static void read_carried(void)
+{
+	bool can_cast = player_can_cast(player, false);
+	bool can_study = player_can_study(player, false);
+	bool can_read = player_can_read(player, false);
+
+	for (int i = 0; i < z_info->pack_size; i++) {
+		struct object *obj = player->upkeep->inven[i];
+		if (!obj)
+			continue;
+		if (can_cast && obj_can_cast_from(obj))
+			state[ST_CAN_CAST] = 1;
+		if (can_study && obj_can_study(obj))
+			state[ST_CAN_STUDY] = 1;
+		if (tval_is_potion(obj))
+			state[ST_POTIONS]++;
+		if (can_read && tval_is_scroll(obj))
+			state[ST_SCROLLS]++;
+		if (tval_is_food(obj) || (tval_is_edible(obj) && !tval_is_potion(obj)))
+			state[ST_FOOD]++;
+		if (obj_is_throwing(obj))
+			state[ST_THROWING]++;
+	}
+	for (int i = 0; i < z_info->quiver_size; i++)
+		if (player->upkeep->quiver[i] && obj_is_throwing(player->upkeep->quiver[i]))
+			state[ST_THROWING]++;
+	if (player_timed_grade_eq(player, TMD_FOOD, "Hungry"))
+		state[ST_HUNGER] = 1;
+	else if (player_timed_grade_eq(player, TMD_FOOD, "Weak")
+			|| player_timed_grade_eq(player, TMD_FOOD, "Faint")
+			|| player_timed_grade_eq(player, TMD_FOOD, "Starving"))
+		state[ST_HUNGER] = 2;
+}
+
 /* What the shell's docks and status band use; reads only. */
 static void read_context(void)
 {
@@ -285,13 +363,15 @@ static void read_context(void)
 	state[ST_CAN_CAST] = 0;
 	state[ST_DOORS_ADJACENT] = 0;
 	state[ST_BUSY] = 0;
+	state[ST_AUTOEXPLORE] = OPT(player, autoexplore_commands) ? 1 : 0;
+	state[ST_AUTO_MORE] = OPT(player, auto_more) ? 1 : 0;
 	if (!on_map)
 		return;
+	read_carried();
 
 	state[ST_QUIVER] = player->upkeep->quiver_cnt;
 	state[ST_CAN_FIRE] = (player_can_fire(player, false) && player->upkeep->quiver_cnt > 0) ? 1 : 0;
 	state[ST_CASTER] = player->class->magic.total_spells ? 1 : 0;
-	state[ST_CAN_CAST] = player_can_cast(player, false) ? 1 : 0;
 	state[ST_BUSY] = (player_resting_is_special(player->upkeep->resting)
 		|| player_is_resting(player) || player->upkeep->running) ? 1 : 0;
 
@@ -318,12 +398,26 @@ static void read_context(void)
 				state[ST_ATTACK_DIR] = dir;
 		}
 	}
+	state[ST_CAN_STEAL] = (player_has(player, PF_STEAL) && state[ST_MONSTERS_ADJACENT]) ? 1 : 0;
+	/* What the game's own menu for a square offers (ui-context.c
+	 * context_menu_cave), as far as the player knows of it. */
 	for (int dy = -1; dy <= 1; dy++)
 		for (int dx = -1; dx <= 1; dx++) {
 			struct loc grid = loc(player->grid.x + dx, player->grid.y + dy);
-			if ((dy || dx) && square_in_bounds(cave, grid)
-					&& square_iscloseddoor(player->cave, grid))
+			struct object *chest;
+			if (!square_in_bounds(cave, grid) || !square_isknown(cave, grid))
+				continue;
+			chest = chest_check(player, grid, CHEST_ANY);
+			if (chest && chest->known && chest->known->pval)
+				state[ST_CHESTS_ADJACENT]++;
+			if (!dy && !dx)
+				continue;
+			if (square_iscloseddoor(player->cave, grid))
 				state[ST_DOORS_ADJACENT]++;
+			if (square_isdisarmabletrap(cave, grid))
+				state[ST_TRAPS_ADJACENT]++;
+			if (square_isrubble(player->cave, grid) || square_hasgoldvein(player->cave, grid))
+				state[ST_DIGGABLE_ADJACENT]++;
 		}
 }
 
@@ -399,6 +493,8 @@ static void present(void)
 	}
 	if (character_generated)
 		send_messages();
+	if (waiting)
+		ra_ask(ask_json());
 	ra_present(screen, tiles, cols, rows, cursor_x, cursor_y, cursor_visible ? 1 : 0, state,
 		ST_FIELDS);
 }
@@ -448,6 +544,39 @@ static void set_graphics(int id)
 	Term_activate(old);
 }
 
+/*
+ * While the game waits for a map command: the save the page asked for, as
+ * save_game() makes it but without its messages, so the player finds the
+ * screen as it was. Not in the arena: a savefile does not
+ * say that its player is in it.
+ */
+static void save_if_asked(void)
+{
+	bool ok;
+
+	if (!inkey_flag || !state[ST_IN_GAME] || !savefile[0] || player->upkeep->arena_level)
+		return;
+	if (!ra_save_request())
+		return;
+	my_strcpy(player->died_from, "(saved)", sizeof(player->died_from));
+	ok = savefile_save(savefile);
+	my_strcpy(player->died_from, "(alive and well)", sizeof(player->died_from));
+	ra_saved(ok ? 1 : 0);
+}
+
+/* The page's settings for options of Angband's own. */
+static bool take_options(void)
+{
+	bool any = false;
+	int request;
+
+	while (inkey_flag && state[ST_IN_GAME] && (request = ra_option_request()) != 0) {
+		option_set((request & 15) == 1 ? "auto_more" : "autoexplore_commands", (request & 16) != 0);
+		any = true;
+	}
+	return any;
+}
+
 /* Moves queued events into the term's queue. */
 static bool take_events(void)
 {
@@ -457,7 +586,15 @@ static bool take_events(void)
 		if (event > 0) {
 			Term_keypress((keycode_t)(event & 0x1FFFFF), (uint8_t)((event >> 21) & 0x1F));
 		} else {
-			int n = -event - 1;
+			int n = -(event + 1);
+			if (n & (1 << 30)) {
+				/* A menu row: the cursor to it, then Enter. What was
+				 * queued after it waits for the game's answer. */
+				if (!ask_pick((n >> 16) & 0x3FFF, n & 0xFFFF))
+					continue;
+				Term_keypress(KC_ENTER, 0);
+				return true;
+			}
 			Term_mousepress(n & 0xFF, (n >> 8) & 0xFF, (char)((n >> 16) & 0xFF));
 		}
 		any = true;
@@ -482,6 +619,9 @@ static errr Term_xtra_web(int n, int v)
 				set_graphics(mode);
 				present();
 			}
+			if (take_options())
+				present();
+			save_if_asked();
 			ra_service();
 			ra_wait_for_event();
 		} while (!take_events());

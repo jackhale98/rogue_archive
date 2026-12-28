@@ -1,5 +1,5 @@
 {
-  "$comment": "Event scripts replayed by replay.mjs in the native and WebAssembly builds from the same fixed seed. Keys: literal characters, plus {CR} {ESC} {TAB} {SPACE} {BS} {UP} {DOWN} {LEFT} {RIGHT} {HOME} {PGUP} {END} {PGDOWN}, {^X} for Ctrl+X, {S+UP} for Shift with a key ({K+5}: a keypad key), and {M:x,y,button} for a mouse click on a screen cell (button 1, or 2 for the second button; +64 with Alt: Angband's modifiers << 4). Angband starts at its savefile menu (-c) after its splash screen. `graphics`: a graphics mode to switch to once the map shows, as the page's Display setting does. `continues`: keep the user directory (savefiles) of the previous scenario. `exits`: Angband quits after the last event. `expect`: text that must appear in the native output; `expectFiles`: files the game must write under the user directory.",
+  "$comment": "Event scripts replayed by replay.mjs in the native and WebAssembly builds from the same fixed seed. Keys: literal characters, plus {CR} {ESC} {TAB} {SPACE} {BS} {UP} {DOWN} {LEFT} {RIGHT} {HOME} {PGUP} {END} {PGDOWN}, {^X} for Ctrl+X, {S+UP} for Shift with a key ({K+5}: a keypad key), and {M:x,y,button} for a mouse click on a screen cell (button 1, or 2 for the second button; +64 with Alt: Angband's modifiers << 4), {P:serial,row} for a row of the menu with that serial (an `ask` line's id), as the sheets choose it. Angband starts at its savefile menu (-c) after its splash screen. `graphics`: a graphics mode to switch to once the map shows, as the page's Display setting does. `continues`: keep the user directory (savefiles) of the previous scenario. `exits`: Angband quits after the last event. `expect`: text that must appear in the native output; `expectFiles`: files the game must write under the user directory.",
   "scenarios": [
     {
       "name": "warrior-town-store",
@@ -10,9 +10,18 @@
         "d{ESC}i{ESC}e{ESC}C{ESC}l{ESC}",
         "{M:50,13,1}{M:50,13,1}{M:50,13,1}{M:50,13,1}{M:50,13,1}33",
         "pc{CR}{CR}{CR}",
-        "{ESC}i{ESC}"
+        "{ESC}i{ESC}",
+        "i{P:17,0}{P:18,0}{ESC}{ESC}{ESC}{P:11,1}{ESC}{P:3,0}"
       ],
-      "expect": ["General Store", "You bought a Ration of Food", "Down staircase"]
+      "expect": [
+        "General Store",
+        "You bought a Ration of Food",
+        "Down staircase",
+        "\"kind\":\"accept\"",
+        "\"store\":\"General Store\"",
+        "\"kind\":\"quantity\"",
+        "\"cols\":[[69,1,\"Inspect\"]]"
+      ]
     },
     {
       "name": "mage-dungeon",
@@ -28,7 +37,13 @@
         "M{ESC}[{ESC}]{ESC}l{ESC}",
         "2222444466668888"
       ],
-      "expect": ["Magic Missile", "You enter a maze of down staircases", "50' (L1)"]
+      "expect": [
+        "Magic Missile",
+        "You enter a maze of down staircases",
+        "50' (L1)",
+        "Fires a magic missile that always hits its target",
+        "\"header\":\"Name                             Lv Mana Fail Info\""
+      ]
     },
     {
       "$comment": "Tiles: Adam Bolt's (graphics mode 2), switched on at the first map as the Display setting does, then a walk, the inventory and travel by mouse.",

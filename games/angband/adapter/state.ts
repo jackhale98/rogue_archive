@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /**
  * Angband's state for the shell: the read-only snapshot port/main-web.c sends
- * with each frame, and what the game is waiting for (from that snapshot and
- * the prompts Angband prints, mostly on the top line).
+ * with each frame, and what the game is waiting for: what port/ask.c says it
+ * asks (adapter/ask.ts), else from the prompts Angband prints.
  */
 import { rowText, type Grid, type Rect } from '@rogue-archive/term-view';
+import type { Ask } from './ask.ts';
 import type { AngbandContext } from './input.ts';
 
 export interface AngbandState {
@@ -56,6 +57,24 @@ export interface AngbandState {
   over: Rect | null;
   /** It is a page (drawn over the sidebar too), not a list over the map. */
   page: boolean;
+  /** A spell can be learned now from a book in the pack. */
+  canStudy: boolean;
+  /** Carried: potions, scrolls (0 while they can't be read) and food, in stacks. */
+  potions: number;
+  scrolls: number;
+  food: number;
+  /** 1 hungry, 2 weak or worse. */
+  hunger: number;
+  /** Weapons made for throwing. */
+  throwing: number;
+  /** Next to the player, what Angband's own menu for a square offers. */
+  canSteal: boolean;
+  trapsAdjacent: number;
+  chestsAdjacent: number;
+  diggableAdjacent: number;
+  /** Angband's own options autoexplore_commands and auto_more. */
+  autoexplore: boolean;
+  autoMore: boolean;
 }
 
 const UNDER_FEATURE = ['none', 'down', 'up', 'shop'] as const;
@@ -100,6 +119,18 @@ export function parseState(raw: Int32Array): AngbandState {
     screens: at(33),
     over: at(36) > 0 ? { x: at(34), y: at(35), width: at(36), height: at(37) } : null,
     page: at(38) !== 0,
+    canStudy: at(39) !== 0,
+    potions: at(40),
+    scrolls: at(41),
+    food: at(42),
+    hunger: at(43),
+    throwing: at(44),
+    canSteal: at(45) !== 0,
+    trapsAdjacent: at(46),
+    chestsAdjacent: at(47),
+    diggableAdjacent: at(48),
+    autoexplore: at(49) !== 0,
+    autoMore: at(50) !== 0,
   };
 }
 
@@ -266,15 +297,59 @@ export function isDeathMenu(grid: Grid): boolean {
   return info && newGame && quit;
 }
 
-export function detectContext(grid: Grid, state: AngbandState): AngbandContext {
+/** A message waits to be read ("-more-" at the end of the top line), whatever else is open. */
+export function isMore(grid: Grid): boolean {
+  return /-more-\s*$/.test(rowText(grid, 0));
+}
+
+/** What the game asks, as port/ask.c says; null where it doesn't. */
+function askContext(ask: Ask): AngbandContext | null {
+  switch (ask.kind) {
+    case 'menu':
+      if (ask.scope === 'death') return 'death';
+      if (ask.scope === 'item') return 'item';
+      if (ask.store && ask.depth === 1) return 'store';
+      return ask.scope === 'birth' && !ask.title ? 'birth' : 'menu';
+    case 'text':
+      return 'read';
+    case 'string':
+    case 'quantity':
+    case 'name':
+      return 'text';
+    case 'check':
+      return 'yesno';
+    case 'char':
+      return 'choice';
+    case 'accept':
+      return 'accept';
+    case 'direction':
+    case 'aim':
+      return ask.kind;
+    case 'look':
+      return 'targeting';
+    case 'any':
+      return 'more';
+    case 'key':
+      if (/press any key/i.test(ask.prompt ?? '')) return 'more';
+      // Locate: "Map sector [0,1], which is East of your sector.  Direction?"
+      return /Direction\?\s*$/.test(ask.prompt ?? '') ? 'locate' : 'key';
+    case 'other':
+      return null;
+  }
+}
+
+export function detectContext(grid: Grid, state: AngbandState, ask: Ask | null = null): AngbandContext {
   if (!state.waiting) return 'busy';
   // The game says when it waits for a map command; whatever else it waits for
   // is a prompt, a menu or a page, however little of it is recognised here.
   if (state.command) return 'map';
   const top = rowText(grid, 0);
   if (saveMenu(grid)) return 'select';
+  if (isMore(grid)) return 'more';
   // Retiring (or committing suicide) asks for '@' after its yes/no question.
   if (/by typing the '@' sign/.test(top)) return 'verify';
+  const asked = ask && askContext(ask);
+  if (asked) return asked;
   if (isTargeting(top)) return 'targeting';
   if (/-more-/.test(top)) return 'more';
   if (/\[y\/n\]/i.test(top)) return 'yesno';
@@ -287,7 +362,12 @@ export function detectContext(grid: Grid, state: AngbandState): AngbandContext {
   const cursor = grid.cursor;
   const textField =
     !!cursor?.visible && cursor.y === 0 && top.trim().length > 0 && cursor.x >= top.trimEnd().length - 12;
-  if (!state.inGame) return textField ? 'text' : isDeathMenu(grid) ? 'death' : 'birth';
+  if (!state.inGame) {
+    if (textField) return 'text';
+    if (isDeathMenu(grid)) return 'death';
+    // The tombstone's pages (messages, history) are pages like any other.
+    return ask?.scope === 'death' ? 'menu' : 'birth';
+  }
   if (isStore(grid)) return textField ? 'text' : 'store';
   if (textField) return 'text';
   return 'menu';

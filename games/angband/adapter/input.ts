@@ -56,6 +56,11 @@ export function clickEvent(x: number, y: number, button = 1, mods = 0): number {
   return -(1 + x + y * 256 + (button | (mods << 4)) * 65536);
 }
 
+/** Choosing a row of the menu on show (port/ask.c ask_pick): the menu's serial and the row's position. */
+export function pickEvent(menu: number, row: number): number {
+  return -(1 + row + (menu & 0x3fff) * 65536 + 2 ** 30);
+}
+
 const ktrl = (letter: string) => letter.toUpperCase().charCodeAt(0) & 31;
 const ch = (char: string) => char.charCodeAt(0);
 
@@ -155,6 +160,10 @@ const RAW: AngbandCommand[] = [
   c('rest', 'Rest as needed', 'Rest', [ch('R'), KC.ENTER], 'Movement', {
     description: "Rest until healed or disturbed (R, then Enter for Angband's '&': as needed).",
   }),
+  c('explore', 'Explore', 'Explore', [ch('p')], 'Movement', {
+    description:
+      "Angband's own auto-explore; needs the Auto-explore setting (an Angband option, off as it comes).",
+  }),
   c('upstairs', 'Go up a staircase', 'Up <', [ch('<')], 'Movement'),
   c('downstairs', 'Go down a staircase', 'Down >', [ch('>')], 'Movement'),
   c('open', 'Open a door or a chest', 'Open', [ch('o')], 'Movement'),
@@ -171,6 +180,7 @@ const RAW: AngbandCommand[] = [
   c('throw', 'Throw an item', 'Throw', [ch('v')], 'Combat'),
   c('cast', 'Cast a spell', 'Cast', [ch('m')], 'Combat'),
   c('browse', 'Browse a book', 'Browse', [ch('b')], 'Combat', { rogue: [ch('P')] }),
+  c('steal', 'Steal from a monster', 'Steal', [ch('s')], 'Combat'),
   c('study', 'Gain new spells', 'Study', [ch('G')], 'Combat'),
   c('target', 'Target monster or location', 'Target', [ch('*')], 'Combat'),
   c('target-closest', 'Target closest monster', 'Target near', [ch("'")], 'Combat'),
@@ -195,6 +205,8 @@ const RAW: AngbandCommand[] = [
   c('inscribe', 'Inscribe an object', 'Inscribe', [ch('{')], 'Items'),
   c('uninscribe', 'Uninscribe an object', 'Uninscribe', [ch('}')], 'Items'),
   c('ignore', 'Ignore an item', 'Ignore', [ch('k')], 'Items', { rogue: [ktrl('d')] }),
+  c('toggle-ignore', 'Toggle ignoring of items', 'Show ignored', [ch('K')], 'Items', { rogue: [ch('O')] }),
+  c('autopickup', 'Pick up what is picked up on its own', 'Auto pick up', [ktrl('g')], 'Items'),
 
   c('look', 'Look around', 'Look', [ch('l')], 'Information', { rogue: [ch('x')] }),
   c('map', 'Full dungeon map', 'Map', [ch('M')], 'Information'),
@@ -204,6 +216,7 @@ const RAW: AngbandCommand[] = [
   c('abilities', 'View abilities', 'Abilities', [ch('S')], 'Information'),
   c('knowledge', 'Check knowledge', 'Knowledge', [ch('~')], 'Information'),
   c('feeling', 'Repeat level feeling', 'Feeling', [ktrl('f')], 'Information'),
+  c('last-message', 'Show previous message', 'Last message', [ktrl('o')], 'Information'),
   c('messages', 'Show previous messages', 'History', [ktrl('p')], 'Information'),
   c('symbol', 'Identify symbol', 'Symbol', [ch('/')], 'Information'),
   c('help', 'Help', 'Help', [ch('?')], 'Information'),
@@ -236,10 +249,17 @@ const RAW: AngbandCommand[] = [
   c('next-target', 'Next target', 'Next', [32], 'Keys', { shortcut: 'Space' }),
   c('select-target', 'Target this', 'Target', [ch('t')], 'Keys'),
   c('recall', 'Recall what you know of this monster', 'Recall', [ch('r')], 'Keys'),
+  c('go-there', 'Travel to this place', 'Go there', [ch('g')], 'Keys'),
+  c('look-down', 'The nearest staircase down', 'Stairs >', [ch('>')], 'Keys'),
+  c('look-up', 'The nearest staircase up', 'Stairs <', [ch('<')], 'Keys'),
+  c('look-unexplored', 'The nearest unexplored place', 'Unexplored', [ch('x')], 'Keys'),
+  c('all', 'All of them', 'All', [ch('*'), KC.ENTER], 'Keys', { shortcut: '*' }),
   c('buy', 'Purchase an item', 'Buy', [ch('p')], 'Keys'),
   c('sell', 'Sell an item', 'Sell', [ch('s')], 'Keys'),
   c('store-examine', 'Examine an item in the store', 'Examine', [ch('l')], 'Keys'),
   c('random', 'Random choice', 'Random', [ch('*')], 'Keys'),
+  c('random-rest', 'Random choices from here on', 'Random rest', [ch('@')], 'Keys'),
+  c('birth-options', 'Birth options', 'Options', [ch('=')], 'Keys'),
   c('page', 'Next page', 'Next page', [32], 'Keys', { shortcut: 'Space' }),
 ];
 
@@ -313,6 +333,16 @@ export type AngbandContext =
   | 'menu'
   | 'text'
   | 'busy'
+  /** A text to read (an item's description, a monster's recall). */
+  | 'read'
+  /** A question with a few letters for answers ("[yrn]"). */
+  | 'choice'
+  /** One key ("Enter character to be identified"). */
+  | 'key'
+  /** Moving the map view around (Locate). */
+  | 'locate'
+  /** A shop's "[ESC, any other key to accept]". */
+  | 'accept'
   /** The death menu beside the tombstone (ui-death.c). */
   | 'death'
   /** "Please verify RETIRING THIS CHARACTER by typing the '@' sign:". */
@@ -348,6 +378,27 @@ export interface DockState {
   canCast?: boolean;
   doorsAdjacent?: number;
   depth?: number;
+  canStudy?: boolean;
+  /** Stacks carried (undefined: not known); scrolls that can be read now. */
+  potions?: number;
+  scrolls?: number;
+  food?: number;
+  hunger?: number;
+  throwing?: number;
+  canSteal?: boolean;
+  trapsAdjacent?: number;
+  chestsAdjacent?: number;
+  diggableAdjacent?: number;
+  autoexplore?: boolean;
+  roguelike?: boolean;
+  /** Keys a menu takes besides its rows' (creation: '*' random, '@' the rest, '=' options). */
+  menuKeys?: string;
+  /** The letters a question takes ("yrn"). */
+  options?: string;
+  /** The cursor chooses a target for a shot, a throw or a spell. */
+  aiming?: boolean;
+  /** The typed answer is a number, of which all can be asked. */
+  quantity?: boolean;
   /** The prompt line (aim prompts say whether a target is set). */
   prompt?: string;
   /** The bottom line (where pages such as the scores say how to leave them). */
@@ -391,6 +442,24 @@ export function mapLead(state: DockState): TouchAction | null {
   return null;
 }
 
+/**
+ * What else the place and the state of the character call for, most pressing
+ * first: food when hungry, a spell to learn, a chest, a trap, a door, a vein
+ * with treasure. All of it is what the game itself says can be done.
+ */
+function situation(state: DockState): TouchAction[] {
+  const found: TouchAction[] = [];
+  if ((state.hunger ?? 0) > 0 && (state.food ?? 0) > 0) found.push(a('eat'));
+  if (state.canStudy) found.push(a('study', { alternates: ['browse'] }));
+  if ((state.chestsAdjacent ?? 0) > 0)
+    found.push(a('open', { label: 'Open chest', alternates: ['disarm', 'tunnel'] }));
+  if ((state.trapsAdjacent ?? 0) > 0) found.push(a('disarm', { alternates: ['jump', 'alter'] }));
+  if ((state.doorsAdjacent ?? 0) > 0 && !(state.chestsAdjacent ?? 0))
+    found.push(a('open', { label: 'Door', alternates: DOOR_ALTERNATES.filter((id) => id !== 'open') }));
+  if ((state.diggableAdjacent ?? 0) > 0) found.push(a('tunnel', { alternates: ['alter'] }));
+  return found;
+}
+
 /** The map dock for the situation: exploring, monsters in view, adjacent, low health. */
 function mapControls(state: DockState): TouchControlLayout {
   const lead = mapLead(state);
@@ -402,21 +471,31 @@ function mapControls(state: DockState): TouchControlLayout {
   const look = a('look', { alternates: LOOK_ALTERNATES });
   const more = a(SHELL_COMMAND.palette, { label: 'More', alternates: ['command-menu'] });
   const run = state.run ? a('run', { label: 'Run ⇧', active: true }) : null;
-  const cast = state.caster ? [a('cast', { alternates: MAGIC_ALTERNATES })] : [];
+  // Blind, confused or in the dark, Angband refuses to cast: no button then.
+  const cast = state.caster && state.canCast !== false ? [a('cast', { alternates: MAGIC_ALTERNATES })] : [];
   // One tap at a visible monster: fire at the nearest (with a launcher and
-  // ammunition), else throw.
+  // ammunition), else throw, if there is something made for it.
   const shoot = state.canFire
-    ? a('fire-nearest', { label: 'Fire', alternates: ['fire', 'throw', 'target-closest'] })
-    : a('throw', { alternates: ['fire', 'target-closest'] });
+    ? [a('fire-nearest', { label: 'Fire', alternates: ['fire', 'throw', 'target-closest'] })]
+    : state.throwing === 0
+      ? []
+      : [a('throw', { alternates: ['fire', 'target-closest'] })];
+  const primary = { emphasis: 'primary' as const };
   let actions: TouchAction[];
   if (wounded && inView > 0) {
-    // Low health with monsters about: drink, read (Phase Door), or leave by the stairs underfoot.
+    // Low health with monsters about: leave by the stairs underfoot, drink or
+    // read (Phase Door), as far as there is anything to drink or read.
     const stairs = state.underFeature === 'down' || state.underFeature === 'up' ? leading : [];
+    const remedies = [
+      ...(state.potions === 0 ? [] : [a('quaff', { alternates: ['eat', 'use'] })]),
+      ...(state.scrolls === 0 ? [] : [a('read')]),
+    ];
+    if (!stairs.length && remedies[0]) remedies[0] = { ...remedies[0], ...primary };
     actions = [
       ...stairs,
-      a('quaff', { ...(stairs.length ? {} : { emphasis: 'primary' as const }), alternates: ['eat', 'use'] }),
-      a('read'),
+      ...remedies,
       ...(adjacent > 0 && state.attackDir ? [a(`${ATTACK}${state.attackDir}`, { label: 'Attack' })] : []),
+      ...cast,
       pack,
       more,
     ];
@@ -424,29 +503,54 @@ function mapControls(state: DockState): TouchControlLayout {
     // In melee: attack the adjacent monster (a move into it).
     actions = [
       ...leading,
-      a(`${ATTACK}${state.attackDir}`, { label: 'Attack', emphasis: 'primary', alternates: ['hold'] }),
+      a(`${ATTACK}${state.attackDir}`, { label: 'Attack', ...primary, alternates: ['hold'] }),
+      ...(state.canSteal ? [a('steal')] : []),
       ...cast,
-      shoot,
+      ...shoot,
       pack,
       more,
     ];
   } else if (inView > 0) {
     // A monster in view: Fire leads when there is something to fire (one lead
-    // at a time: the stairs or shop underfoot first). Throw doesn't lead: the
-    // pack may hold nothing worth throwing, and in town the onlookers are
-    // mostly harmless.
-    const lead = state.canFire && leading.length === 0 ? { ...shoot, emphasis: 'primary' as const } : shoot;
-    actions = [...leading, lead, ...cast, look, pack, more];
+    // at a time: the stairs or shop underfoot first), and Throw with weapons
+    // made for it. Otherwise neither does: in town the onlookers are mostly harmless.
+    const ready = (state.canFire || (state.throwing ?? 0) > 0) && leading.length === 0;
+    actions = [
+      ...leading,
+      ...shoot.map((action) => (ready ? { ...action, ...primary } : action)),
+      ...cast,
+      look,
+      pack,
+      more,
+    ];
   } else {
-    // Exploring: a door next to the player puts Open first.
-    const rest =
-      (state.doorsAdjacent ?? 0) > 0
-        ? a('open', { label: 'Door', alternates: [...DOOR_ALTERNATES.filter((id) => id !== 'open'), 'rest'] })
-        : a('rest', {
-            ...(wounded && !lead ? { emphasis: 'primary' as const } : {}),
-            alternates: ['hold', 'run', ...DOOR_ALTERNATES, 'downstairs', 'upstairs', 'pickup'],
-          });
-    actions = [...leading, run ?? rest, ...cast, pack, look, more];
+    // Exploring: what the place calls for, then resting (which leads while
+    // wounded), or Angband's own exploring for those who turned it on.
+    const extra = situation(state).slice(0, 2);
+    const explore = state.autoexplore
+      ? [a('explore', { alternates: ['downstairs', 'upstairs'] }), a('downstairs', { label: 'To stairs >' })]
+      : [];
+    const onStairs = state.underFeature === 'down';
+    const rest = a('rest', {
+      alternates: ['hold', 'run', ...DOOR_ALTERNATES, 'downstairs', 'upstairs', 'pickup'],
+    });
+    const first = wounded ? [rest, ...explore] : [...explore, rest];
+    actions = [
+      ...leading,
+      ...extra,
+      ...(run ? [run] : first.filter((action) => !(onStairs && action.command === 'downstairs'))),
+      ...cast,
+      pack,
+      look,
+      more,
+    ];
+    // One lead: underfoot, else hunger, else rest or exploring.
+    if (!leading.length) {
+      const hungry = (state.hunger ?? 0) > 0 && extra[0]?.command === 'eat';
+      const at = hungry || (extra.length > 0 && !wounded) ? 0 : extra.length;
+      if (hungry || wounded || state.canStudy || state.autoexplore)
+        actions[at] = { ...actions[at]!, ...(actions[at]!.active ? {} : primary) };
+    }
   }
   // A latched Run stays visible whatever the situation.
   if (run && !actions.includes(run)) actions.splice(leading.length, 0, run);
@@ -461,15 +565,37 @@ export interface ItemSwitches {
   floor: boolean;
 }
 
-/** Keys a prompt names ("'c' to change name, 'f' to file"): each as a button label, capitalised. */
+/**
+ * Keys a prompt names, each as a button label: "'c' to change name, 'f' to
+ * file", "'Y': use as is; 'N': redo", "'p' for previous roll". Special keys
+ * ('Enter', 'ESC') have their own buttons.
+ */
 export function promptKeys(prompt: string): { key: string; label: string }[] {
   const keys: { key: string; label: string }[] = [];
-  for (const match of prompt.matchAll(/'(\S)' to ([a-z][a-z ]*?)(?=,|\]|\.| or |$)/g)) {
+  for (const match of prompt.matchAll(
+    /'(\S)'(?: to |: | for )([a-z][a-z /]*?)(?=,|;|\]|\)|\.| or '| or [A-Z]|$)/g,
+  )) {
     const label = match[2]!.trim();
-    if (!keys.some((k) => k.key === match[1]) && keys.length < 4)
+    // The knowledge menus' colour and glyph editor needs a keyboard.
+    if (/^(visuals|copy|paste)$/.test(label)) continue;
+    if (!keys.some((k) => k.key === match[1]) && keys.length < 5)
       keys.push({ key: match[1]!, label: label[0]!.toUpperCase() + label.slice(1) });
   }
+  if (/'r'ecall/.test(prompt) && !keys.some((k) => k.key === 'r')) keys.push({ key: 'r', label: 'Recall' });
   return keys;
+}
+
+/**
+ * The answers of a question that takes a few letters, in words where the
+ * prompt has them: "Dump as (H)TML or (F)orum text?", "Change back and Read a
+ * scroll (y/n) or (r)eturn to normal?", else Yes and No and the letters.
+ */
+export function spokenChoices(prompt: string, options: string): { key: string; label: string }[] {
+  return [...options].map((key) => {
+    const named = new RegExp(`[([]${key}[)\\]]([a-z]+(?: (?!or\\b|and\\b)[a-z]+)*)`, 'i').exec(prompt);
+    const word = named ? key + named[1]! : key === 'y' ? 'yes' : key === 'n' ? 'no' : key;
+    return { key, label: word[0]!.toUpperCase() + word.slice(1) };
+  });
 }
 
 /** An item prompt with this many items or fewer: a button each (more are tapped in the list). */
@@ -490,6 +616,9 @@ export function controlsFor(
         a(`${CHOOSE}${choice.key}`, { label: choice.label ? `${choice.key}) ${choice.label}` : choice.key }),
       );
   const prompt = state.prompt ?? '';
+  /** Keys a page names itself, as buttons. */
+  const hints = (line: string) =>
+    promptKeys(line).map((hint) => a(`${CHOOSE}${hint.key}`, { label: hint.label }));
   switch (context) {
     case 'select': {
       // Angband's savefile menu: each row as a button. A dead character's
@@ -523,9 +652,12 @@ export function controlsFor(
         directionPad: MENU_PAD,
         actions: [
           ...choiceButtons(),
-          a('confirm', { label: 'OK', emphasis: 'primary' }),
-          a('random', { label: 'Random' }),
+          ...hints(state.bottom ?? ''),
+          ...(state.menuKeys?.includes('*') ? [a('random', { label: 'Random' })] : []),
+          ...(state.menuKeys?.includes('@') ? [a('random-rest')] : []),
+          ...(state.menuKeys?.includes('=') ? [a('birth-options')] : []),
           a('cancel', { label: 'Back' }),
+          a('confirm', { label: 'OK', emphasis: 'primary' }),
         ],
         reading: true,
         palette: PALETTE,
@@ -546,7 +678,46 @@ export function controlsFor(
         actions: [
           a(SHELL_COMMAND.keyboard, { label: 'Type', emphasis: 'primary' }),
           a('confirm', { label: 'OK' }),
+          ...(state.quantity ? [a('all')] : []),
           a('cancel', { label: 'Back' }),
+        ],
+        palette: PALETTE,
+      };
+    case 'read':
+      return {
+        actions: [a('cancel', { label: 'Close', emphasis: 'primary', wide: true }), a('page')],
+        palette: PALETTE,
+      };
+    case 'choice':
+      return {
+        actions: [
+          ...spokenChoices(prompt, state.options ?? '').map(({ key, label }) =>
+            a(`${CHOOSE}${key}`, { label }),
+          ),
+          a('cancel', { label: 'Cancel' }),
+        ],
+        reading: true,
+        palette: PALETTE,
+      };
+    case 'key':
+      return {
+        actions: [
+          a(SHELL_COMMAND.keyboard, { label: 'Type', emphasis: 'primary' }),
+          a('cancel', { label: 'Cancel' }),
+        ],
+        palette: PALETTE,
+      };
+    case 'locate':
+      return {
+        directionPad: DIRECTION_PAD,
+        actions: [a('cancel', { label: 'Done', emphasis: 'primary' })],
+        palette: PALETTE,
+      };
+    case 'accept':
+      return {
+        actions: [
+          a('yes', { label: /^(Buy|Sell|Give)\b/.exec(prompt)?.[1] ?? 'Yes', emphasis: 'primary' }),
+          a('cancel', { label: 'No' }),
         ],
         palette: PALETTE,
       };
@@ -602,7 +773,11 @@ export function controlsFor(
           palette: PALETTE,
         };
       return {
-        actions: [a('continue', { emphasis: 'primary', wide: true }), a('cancel', { label: 'Skip' })],
+        actions: [
+          a('continue', { emphasis: 'primary', wide: true }),
+          // At a -more-, Escape skips the messages still to come; a page just closes.
+          ...(/-more-/.test(prompt) ? [a('cancel', { label: 'Skip' })] : []),
+        ],
         palette: PALETTE,
       };
     case 'yesno':
@@ -625,15 +800,24 @@ export function controlsFor(
         palette: PALETTE,
       };
     case 'targeting':
-      // Look and target mode: the next thing, recall, target it, close.
+      // Look and target mode: the next thing, target it, recall, travel there; the stairs.
       return {
         directionPad: DIRECTION_PAD,
-        actions: [
-          a('next-target', { emphasis: 'primary' }),
-          a('select-target'),
-          a('recall'),
-          a('cancel', { label: 'Close' }),
-        ],
+        actions: state.aiming
+          ? [
+              a('select-target', { emphasis: 'primary' }),
+              a('next-target'),
+              a('recall'),
+              a('cancel', { label: 'Cancel' }),
+            ]
+          : [
+              a('next-target', { emphasis: 'primary' }),
+              a('select-target'),
+              a('recall'),
+              a('go-there', { alternates: ['look-unexplored'] }),
+              a('look-down', { alternates: ['look-up', 'look-unexplored'] }),
+              a('cancel', { label: 'Close' }),
+            ],
         palette: PALETTE,
       };
     case 'item':
@@ -668,18 +852,18 @@ export function controlsFor(
       };
     case 'menu': {
       // Keys the page names itself ("['c' to change name, 'f' to file, 'h' to change mode, or ESC]").
-      const hints = promptKeys(`${prompt} ${state.cursorLine ?? ''}`).map((hint) =>
-        a(`${CHOOSE}${hint.key}`, { label: hint.label }),
-      );
+      const keys = hints(`${prompt} ${state.cursorLine ?? ''} ${state.bottom ?? ''}`);
+      const list = choices.length > 0 || /<dir>/.test(state.bottom ?? '') || !keys.length;
+      const close = a('cancel', { label: 'Close', ...(list ? {} : { emphasis: 'primary' as const }) });
       return {
         directionPad: MENU_PAD,
         actions: [
           ...choiceButtons(),
-          ...hints,
-          a('cancel', { label: 'Close' }),
-          a('confirm', { label: 'Select', emphasis: 'primary' }),
+          ...keys,
+          ...(list ? [close, a('confirm', { label: 'Select', emphasis: 'primary' })] : []),
           a('page', { label: 'Page' }),
-          ...(hints.length ? [] : [a(SHELL_COMMAND.keyboard, { label: 'Type' })]),
+          ...(keys.length || choices.length ? [] : [a(SHELL_COMMAND.keyboard, { label: 'Type' })]),
+          ...(list ? [] : [close]),
         ],
         reading: true,
         palette: PALETTE,
