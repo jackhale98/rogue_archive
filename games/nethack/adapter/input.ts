@@ -964,7 +964,6 @@ export const KEY = 'key:';
 
 /** A menu of one choice with this few lines ("Is this ok?", the tutorial question): a button each. */
 export const FEW_CHOICES = 5;
-const short = (text: string, max = 22) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 /** The choices a prompt offers in its brackets ("[ynq]", "[abc or ?*]"). */
 export function promptChoices(prompt: string): string[] {
@@ -1297,7 +1296,7 @@ function layoutFor(context: NhContext | 'start', dock: DockState): TouchControlL
         choices.length <= FEW_CHOICES ? choices : choices.filter((item) => item.key === 42)
       ).map((item, i) =>
         a(`${KEY}${item.key}`, {
-          label: short(item.text.trim()),
+          label: item.text.trim(),
           ...(i === 0 ? { emphasis: 'primary' as const } : {}),
         }),
       );
@@ -1354,7 +1353,7 @@ function layoutFor(context: NhContext | 'start', dock: DockState): TouchControlL
           ? letters.map((letter, i) => {
               const name = names.get(letter);
               return a(`${KEY}${letter.charCodeAt(0)}`, {
-                label: name ? `${letter} ${name.length > 20 ? `${name.slice(0, 19)}…` : name}` : letter,
+                label: name ? `${letter} ${name}` : letter,
                 ...(i === 0 ? { emphasis: 'primary' as const } : {}),
               });
             })

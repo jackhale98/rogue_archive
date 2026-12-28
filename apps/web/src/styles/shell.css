@@ -44,9 +44,7 @@
   margin: 0;
   flex: 1;
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.15;
 }
 .play__tools {
   display: flex;
@@ -341,7 +339,19 @@
   min-height: 3.25rem;
   font-size: 1rem;
 }
+/* A long name (an item, a spell) goes on on the next line: never shortened. */
+.dock-button__label {
+  min-width: 0;
+  padding: 0.2rem 0;
+  line-height: 1.2;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.action-dock__slot--wide .dock-button__label {
+  text-align: center;
+}
 .dock-button__key {
+  flex: none;
   font-size: 0.72rem;
   padding: 0 0.35em;
   border-color: currentColor;
@@ -603,27 +613,18 @@
 .play--rails .action-dock__slot {
   display: flex;
   flex: 0 1 3rem;
-  min-height: 2.4rem;
 }
 .play--rails .dock-button,
 .play--rails .action-dock__slot--wide .dock-button {
   min-width: 0;
-  min-height: 0;
+  min-height: 2.4rem;
   gap: 0.4rem;
-  padding: 0 0.55rem 0 0.8rem;
+  padding: 0.2rem 0.55rem 0.2rem 0.8rem;
 }
-/* Long labels take two lines rather than widening the rail. */
+/* Long labels take more lines rather than widening the rail (and are never cut: the button grows). */
 .play--rails .dock-button__label {
-  min-width: 0;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
   font-size: 0.9rem;
   line-height: 1.15;
-  text-align: left;
-  overflow-wrap: break-word;
 }
 .play--rails .action-dock__slot--wide .dock-button__label {
   text-align: center;
@@ -841,9 +842,7 @@
   .shell-menu__header h2 {
     order: 0;
     font-size: 1.05rem;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.15;
   }
   .shell-menu__nav {
     order: 1;
@@ -1161,12 +1160,38 @@
 .game-sheet[data-size='full'] .game-sheet__text:not(.game-sheet__text--pre) {
   font-size: 1.05rem;
 }
-/* Tables and maps keep their columns: as large as fits, then scrolled sideways. */
+/* Tables and maps keep their columns, as large as fits. Where that would be too small
+   to read, their lines wrap instead (GameSheet.tsx ColumnsText): nothing is past the edge. */
 .game-sheet__text--pre {
   overflow-x: auto;
   font-family: var(--font-mono);
   font-size: clamp(0.72rem, calc((100cqw - 2rem) / (var(--columns, 80) * 0.61)), 0.95rem);
   line-height: 1.35;
+}
+.game-sheet__text--wrapped p {
+  max-width: none;
+  margin: 0 0 0.15rem;
+  padding-left: calc((var(--indent, 0) + 2) * 1ch);
+  text-indent: -2ch;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+.game-sheet__text--wrapped p[data-kind='prose'] {
+  padding-left: calc(var(--indent, 0) * 1ch);
+  text-indent: 0;
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+/* A line drawn across the page: as much of it as fits. */
+.game-sheet__text--wrapped p[data-kind='rule'] {
+  overflow: hidden;
+  padding-left: 0;
+  text-indent: 0;
+  white-space: pre;
+  color: var(--text-muted);
 }
 .game-sheet__text--pre p {
   width: max-content;

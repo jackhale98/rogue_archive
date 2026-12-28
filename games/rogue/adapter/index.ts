@@ -1039,7 +1039,9 @@ class RogueAdapter implements GameAdapter {
     // sideways has them in a rail): above the band on a narrow screen, else beside it.
     const reserve = this.#presentation?.topRightReserve ?? 0;
     const toolsAbove = reserve > 0 && mount.clientHeight > mount.clientWidth;
-    this.#band.style.paddingTop = toolsAbove ? 'max(50px, env(safe-area-inset-top))' : '';
+    this.#band.style.paddingTop = toolsAbove
+      ? 'max(50px, env(safe-area-inset-top))'
+      : 'max(6px, env(safe-area-inset-top))';
     this.#band.style.paddingRight = toolsAbove ? '10px' : `${reserve + 10}px`;
     const grid = this.#grid;
     // A question belongs here only while Rogue asks it on the map: it stays on
@@ -1061,10 +1063,9 @@ class RogueAdapter implements GameAdapter {
         hpFraction > 0.5 ? 'var(--success)' : hpFraction > 0.25 ? 'var(--accent)' : 'var(--danger)';
       bar.style.cssText = `flex:none;width:48px;height:10px;border:1px solid var(--line-strong);background:linear-gradient(90deg,${color} ${hpFraction * 100}%,transparent 0)`;
       const text = document.createElement('span');
-      text.style.cssText =
-        'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;min-width:0';
+      text.style.cssText = 'font-size:12px;min-width:0';
       text.textContent = statusParts(statusLine).join('  ');
-      text.style.whiteSpace = 'pre';
+      text.style.whiteSpace = 'pre-wrap';
       top.append(bar, text);
       for (const { label, bad } of chips) {
         const chip = document.createElement('span');
@@ -1076,7 +1077,7 @@ class RogueAdapter implements GameAdapter {
       }
       const last = document.createElement('div');
       last.style.cssText =
-        'font:12px/16px var(--font-mono,ui-monospace,Menlo,Consolas,monospace);color:var(--text-muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-height:32px';
+        'font:12px/16px var(--font-mono,ui-monospace,Menlo,Consolas,monospace);color:var(--text-muted);overflow-wrap:anywhere;min-height:32px';
       last.textContent = message;
       this.#band.replaceChildren(top, last);
       const effects = chips.map((chip) => chip.label).join(', ');

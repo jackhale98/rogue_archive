@@ -13,7 +13,7 @@ const STYLE = `
   background:var(--surface-raised);color:var(--text);font:14px/1.2 var(--font-body,system-ui,sans-serif);
   cursor:pointer;animation:brogue-chip-in .18s ease-out both}
 .brogue-chip__icon{color:var(--accent);font-weight:700}
-.brogue-chip__title{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:var(--font-mono,ui-monospace,Menlo,Consolas,monospace);font-size:13px}
+.brogue-chip__title{padding:6px 0;text-align:left;overflow-wrap:anywhere;font-family:var(--font-mono,ui-monospace,Menlo,Consolas,monospace);font-size:13px}
 .brogue-chip__read{flex:none;padding:6px 12px;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:13px}
 .brogue-chip[hidden]{display:none}
 @keyframes brogue-chip-in{from{opacity:0;transform:translate(-50%,-6px)}}

@@ -221,7 +221,10 @@ export interface GameSheet {
   subtitle?: string | readonly TextRun[];
   /** Text before the items, one entry per paragraph or line. */
   text?: readonly (string | readonly TextRun[])[];
-  /** The text's columns matter (tables, maps): monospace, never re-wrapped. */
+  /**
+   * The text's columns matter (tables, maps): monospace, as written wherever it fits at a readable
+   * size. On a narrower screen its lines wrap, so that every word can be read.
+   */
   preformatted?: boolean;
   items?: readonly GameSheetItem[];
   /** `one`: a tap chooses. `many`: taps mark, an action confirms. `none`: a list to read. */

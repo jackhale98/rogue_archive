@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
 import { describe, expect, it } from 'vitest';
-import type { GameSheetAnswer } from '@rogue-archive/game-api';
+import type { GameSheet, GameSheetAnswer } from '@rogue-archive/game-api';
 import {
   answerAsk,
   askChoices,
   askSheet,
   FLOOR,
+  helpPage,
   moreSheet,
   parseAsk,
   question,
@@ -536,5 +537,145 @@ describe('Sil-Q typed answers', () => {
       id: 1,
       prompt: 'Sure? ',
     });
+  });
+});
+
+// Sil's own pages of help, as it draws them (show_help_screen).
+const HELP_1 = [
+  '',
+  '  Movement etc                                      Miscellaneous',
+  '',
+  '   7 8 9   Use the numbers or arrow keys           f/F fire from quiver 1/2',
+  '    \\|/    to move, attack, or open doors            s sing',
+  '   4-5-6   (You may need numlock)                    S stealth mode',
+  '    /|\\                                              n repeat last command',
+  '   1 2 3   Use 5 or z to wait a turn (& search)      R repeat next command',
+  '',
+  '   Use shift or . to move continuously               l look (at things)',
+  '     - direction 5 or z rests until healed           L look (around dungeon)',
+  '                                                     M display map of level',
+  '   Use control or / to interact with a square:',
+  '     - tunnels through rubble/walls                  m main menu',
+  '     - closes open doors                           Tab display ability screen',
+  '     - bashes closed doors                           @ display character sheet',
+  '     - disarms floor traps                           O set options',
+  '     - disarms/opens chests and searches skeletons',
+  '     - attacks monsters without moving              ^s save',
+  '                                                    ^x save and quit',
+  '   Interacting with your own square also:            Q abort current game',
+  '     - picks up an item',
+  '     - uses a staircase/forge',
+  '     - can be done by pressing ,                     (press any key)',
+];
+const HELP_2 = [
+  '',
+  '  Terrain                 Items                    Item Commands',
+  '',
+  '   # wall                  | blades                 u use',
+  '   % quartz vein           / axes & polearms        d drop',
+  '   : rubble                \\ blunt weapons          x examine',
+  '   + closed door           ( soft armour            t throw',
+  "   ' open door             [ mail                  ^t throw (auto-target)",
+  '   +++ warded doors        ) shields                k destroy',
+  '   > staircase down        ] misc armour            { inscribe',
+  '   < staircase up          = rings',
+  '   0 forge                 " amulets',
+  '   ^ trap                  ~ light sources',
+  '   ; warding glyph         } bows',
+  '   . empty floor           - arrows',
+  '                           , food',
+  '                           ! potions',
+  '                           _ staves',
+  '                           ? instruments',
+  '                           ! flasks of oil',
+  '',
+  '',
+  '',
+  '                                                     (press any key)',
+];
+const page = (lines: string[]) => screen(Object.fromEntries(lines.map((line, y) => [y, line])));
+
+describe('pages drawn for 80 columns', () => {
+  const help: Ask = { kind: 'wait', id: 4, func: 'do_cmd_help' };
+  const plain = (text: GameSheet['text']) =>
+    (text ?? []).map((line) => (typeof line === 'string' ? line : line.map((run) => run.text).join('')));
+
+  it('shows the columns of the help one under the other, none too wide for a phone', () => {
+    const first = askSheet(help, page(HELP_1))!;
+    const text = plain(first.text);
+    expect(first).toMatchObject({
+      title: 'Help',
+      subtitle: 'Page 1 of 3',
+      preformatted: true,
+      cancel: 'Close',
+    });
+    expect(first.actions?.map((action) => action.label)).toEqual(['Next page']);
+    expect(text[0]).toBe('Movement etc');
+    expect(text).toContain('  - disarms/opens chests and searches skeletons');
+    expect(text.slice(text.indexOf('Miscellaneous'))).toEqual([
+      'Miscellaneous',
+      'f/F fire from quiver 1/2',
+      '  s sing',
+      '  S stealth mode',
+      '  n repeat last command',
+      '  R repeat next command',
+      '',
+      '  l look (at things)',
+      '  L look (around dungeon)',
+      '  M display map of level',
+      '',
+      '  m main menu',
+      'Tab display ability screen',
+      '  @ display character sheet',
+      '  O set options',
+      '',
+      ' ^s save',
+      ' ^x save and quit',
+      '  Q abort current game',
+    ]);
+    // Every word of the page is there.
+    const words = (lines: string[]) => lines.join(' ').split(/\s+/).filter(Boolean).sort();
+    expect(words(text)).toEqual(words(HELP_1.map((line) => line.replace('(press any key)', ''))));
+    const second = askSheet(help, page(HELP_2))!;
+    expect(plain(second.text).filter((line) => /^(Terrain|Items|Item Commands)$/.test(line))).toHaveLength(3);
+    expect(second.actions?.map((action) => action.label)).toEqual(['Previous page', 'Next page']);
+    expect(Math.max(...[...text, ...plain(second.text)].map((line) => line.length))).toBeLessThan(50);
+  });
+
+  it('turns the pages with the keys of the game, and closes from any of them', () => {
+    const [previous, next] = askSheet(help, page(HELP_2))!.actions!;
+    expect(keysOf(help, { type: 'action', id: previous!.id })).toEqual([45]);
+    expect(keysOf(help, { type: 'action', id: next!.id })).toEqual([32]);
+    // (Escape only turns the page there.)
+    expect(helpPage(page(HELP_1))).toBe(0);
+    expect(keysOf(help, { type: 'cancel' }, { page: 0 })).toEqual([27, 27, 27]);
+    expect(keysOf(help, { type: 'cancel' }, { page: 2 })).toEqual([27]);
+    expect(helpPage(screen({ 1: 'Something else' }))).toBe(-1);
+    expect(askSheet(help, screen({ 1: 'Something else' }))).toBeNull();
+  });
+
+  it('shows the scores', () => {
+    const scores: Ask = { kind: 'wait', id: 5, func: 'display_scores_aux' };
+    const one = askSheet(
+      scores,
+      screen({
+        1: '               Names of the Fallen',
+        3: '  1.   250 ft  Thumbs the Noldo of the House of Feanor',
+        4: '               Slain by a Wolf deep within',
+        5: '               Angband after 812 turns.',
+        23: '               (press any key)',
+      }),
+    )!;
+    expect(one).toMatchObject({ title: 'Names of the Fallen', cancel: 'Continue' });
+    expect(one.items).toEqual([
+      {
+        id: '1',
+        key: '1',
+        label: 'Thumbs the Noldo of the House of Feanor',
+        detail: '250 ft · Slain by a Wolf deep within Angband after 812 turns.',
+      },
+    ]);
+    expect(one.actions).toBeUndefined();
+    expect(keysOf(scores, { type: 'cancel' })).toEqual([27]);
   });
 });

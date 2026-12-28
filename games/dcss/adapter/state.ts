@@ -31,6 +31,8 @@ export interface StatusLight {
   light: string;
   text: string;
   col?: number;
+  /** `light` is a formatted string ("<red>E<yellow>i…"), as Xom's blessings are. */
+  use_html?: boolean;
 }
 
 /** The "player" message fields the shell shows. The game sends only changes. */
@@ -205,7 +207,7 @@ const NO_SPELLS = "You don't know any spells.";
 const CASTING = /^Casting: (.+?)(?: \([^()]*\))?$/;
 const CONFIRM_CAST = /^Confirm with \. or Enter/;
 /** Left and Right change what a menu shows. */
-const CATEGORIES = /Left\/Right to switch category/;
+const CATEGORIES = /Left\/Right(?:\/Tab)? to switch category/;
 
 export interface WebTilesMessage {
   msg: string;

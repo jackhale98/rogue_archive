@@ -131,7 +131,7 @@
     {
       "id": "dcss",
       "title": "Dungeon Crawl Stone Soup",
-      "subtitle": "Version 0.34",
+      "subtitle": "Version 0.35",
       "description": "Pick a species such as the Felid cat, the Octopode or the Djinni, and one of two dozen gods who each want something different. Its developers cut food clocks and grinding so that every fight is worth having.",
       "status": "playable",
       "priority": 1,
@@ -161,8 +161,8 @@
         "Crawl began as Linley's Dungeon Crawl, written by Linley Henzell in 1995. Dungeon Crawl Stone Soup took it up in 2006, when version 0.1 was posted to Usenet, and a volunteer team has developed it in the open ever since. You pick a species and a background, may take up with one of the game's many gods, and, in the manual's words, “travel deep into a subterranean cave complex and retrieve the Orb of Zot”. The Orb lies in the Realms of Zot, which only open to someone carrying at least three runes.",
         "This port compiles the official DCSS source to WebAssembly without changing any game code, and shows it with DCSS's own WebTiles client, the one the official online servers use. It runs entirely in your browser: no server and no account."
       ],
-      "version": "0.34.1",
-      "sourceRevision": "1eebc1a2892e1c89776a0d7a10691f8dac8d9796",
+      "version": "0.35.0",
+      "sourceRevision": "c5371359e89cfeca8e81a352f17019da98ac79e1",
       "renderMode": "custom",
       "saves": {
         "local": true,
@@ -218,7 +218,7 @@
         },
         {
           "keys": "Menu → Save files for desktop",
-          "action": "Download a .cs save that desktop DCSS 0.34 loads; desktop saves can be imported too"
+          "action": "Download a .cs save that desktop DCSS 0.35 loads; desktop saves from 0.34 or 0.35 can be imported"
         }
       ],
       "knownLimitations": [

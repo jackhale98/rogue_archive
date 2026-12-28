@@ -6,7 +6,7 @@ Status: **port implemented** (catalog status `experimental`). Licensing is repor
 
 | Question | Answer | Evidence |
 |---|---|---|
-| Can it technically run in a browser? | **Yes.** | Upstream 0.34.1 builds unmodified to WebAssembly with upstream's own Makefile; new character, auto-explore, menus, save, reload and continue pass automated end-to-end tests in Chromium; native and WebAssembly builds produce identical message streams for seeded games. |
+| Can it technically run in a browser? | **Yes.** | Upstream 0.35.0 builds unmodified to WebAssembly with upstream's own Makefile; new character, auto-explore, menus, save, reload and continue pass automated end-to-end tests in Chromium; native and WebAssembly builds produce identical message streams for seeded games. |
 | Can Rogue Archive legally redistribute everything it ships? | **Yes**, under GPL-2.0-or-later with GPL-compatible bundled components (MIT, BSD, zlib, public domain/CC0, Bitstream Vera font license), with source availability. | See the license report. |
 | Can it deliver a polished experience? | **On desktop, yes: it is the official WebTiles interface. On phones, plausible but unverified on real devices.** | The phone layout passes in emulation only. Upstream's client was designed for keyboard and mouse; character creation, menus and descriptions are tappable, and the dock covers every command. Hence `experimental`, not `playable`. |
 
@@ -15,7 +15,7 @@ Status: **port implemented** (catalog status `experimental`). Licensing is repor
 | Item | Value |
 |---|---|
 | Repository | https://github.com/crawl/crawl |
-| Pinned release | `0.34.1`, commit `1eebc1a2892e1c89776a0d7a10691f8dac8d9796` (latest release when the port was made; 0.34.0 and 0.33.1 before it) |
+| Pinned release | `0.35.0`, commit `c5371359e89cfeca8e81a352f17019da98ac79e1` (3 December 2026; the port was made with 0.34.1) |
 | Language / build | C++ (about 410,000 lines), GNU Make; Python 3 + PyYAML and Perl generate sources; a host tool (`rltiles`) generates tile sheets |
 | Dependencies | Lua 5.1, SQLite, zlib, PCRE (all vendored as submodules at pinned commits); ncurses for console builds; SDL2/FreeType/GL for local tiles (not needed) |
 | Front ends | Console (curses), local tiles (SDL), and **WebTiles**: a server (Python, Tornado) runs one game process per player and relays JSON between it and upstream's JavaScript client |

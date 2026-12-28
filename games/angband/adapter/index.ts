@@ -1070,7 +1070,9 @@ class AngbandAdapter implements GameAdapter {
       this.#band = band;
     }
     const portrait = mount.clientHeight > mount.clientWidth;
-    this.#band.style.paddingTop = portrait ? 'max(50px, env(safe-area-inset-top))' : '';
+    this.#band.style.paddingTop = portrait
+      ? 'max(50px, env(safe-area-inset-top))'
+      : 'max(6px, env(safe-area-inset-top))';
     this.#band.style.paddingRight = portrait
       ? '10px'
       : `${(this.#presentation?.topRightReserve ?? 0) + 10}px`;
@@ -1082,7 +1084,7 @@ class AngbandAdapter implements GameAdapter {
     // Angband's status line (light, hunger, speed, timed effects; hidden on phones).
     const conditions = statusLine(this.#grid);
     const asking = state.waiting && !state.command && !this.#gameSheet;
-    const signature = `${status}|${message}|${conditions}|${asking}`;
+    const signature = `${status}|${message}|${conditions}|${asking}|${portrait}`;
     if (this.#band.dataset.signature !== signature) {
       this.#band.dataset.signature = signature;
       this.#band.replaceChildren();
@@ -1103,8 +1105,8 @@ class AngbandAdapter implements GameAdapter {
         this.#band.append(row);
       }
       const line = document.createElement('div');
-      // A question or a message to go past is shown whole; the last message of a turn in one line.
-      line.style.cssText = `font-size:0.76rem;line-height:1.35;min-height:1.35em;overflow:hidden;${asking ? 'overflow-wrap:anywhere;color:var(--text)' : 'white-space:nowrap;text-overflow:ellipsis;color:var(--text-muted)'}`;
+      // Always whole; room for two lines, so that the map stays where it is.
+      line.style.cssText = `font-size:0.76rem;line-height:1.35;min-height:${portrait ? 2.7 : 1.35}em;overflow-wrap:anywhere;color:${asking ? 'var(--text)' : 'var(--text-muted)'}`;
       line.textContent = message;
       this.#band.append(line);
       this.#band.setAttribute(

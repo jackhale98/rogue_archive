@@ -160,9 +160,29 @@ function promptRuns(grid: Grid): { from: number; to: number; text: string }[] {
   const keys = new Set<number>();
   for (const match of row.matchAll(/<\w+>/g))
     for (let i = 0; i < match[0].length; i++) keys.add(match.index + i);
-  const written = [...row].map((_, x) =>
-    keys.has(x) || isPromptColour(grid.cells[(MAP_TOP * grid.cols + x) * 2 + 1]!) ? row[x]! : ' ',
+  const says = [...row].map(
+    (char, x) =>
+      char !== ' ' && (keys.has(x) || isPromptColour(grid.cells[(MAP_TOP * grid.cols + x) * 2 + 1]!)),
   );
+  // So are the words it stresses ("use numpad or arrows to move around"): those
+  // between two of its own, or with its full stop.
+  const tokens = [...row.matchAll(/\S+/g)].map((match) => ({
+    from: match.index,
+    to: match.index + match[0].length,
+    word: /^[A-Za-z][A-Za-z'/-]+[.,:;!?]*$/.test(match[0]),
+    said: says.slice(match.index, match.index + match[0].length).includes(true),
+  }));
+  let last = -1;
+  tokens.forEach((token, i) => {
+    if (!token.said) return;
+    const between = tokens.slice(last, i);
+    const joined = tokens.slice(last, i + 1).every((t, j, all) => j === 0 || t.from === all[j - 1]!.to + 1);
+    if (last >= 0 && joined && between.slice(1).every((t) => t.word))
+      for (const { from, to } of between.slice(1)) says.fill(true, from, to);
+    if (token.word) says.fill(true, token.from, token.to);
+    last = i;
+  });
+  const written = says.map((said, x) => (said ? row[x]! : ' '));
   // The map has yellow things too, none of them a word.
   return [...written.join('').matchAll(/\S+(?: {1,2}\S+)*/g)]
     .filter((match) => /[A-Za-z]{3}/.test(match[0]))

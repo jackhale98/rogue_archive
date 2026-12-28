@@ -29,11 +29,10 @@ const STYLE = `
 .brogue-hud__effects{grid-area:effects;display:flex;flex-wrap:wrap;gap:4px 6px;min-width:0}
 .brogue-hud__effects:empty{display:none}
 .brogue-hud__messages{grid-area:messages;min-width:0;font:12px/16px var(--font-mono,ui-monospace,Menlo,Consolas,monospace);
-  white-space:pre;overflow:hidden;cursor:pointer;background:none;border:0;padding:0;text-align:left;color:inherit}
-.brogue-hud__messages>div{overflow:hidden;text-overflow:ellipsis}
+  white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer;background:none;border:0;padding:0;text-align:left;color:inherit}
 .brogue-flavor{position:absolute;left:50%;bottom:max(8px,env(safe-area-inset-bottom));transform:translateX(-50%);
-  max-width:min(70%,560px);padding:4px 12px;border:1px solid var(--line);background:var(--surface);color:var(--text);
-  font:12px/1.3 var(--font-mono,ui-monospace,Menlo,Consolas,monospace);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  width:max-content;max-width:min(calc(100% - 16px),560px);box-sizing:border-box;padding:4px 12px;border:1px solid var(--line);background:var(--surface);color:var(--text);
+  font:12px/1.3 var(--font-mono,ui-monospace,Menlo,Consolas,monospace);overflow-wrap:anywhere;text-align:center;
   pointer-events:none;z-index:1}
 .brogue-flavor:empty{display:none}
 `;

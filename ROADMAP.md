@@ -32,6 +32,7 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] The game's own menus as native dialogs (`GameSheet`), driven by the engine
 - [x] Offline copies survive an update until the new build is complete; files stream while they are cached; a full device still plays (`e2e/offline.spec.ts`)
 - [x] The play screen in the site's palette, with 44 px targets; long-press options stay on the screen for both hands (`e2e/session.mobile.spec.ts`)
+- [x] No text is cut off on phones, on the site's pages, in dialogs, in the games' messages or on buttons (docs/design/mobile-play.md, "Nothing is cut off"; `e2e/cut-text.ts`)
 - [ ] Check on a real iPhone: the swipe back, a page the system discarded, export and import from the Home Screen app, safe areas, VoiceOver
 
 ## Phase 3 — Brogue CE ✅ playable
@@ -73,9 +74,9 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 
 - [x] Feasibility report (prior WASM work, console vs local tiles vs WebTiles, prompts and menus): docs/games/dcss-feasibility.md
 - [x] License/provenance report, including bundled libraries, the WebTiles client and the DejaVu fonts (license extracted from the fonts at build time)
-- [x] Native build, then WASM build: 0.34.1 built unmodified by upstream's own Makefile (cross-compiling mode); headless WebTiles with the socket replaced by the worker; no patches
+- [x] Native build, then WASM build: 0.35.0 built unmodified by upstream's own Makefile (cross-compiling mode); headless WebTiles with the socket replaced by the worker; no patches
 - [x] Upstream's own WebTiles client, version-matched, in a frame (ADR 0012); start screen for saved and new characters
-- [x] Saves in IndexedDB (IDBFS autoPersist), export/import; `.cs` saves interchangeable with desktop DCSS 0.34
+- [x] Saves in IndexedDB (IDBFS autoPersist), export/import; `.cs` saves interchangeable with desktop DCSS 0.35
 - [x] Phone layout: status band, stats drawer, minimap popup button, full-frame popups and menus, shorter message pane, long-press to describe a square
 - [x] Action structure for DCSS's ~70 commands: six-button dock with long-press fans, thumb pad with Run latch, context docks (menus, --more--, yes/no, item prompts, text, targeting, level map), full palette (docs/design/mobile-play.md#dcss)
 - [x] Message log from DCSS's message stream (colours, rollbacks)

@@ -134,6 +134,20 @@ describe('reading the screen', () => {
       'imp (heavily wounded) 74%',
     );
     expect(promptText(written('', [40, ' out of vision ', 3]))).toBe('');
+    // The words it stresses are white: they are part of what it says, letters on the map are not.
+    const stressed = written(
+      ' ..hh h',
+      [8, ' Hint : use ', 11],
+      [20, 'numpad', 15],
+      [26, ' or ', 11],
+      [30, 'left arrows', 15],
+      [41, ' to go to the ', 11],
+      [55, 'Settings', 15],
+      [63, '! ', 11],
+      [65, 'hh', 15],
+    );
+    expect(promptText(stressed)).toBe('Hint : use numpad or left arrows to go to the Settings!');
+    expect(screenText(withoutPrompt(stressed)).split('\n')[2]?.replace(/ +/g, ' ')).toBe(' ..hh h hh');
   });
 
   it('finds the player and draws the line characters', () => {

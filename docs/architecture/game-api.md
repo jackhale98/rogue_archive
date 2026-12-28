@@ -51,7 +51,7 @@ What the shell does with it (`apps/web/src/features/game-shell/GameSheet.tsx`), 
 - **Focus** goes to the typed field, else the `current` item (scrolled to, and followed as it changes), else the dialog itself.
 - **Physical keys:** arrows, Page up/down, Home, End and Tab work in the dialog; Enter and Space press what has the focus; Escape cancels. Everything else (letters, digits, Ctrl keys, and Enter with nothing focused) goes to `sendInput` as a `key`, as without a sheet.
 - **Answers:** one per tap (a double tap is sent once), except marks in a choose-many menu. A stepper's `count` is sent when the player pauses, and always before another answer. Touches in the first 180 ms of a new screen are ignored: they were meant for the one before.
-- **Colours** of runs are lightened until they read at 4.5:1 on the panel. `preformatted` text is as large as its longest line allows, then scrolls sideways.
+- **Colours** of runs are lightened until they read at 4.5:1 on the panel. `preformatted` text is as large as its longest line allows; where that would be under 0.72rem, its lines wrap (paragraphs flow, table rows hang), so nothing is past the edge.
 - **`cancel: null`:** no close button; the sheet has a ⋯ button for the shell's menu, so the player can still leave the game.
 - The dock and the pad are hidden while a sheet is up but keep their place: the insets do not change.
 

@@ -69,6 +69,12 @@ function crowds(label: string, key: string): boolean {
   return Math.max(...label.split(/\s+/).map((word) => word.length)) + key.length >= 10;
 }
 
+/** A label longer than this has the dock's whole width: beside another button it would take four lines. */
+const LONG_LABEL = 24;
+
+/** "Shift+direction" is how it is done with a keyboard or a mouse: not a key to show on a button. */
+const isKey = (shortcut: string) => !/direction|click/i.test(shortcut);
+
 function describe(commands: readonly GameCommandDescriptor[], id: string) {
   return commands.find((command) => command.id === id);
 }
@@ -325,7 +331,7 @@ export function ActionDock({
         return (
           <div
             key={`${action.command}-${index}`}
-            className={`action-dock__slot${action.wide ? ' action-dock__slot--wide' : ''}`}
+            className={`action-dock__slot${action.wide || label.length > LONG_LABEL ? ' action-dock__slot--wide' : ''}`}
           >
             <button
               type="button"
@@ -402,7 +408,7 @@ export function ActionDock({
               onTouchEnd={(event) => event.preventDefault()}
             >
               <span className="dock-button__label">{label}</span>
-              {command?.shortcut ? (
+              {command?.shortcut && isKey(command.shortcut) ? (
                 <kbd
                   className={`dock-button__key${crowds(label, command.shortcut) ? ' dock-button__key--crowds' : ''}`}
                 >

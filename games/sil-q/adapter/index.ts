@@ -42,7 +42,16 @@ import {
   type Rect,
   type View,
 } from '@rogue-archive/term-view';
-import { answerAsk, askChoices, askSheet, moreSheet, parseAsk, type Ask, type AskScreen } from './ask.ts';
+import {
+  answerAsk,
+  askChoices,
+  askSheet,
+  helpPage,
+  moreSheet,
+  parseAsk,
+  type Ask,
+  type AskScreen,
+} from './ask.ts';
 import {
   SIL_COMMANDS,
   SIL_TOUCH_LAYOUT,
@@ -375,6 +384,7 @@ class SilAdapter implements GameAdapter {
       const answer = answerAsk(ask, input.answer, {
         chosen: this.#chosenItem(ask),
         keyset: this.#state?.keyset ?? 0,
+        page: this.#state ? helpPage(this.#askScreen(this.#state)) : 0,
       });
       if ('keys' in answer) this.#send(answer.keys);
       else {
@@ -1064,8 +1074,11 @@ class SilAdapter implements GameAdapter {
     // The shell's tools over the top-right corner (none when a phone held
     // sideways has them in a rail): above the band on a narrow screen, else beside it.
     const reserve = this.#presentation?.topRightReserve ?? 0;
-    const toolsAbove = reserve > 0 && mount.clientHeight > mount.clientWidth;
-    this.#band.style.paddingTop = toolsAbove ? 'max(50px, env(safe-area-inset-top))' : '';
+    const portrait = mount.clientHeight > mount.clientWidth;
+    const toolsAbove = reserve > 0 && portrait;
+    this.#band.style.paddingTop = toolsAbove
+      ? 'max(50px, env(safe-area-inset-top))'
+      : 'max(6px, env(safe-area-inset-top))';
     this.#band.style.paddingRight = toolsAbove ? '10px' : `${reserve + 10}px`;
     const message = this.#grid ? rowText(this.#grid, 0).trim() : '';
     const hpFraction = state.maxHp > 0 ? Math.max(0, Math.min(1, state.hp / state.maxHp)) : 1;
@@ -1075,7 +1088,7 @@ class SilAdapter implements GameAdapter {
     // Stealth mode, songs, hunger and conditions (Sil's sidebar and status line, hidden on phones).
     const tags = statusTags(state);
     const asking = state.waiting && !state.command && !this.#gameSheet;
-    const signature = `${status}|${message}|${asking}|${tags.map((tag) => `${tag.tone}:${tag.text}`).join(',')}`;
+    const signature = `${status}|${message}|${asking}|${portrait}|${tags.map((tag) => `${tag.tone}:${tag.text}`).join(',')}`;
     if (this.#band.dataset.signature !== signature) {
       this.#band.dataset.signature = signature;
       this.#band.replaceChildren();
@@ -1088,8 +1101,8 @@ class SilAdapter implements GameAdapter {
       text.textContent = status;
       top.append(bar, text);
       const line = document.createElement('div');
-      // A question or a message to go past is shown whole; the last message of a turn in one line.
-      line.style.cssText = `font-size:0.76rem;line-height:1.35;min-height:1.35em;overflow:hidden;${asking ? 'overflow-wrap:anywhere;color:var(--text)' : 'white-space:nowrap;text-overflow:ellipsis;color:var(--text-muted)'}`;
+      // Always whole; room for two lines, so that the map stays where it is.
+      line.style.cssText = `font-size:0.76rem;line-height:1.35;min-height:${portrait ? 2.7 : 1.35}em;overflow-wrap:anywhere;color:${asking ? 'var(--text)' : 'var(--text-muted)'}`;
       line.textContent = message;
       this.#band.append(top);
       if (tags.length) {

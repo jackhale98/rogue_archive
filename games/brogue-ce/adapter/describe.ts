@@ -97,7 +97,7 @@ export function readDescription(
     // Position and first paragraph identify a description; the rest of the box
     // can flicker between frames (animated terrain showing through it).
     key: `${box.x},${box.y},${box.width},${box.height}:${title}`,
-    title: title.length > 60 ? `${title.slice(0, 57).trimEnd()}…` : title,
+    title,
     paragraphs,
   };
 }

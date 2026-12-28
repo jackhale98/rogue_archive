@@ -139,7 +139,7 @@ static JsonNode *_skill_menu()
                                        .tostring())));
             // 0 off, 1 on, 2 focused (skills.h training_status).
             json_append_member(row, "train", json_mknumber(you.train[sk]));
-            json_append_member(row, "trainable", json_mkbool(you.can_currently_train[sk]));
+            json_append_member(row, "trainable", json_mkbool(!is_useless_skill(sk)));
             json_append_member(row, "mastered", json_mkbool(entry.mastered()));
             const int real = you.skill(sk, 10, true), now = you.skill(sk, 10, false);
             json_append_member(row, "change", json_mknumber(now > real ? 1 : now < real ? -1 : 0));

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createByTaps } from './angband-helpers.ts';
+import { expectNothingCut } from './cut-text.ts';
 import { newGameByTaps as startDrl } from './drl-helpers.ts';
 import { openBrogue, waitInGame } from './helpers.ts';
 import { createByTaps as createDcssByTaps, startCharacter } from './dcss-helpers.ts';
@@ -130,6 +131,11 @@ for (const viewport of [
       test(`${id}: the game and the controls do not overlap`, async ({ page }) => {
         await start(page);
         await expectNoOverlap(page);
+        await expectNothingCut(page, 'sideways');
+        // Upright, with what it says on top and the buttons over it.
+        await page.setViewportSize({ width: viewport.height, height: viewport.width });
+        await expect(page.locator('.play--rails')).toHaveCount(0);
+        await expectNothingCut(page, 'upright');
       });
   });
 }

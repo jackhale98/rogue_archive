@@ -134,7 +134,7 @@ export function latest(messages: readonly string[], room: number): string {
   let used = 0;
   for (let i = messages.length - 1; i >= 0; i--) {
     used += messages[i]!.length + 2;
-    if (kept.length > 0 && used > room) return `… ${kept.join('  ')}`;
+    if (kept.length > 0 && used > room) return `(${i + 1} earlier in the log)  ${kept.join('  ')}`;
     kept.unshift(messages[i]!);
   }
   return kept.join('  ');
@@ -1027,12 +1027,14 @@ class NetHackAdapter implements GameAdapter {
     // sideways has them in a rail): above the band on a narrow screen, else beside it.
     const reserve = this.#presentation?.topRightReserve ?? 0;
     const toolsAbove = reserve > 0 && mount.clientHeight > mount.clientWidth;
-    this.#band.style.paddingTop = toolsAbove ? 'max(50px, env(safe-area-inset-top))' : '';
+    this.#band.style.paddingTop = toolsAbove
+      ? 'max(50px, env(safe-area-inset-top))'
+      : 'max(6px, env(safe-area-inset-top))';
     this.#band.style.paddingRight = toolsAbove ? '10px' : `${reserve + 10}px`;
     const grid = this.#grid;
-    // This turn's messages (the latest three lines' worth; the log has them all).
+    // This turn's messages, whole (the latest six lines' worth; the log has them all).
     const line = Math.max(20, Math.floor((mount.clientWidth - 20) / 7.3));
-    const message = latest(this.#frame?.messages ?? [], 3 * line);
+    const message = latest(this.#frame?.messages ?? [], 6 * line);
     // What the game is asking (or the text being typed), whole, unless a dialog asks it.
     const context = this.#frame?.context;
     const asking =
@@ -1055,16 +1057,15 @@ class NetHackAdapter implements GameAdapter {
       const bar = document.createElement('span');
       bar.style.cssText = `flex:none;width:48px;height:10px;background:linear-gradient(90deg,hsl(${Math.round(hpFraction * 110)} 62% 48%) ${hpFraction * 100}%,var(--line-strong) 0)`;
       const text = document.createElement('span');
-      text.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px';
+      text.style.cssText = 'font-size:12px;min-width:0';
       text.textContent = status[1]!;
       top.append(bar, text);
       const second = document.createElement('div');
-      second.style.cssText =
-        'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:var(--text-muted)';
+      second.style.cssText = 'font-size:11px;color:var(--text-muted)';
       second.textContent = status[0]!;
       const messages = document.createElement('div');
       messages.style.cssText =
-        'font:12px/16px var(--font-mono,ui-monospace,Menlo,Consolas,monospace);min-height:16px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden';
+        'font:12px/16px var(--font-mono,ui-monospace,Menlo,Consolas,monospace);min-height:16px;overflow-wrap:anywhere';
       messages.textContent = message;
       this.#band.append(top, second, messages);
       if (asking) {

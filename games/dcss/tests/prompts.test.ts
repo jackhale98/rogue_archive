@@ -20,6 +20,11 @@ describe("DCSS's one-key prompts, read from their own words", () => {
     expect(orders.choices[2]!.label).toBe('Retreat!');
   });
 
+  it('a shout alone, with no allies around (its last two lines printed as one)', () => {
+    expect(keys(['What are your orders?  t - Shout! Anything else - Cancel.'])).toEqual(['t Shout!']);
+    expect(keys(['What are your orders?', ' t - Shout! Anything else - Cancel.'])).toEqual(['t Shout!']);
+  });
+
   it('what to adjust: the letters in the question (adjust.cc)', () => {
     const adjust = readPrompt([
       'Adjust (g)ear, (s)pells, (a)bilities, (p)otions, sc(r)olls or e(v)ocables?',

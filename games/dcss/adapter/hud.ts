@@ -6,17 +6,17 @@
  * the client's own message pane, where prompts appear too; the shell's log
  * button has the full history.
  */
-import { PALETTE } from './messages.ts';
-import type { PlayerState } from './state.ts';
+import { formattedToRuns, PALETTE, plainText, type Run } from './messages.ts';
+import type { PlayerState, StatusLight } from './state.ts';
 
 const STYLE = `
 .dcss-hud{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;box-sizing:border-box;
   padding:6px calc(var(--reserve,0px) + 8px) 6px 8px;padding-top:max(6px,env(safe-area-inset-top));
   background:var(--surface);border-bottom:1px solid var(--line);
   font:13px/1.25 var(--font-body,system-ui,sans-serif);color:var(--text);z-index:1}
-.dcss-hud__status{flex:1;display:flex;align-items:center;gap:8px;min-height:34px;min-width:0;padding:0 10px 0 6px;
+.dcss-hud__status{flex:1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-height:34px;min-width:0;padding:3px 10px 3px 6px;
   border:1px solid var(--line-strong);border-radius:0;background:var(--surface-raised);color:inherit;font:inherit;
-  cursor:pointer;overflow:hidden}
+  cursor:pointer}
 .dcss-hud__status[aria-expanded=true]{border-color:var(--accent)}
 .dcss-hud__map[hidden]{display:none}
 .dcss-hud__map{flex:none;display:grid;place-items:center;width:40px;height:36px;margin-left:8px;border-radius:0;
@@ -29,10 +29,18 @@ const STYLE = `
 .dcss-hud__bar[data-kind=mp]>i{background:#5e78ff}
 .dcss-hud__num{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
 .dcss-hud__place{color:var(--text-muted);white-space:nowrap}
-.dcss-hud__lights{display:flex;gap:4px;min-width:0;overflow:hidden}
+.dcss-hud__lights{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.dcss-hud__lights:empty{display:none}
 .dcss-hud__light{flex:none;padding:1px 6px;border-radius:0;background:rgba(255,255,255,.08);font-size:11px;font-weight:700;
   white-space:nowrap}
 `;
+
+/** A status light's words: most are plain text in one colour, some (Xom's blessings) have a colour per letter. */
+export function lightRuns(light: StatusLight): Run[] {
+  if (light.use_html) return formattedToRuns(light.light);
+  const color = light.col === undefined ? undefined : PALETTE[light.col & 15];
+  return [color ? { text: light.light, color } : { text: light.light }];
+}
 
 export class DcssHud {
   readonly element: HTMLDivElement;
@@ -103,7 +111,7 @@ export class DcssHud {
     const mp = player.mp ?? 0;
     const mpMax = player.mp_max ?? 0;
     const place = player.place ? `${player.place}${player.depth ? `:${player.depth}` : ''}` : '';
-    const lights = (player.status ?? []).filter((light) => light.light).slice(0, 4);
+    const lights = (player.status ?? []).filter((light) => light.light);
     const fraction = (value: number, max: number) => (max > 0 ? Math.max(0, Math.min(1, value / max)) : 1);
     // Before a character exists (character creation), there is nothing to show yet.
     this.#map.hidden = hpMax <= 0;
@@ -134,8 +142,7 @@ export class DcssHud {
           el(
             'span',
             'dcss-hud__light',
-            [light.light],
-            light.col !== undefined ? { color: PALETTE[light.col & 15] ?? '' } : {},
+            lightRuns(light).map((run) => el('span', '', [run.text], run.color ? { color: run.color } : {})),
           ),
         ),
       ),
@@ -143,7 +150,7 @@ export class DcssHud {
     this.#status.setAttribute(
       'aria-label',
       `Health ${hp} of ${hpMax}${mpMax > 0 ? `, magic ${mp} of ${mpMax}` : ''}${place ? `, ${place}` : ''}${
-        lights.length ? `, ${lights.map((light) => light.text || light.light).join(', ')}` : ''
+        lights.length ? `, ${lights.map((light) => light.text || plainText(light.light)).join(', ')}` : ''
       }. Show character panel`,
     );
   }
