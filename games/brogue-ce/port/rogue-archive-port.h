@@ -26,4 +26,14 @@ void flushRecording(void);
 // (milliseconds waited since the last key), for the recording to be written now.
 boolean recordingFlushDue(int idleMs);
 
+// ---- rogue-archive-screens.c: what Brogue is asking or showing ----
+
+// Around moveCursor(): the player gives a command, or chooses a target on the map.
+void beginMap(boolean command);
+void endMap(void);
+// Tells the page what Brogue waits for, if that has changed.
+void reportScreen(void);
+boolean showsDeath(void);
+boolean isKnown(pos loc);
+
 #endif

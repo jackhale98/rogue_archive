@@ -83,7 +83,11 @@ SOURCES+=("$GAME_DIR"/port/*.c)
 # Brogue functions the port wraps (port/rogue-archive-port.h): the linker sends their
 # calls to __wrap_f() in the port, which calls Brogue's own as __real_f(). The compiler
 # must not inline them into their callers, or the linker would not see the call.
-WRAPPED=(moveCursor RNGCheck loadSavedGame)
+WRAPPED=(moveCursor RNGCheck loadSavedGame
+  displayInventory promptForItemOfType printCarriedItemDetails buttonInputLoop printTextBox confirm
+  dialogAlert getInputTextString nextKeyPress dialogChooseFile openFile printHelpScreen
+  printDiscoveriesScreen displayFeatsScreen printHighScores displayMessageArchive loadRunHistory
+  waitForKeystrokeOrMouseClick waitForAcknowledgment displayMoreSign gameOver victory)
 WRAP_LDFLAGS=()
 for function in "${WRAPPED[@]}"; do
   CFLAGS+=(-mllvm "-force-attribute=$function:noinline")

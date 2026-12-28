@@ -4,14 +4,20 @@
  *
  * The platform layer sends a read-only snapshot of a few game values with
  * every frame (field order mirrors the ST_* enum in port/rogue-archive-
- * platform.c). Combined with what is on screen, it tells us what Brogue is
- * waiting for, so touch controls can offer the right actions. Nothing here
- * changes the game: every control still sends Brogue's original keys.
+ * platform.c), and says what it asks or shows (screens.ts). Together they tell
+ * what Brogue is waiting for, so touch controls can offer the right actions.
+ * Nothing here changes the game: every control still sends Brogue's own keys.
  */
 import { SHELL_COMMAND, type TouchAction, type TouchControlLayout } from '@rogue-archive/game-api';
 import { CELL_BYTES, COLS, MAP_ORIGIN_X } from './constants.ts';
-import { findItemDetails, findTextOverlay } from './camera.ts';
 import { PLAYBACK_PALETTE } from './input.ts';
+import {
+  confirmation,
+  itemCommands,
+  likelyItemCommand,
+  type BrogueScreen,
+  type Situation,
+} from './screens.ts';
 
 export interface BrogueState {
   hp: number;
@@ -32,7 +38,7 @@ export interface BrogueState {
   up: { x: number; y: number } | null;
   /** An enemy `x` would attack (upstream adjacentFightingDir()). Only read at a command prompt. */
   enemyAdjacent: boolean;
-  /** Hostile monsters in view. Only read at a command prompt. */
+  /** Hostile monsters in the line of sight. Only read at a command prompt. */
   enemiesVisible: number;
   /** `T` would throw the last thrown item again (it is still carried). */
   canRethrow: boolean;
@@ -90,83 +96,74 @@ export function hungerLabel(nutrition: number): string | null {
 }
 
 export type BrogueContext =
-  'title' | 'busy' | 'more' | 'yesno' | 'menu' | 'item' | 'targeting' | 'map' | 'playback';
+  'title' | 'busy' | 'more' | 'yesno' | 'menu' | 'item' | 'text' | 'page' | 'targeting' | 'map' | 'playback';
 
-function screenRows(cells: Uint8Array, from: number, to: number): string {
-  let text = '';
-  for (let y = from; y < to; y++) {
-    for (let x = 0; x < COLS; x++) {
-      const offset = (y * COLS + x) * CELL_BYTES;
-      const sprite = cells[offset]! | (cells[offset + 1]! << 8);
-      text += sprite >= 32 && sprite < 127 ? String.fromCharCode(sprite) : ' ';
-    }
-    text += '\n';
-  }
-  return text;
-}
-
-function hasMore(cells: Uint8Array): boolean {
-  return screenRows(cells, 0, 34).includes('--MORE--');
-}
-
-/** What the screen's text says that the state snapshot can't: the pending prompt, exploration done. */
-export interface ScreenHints {
-  /** The targeting prompt: throwing, zapping a staff or wand, or looking (keyboard cursor). */
-  aim?: 'throw' | 'zap' | 'look';
-  /** The newest message says the level has nothing left to explore. */
-  explored?: boolean;
-  /** "You die...": the pack can be looked at ('i') before going on. */
-  died?: boolean;
-  /** After a game: "Save recording as (<esc> to cancel):" with a suggested name. */
-  saveRecording?: boolean;
-}
-
-/** Reads hints from Brogue's message lines (rows 0-2; the newest message is the lowest). */
-export function readHints(cells: Uint8Array): ScreenHints {
-  // Messages start right of the sidebar (upstream mapToWindowX(0)).
-  const lines = screenRows(cells, 0, 3)
-    .split('\n')
-    .map((line) => line.slice(MAP_ORIGIN_X));
-  const messages = lines.join('\n');
-  const newest = lines.findLast((line) => line.trim() !== '') ?? '';
-  const hints: ScreenHints = {};
-  // Items.c throwCommand: "Throw <item> where?"; useStaffOrWand: "Zapping your <item>:".
-  if (/\bThrow\b.* where\?/.test(messages)) hints.aim = 'throw';
-  else if (/\bZapping your\b/.test(messages)) hints.aim = 'zap';
-  else if (!messages.includes('<tab>') || /Examine what\?/.test(messages)) hints.aim = 'look';
-  if (newest.includes('I see no path for further exploration')) hints.explored = true;
-  if (messages.includes('You die...')) hints.died = true;
-  if (screenRows(cells, 0, 34).includes('Save recording as')) hints.saveRecording = true;
-  return hints;
-}
+/** What each of Brogue's questions and pages (screens.ts) means for the controls. */
+const CONTEXTS: Record<BrogueScreen['kind'], BrogueContext> = {
+  map: 'map',
+  target: 'targeting',
+  more: 'more',
+  notice: 'more',
+  scores: 'more',
+  death: 'more',
+  grave: 'more',
+  victory: 'more',
+  confirm: 'yesno',
+  inventory: 'menu',
+  choice: 'menu',
+  letter: 'menu',
+  files: 'menu',
+  item: 'item',
+  text: 'text',
+  alert: 'page',
+  page: 'page',
+  help: 'page',
+  discoveries: 'page',
+  feats: 'page',
+  stats: 'page',
+  archive: 'page',
+};
 
 /**
- * What Brogue is waiting for. `waiting` false means the engine is busy
- * (animating, auto-exploring, travelling); callers debounce that so brief
- * animations don't flicker the controls.
+ * What Brogue is waiting for, from its own account of it. `waiting` false
+ * means the engine is busy (animating, auto-exploring, travelling); callers
+ * debounce that so brief animations don't flicker the controls.
  */
-export function detectContext(inGame: boolean, state: BrogueState, cells: Uint8Array): BrogueContext {
-  // The end of a game (the gravestone's --MORE--, then the high scores' "Press space to
-  // continue."): outside a game, but waiting for Space (Enter does nothing there).
-  if (!inGame)
-    return hasMore(cells) || /Press space to continue/.test(screenRows(cells, 0, 34)) ? 'more' : 'title';
+export function detectContext(
+  inGame: boolean,
+  state: BrogueState,
+  screen: BrogueScreen | null,
+): BrogueContext {
+  const context = screen ? CONTEXTS[screen.kind] : null;
+  // (The title screen animates: it is never "waiting".)
+  if (!inGame) return context && context !== 'map' && state.waiting ? context : 'title';
   // A recording plays back: its own controls, whether running (busy) or paused.
-  if (state.playback && (!state.waiting || (!state.textInput && !hasMore(cells)))) return 'playback';
+  if (state.playback && (!state.waiting || context === null || context === 'map')) return 'playback';
   if (!state.waiting) return 'busy';
-  if (hasMore(cells)) return 'more';
-  if (state.textInput) {
-    const overlay = findTextOverlay(cells);
-    if (overlay) {
-      const box = screenRows(cells, overlay.y, overlay.y + overlay.height);
-      if (/\bYes\b/.test(box) && /\bNo\b/.test(box)) return 'yesno';
+  if (context === null) return state.textInput ? 'menu' : 'map';
+  // The keyboard cursor for looking around is a command prompt too.
+  return context === 'map' && state.cursorMode ? 'targeting' : context;
+}
+
+/** The targeting prompt: throwing, zapping a staff or wand, or looking (keyboard cursor). */
+export type Aim = 'throw' | 'zap' | 'look';
+
+/** Reads what is aimed from Brogue's message lines (rows 0-2). */
+export function readAim(cells: Uint8Array): Aim | undefined {
+  let messages = '';
+  for (let y = 0; y < 3; y++) {
+    // Messages start right of the sidebar (upstream mapToWindowX(0)).
+    for (let x = MAP_ORIGIN_X; x < COLS; x++) {
+      const offset = (y * COLS + x) * CELL_BYTES;
+      const sprite = cells[offset]! | (cells[offset + 1]! << 8);
+      messages += sprite >= 32 && sprite < 127 ? String.fromCharCode(sprite) : ' ';
     }
-    // An item chosen in the inventory: its details panel with action buttons.
-    if (findItemDetails(cells)) return 'item';
-    return 'menu';
+    messages += '\n';
   }
-  const messages = screenRows(cells, 0, 3);
-  if (messages.includes('<tab>') || state.cursorMode) return 'targeting';
-  return 'map';
+  // Items.c throwCommand: "Throw <item> where?"; useStaffOrWand: "Zapping your <item>:".
+  if (/\bThrow\b.* where\?/.test(messages)) return 'throw';
+  if (/\bZapping your\b/.test(messages)) return 'zap';
+  return !messages.includes('<tab>') || /Examine what\?/.test(messages) ? 'look' : undefined;
 }
 
 const PAD = {
@@ -185,20 +182,16 @@ function a(command: string, extra: Omit<TouchAction, 'command'> = {}): TouchActi
   return { command, ...extra };
 }
 
-/** The action an item's details most likely lead to: use it, else wear it, else take it off. */
-function primaryItemAction(ids: string[]): string | undefined {
-  return ['apply', 'equip', 'unequip', 'throw', 'drop'].find((id) => ids.includes(id));
-}
-
 /**
  * The details panel's actions for the dock: the main ones as buttons (the
  * likely one emphasized), naming items (Relabel, Call) as long-press options
  * on the last of them, to keep the dock short.
  */
-function itemDock(ids: string[]): TouchAction[] {
+function itemDock(item: Extract<BrogueScreen, { kind: 'item' }>): TouchAction[] {
+  const ids = itemCommands(item);
   const naming: string[] = ids.filter((id) => id === 'relabel' || id === 'call');
   const main = ids.filter((id) => !naming.includes(id));
-  const primary = primaryItemAction(main);
+  const primary = likelyItemCommand(item, main);
   return main.map((id, index) =>
     a(id, {
       ...(id === primary ? { emphasis: 'primary' as const } : {}),
@@ -207,22 +200,29 @@ function itemDock(ids: string[]): TouchAction[] {
   );
 }
 
-const PACK_OPTIONS = ['apply', 'throw', 'equip', 'unequip', 'drop', 'swap'];
+/** Brogue's directions (GlobalsBase.c nbDirs) as moves. */
+const DIRECTIONS = ['move-n', 'move-s', 'move-w', 'move-e', 'move-nw', 'move-sw', 'move-ne', 'move-se'];
 
 const same = (a: { x: number; y: number } | null, b: { x: number; y: number } | null) =>
   !!a && !!b && a.x === b.x && a.y === b.y;
 
 /** The dock on the map: quiet (exploring) or in danger (an enemy in view or adjacent). */
-function mapDock(state: BrogueState, shift: boolean, hints: ScreenHints): TouchAction[] {
+function mapDock(state: BrogueState, shift: boolean, now: Situation): TouchAction[] {
   const danger = state.enemyAdjacent || state.enemiesVisible > 0;
   const hungry = hungerLabel(state.nutrition) !== null && state.foodLetter !== null;
   const wounded = state.maxHp > 0 && state.hp < state.maxHp * 0.5;
   // `>` shows the route to the stairs (the cursor moves onto them); a second `>` goes.
   const route = same(state.cursor, state.down) ? 'descend' : same(state.cursor, state.up) ? 'ascend' : null;
   const restLong = state.needsRest ? 'auto-rest' : 'rest-100';
+  // Brogue won't explore in the dark, confused or trapped, and has nothing to do once all is explored.
+  const explore = now.explore ?? 'more';
+  // The way on: down, or with the Amulet back up; only stairs the player knows of.
+  const stairs = [...(state.down ? ['descend'] : []), ...(state.up ? ['ascend'] : [])];
+  if (now.amulet) stairs.reverse();
+  const onwards = (now.amulet ? state.up : state.down) ? stairs[0]! : null;
   // One button leads, in order of urgency: the stairs route shown, then hunger,
-  // then fighting or throwing in danger, or (quiet) resting when badly hurt or
-  // the stairs once the level is explored.
+  // then fighting or throwing in danger, or (quiet) resting when badly hurt, or
+  // the stairs once the level is explored (a long search when none are known).
   const lead = route
     ? 'route'
     : hungry
@@ -230,13 +230,17 @@ function mapDock(state: BrogueState, shift: boolean, hints: ScreenHints): TouchA
       : danger
         ? state.enemyAdjacent
           ? 'fight'
-          : state.canRethrow
-            ? 'rethrow'
-            : null
+          : now.harmful
+            ? 'throw-harmful'
+            : state.canRethrow
+              ? 'rethrow'
+              : null
         : wounded
           ? 'rest'
-          : hints.explored
-            ? 'stairs'
+          : explore === 'done'
+            ? onwards
+              ? 'stairs'
+              : 'search'
             : null;
   const primary = (is: boolean) => (is ? { emphasis: 'primary' as const } : {});
   const actions: TouchAction[] = [];
@@ -246,48 +250,87 @@ function mapDock(state: BrogueState, shift: boolean, hints: ScreenHints): TouchA
       a(route, {
         label: route === 'descend' ? 'Go ↓' : 'Go ↑',
         emphasis: 'primary',
-        alternates: ['explore', route === 'descend' ? 'ascend' : 'descend', 'shift'],
+        alternates: [
+          ...(explore === 'more' ? ['explore'] : []),
+          ...stairs.filter((id) => id !== route),
+          'shift',
+        ],
       }),
     );
   }
   if (hungry) actions.push(a('eat', primary(lead === 'eat')));
+  const captive =
+    now.captive && now.captiveDir !== undefined
+      ? a(DIRECTIONS[now.captiveDir]!, { label: `Free ${now.captive}` })
+      : null;
 
   // Shift + a move runs until something interesting happens; while latched, show it.
   const run = a('shift', { label: 'Run ⇧', active: shift });
   if (danger) {
     // `x` fights an adjacent enemy (and explores otherwise). Resting and searching
     // stay reachable on a long-press, never as the main button.
+    if (shift) actions.push(run);
+    else if (state.enemyAdjacent)
+      actions.push(
+        a('explore', {
+          label: 'Fight',
+          ...primary(lead === 'fight'),
+          alternates: ['search', 'rest', ...stairs, 'shift'],
+        }),
+      );
+    else if (explore === 'more')
+      actions.push(a('explore', { alternates: ['search', 'rest', ...stairs, 'shift'] }));
+    else if (explore === 'done' && onwards && !route)
+      actions.push(a(onwards, { alternates: ['search', 'rest', ...stairs.slice(1), 'shift'] }));
+    else actions.push(a('rest', { alternates: ['search', ...(route ? [] : stairs), 'shift'] }));
+    // Throwing in one tap: a potion known to be harmful, the same item again (at the
+    // nearest target), or choose one.
     actions.push(
-      shift
-        ? run
-        : a('explore', {
-            label: state.enemyAdjacent ? 'Fight' : 'Explore',
-            ...primary(lead === 'fight'),
-            alternates: ['search', 'rest', 'shift'],
-          }),
+      now.harmful
+        ? a('throw-harmful', {
+            ...primary(lead === 'throw-harmful'),
+            alternates: ['throw', ...(state.canRethrow ? ['rethrow'] : [])],
+          })
+        : state.canRethrow
+          ? a('rethrow', { ...primary(lead === 'rethrow'), alternates: ['throw'] })
+          : a('throw'),
     );
-    // Throwing in one tap: the same item again (at the nearest target), or choose one.
-    actions.push(
-      state.canRethrow ? a('rethrow', { ...primary(lead === 'rethrow'), alternates: ['throw'] }) : a('throw'),
-    );
+    if (now.swap) actions.push(a('swap', { label: `Swap: ${now.swap}` }));
   } else {
     if (shift) actions.push(run);
     else if (lead === 'stairs')
-      actions.push(a('descend', { emphasis: 'primary', alternates: ['explore', 'ascend', 'shift'] }));
-    else if (!route) actions.push(a('explore', { alternates: ['descend', 'ascend', 'shift'] }));
+      actions.push(
+        a(stairs[0]!, { emphasis: 'primary', alternates: [...stairs.slice(1), 'explore', 'shift'] }),
+      );
+    else if (!route && explore === 'more') actions.push(a('explore', { alternates: [...stairs, 'shift'] }));
     actions.push(
       lead === 'rest'
         ? a(restLong, { label: 'Rest', emphasis: 'primary', alternates: ['search', 'long-search', 'rest'] })
-        : a('search', {
-            ...(state.searching > 0 ? { label: `Search ${state.searching}/5` } : {}),
-            alternates: ['long-search', 'rest', restLong],
-          }),
+        : lead === 'search'
+          ? a('long-search', { emphasis: 'primary', alternates: ['search', 'rest', restLong, 'shift'] })
+          : a('search', {
+              ...(state.searching > 0 ? { label: `Search ${state.searching}/5` } : {}),
+              alternates: ['long-search', 'rest', restLong],
+            }),
     );
+    // Nothing to explore: the way out, unless it leads already.
+    if (!shift && !route && lead !== 'stairs' && explore !== 'more' && stairs.length)
+      actions.push(a(stairs[0]!, { alternates: [...stairs.slice(1), 'shift'] }));
+    if (now.lock) actions.push(a('use-key'));
   }
+  if (captive) actions.push(captive);
   actions.push(
     a('inventory', {
       label: 'Pack',
-      alternates: state.foodLetter && !hungry ? [...PACK_OPTIONS, 'eat'] : PACK_OPTIONS,
+      alternates: [
+        'apply',
+        'throw',
+        'equip',
+        'unequip',
+        'drop',
+        ...(now.swap ? ['swap'] : []),
+        ...(state.foodLetter && !hungry ? ['eat'] : []),
+      ],
     }),
   );
   actions.push(a('look'));
@@ -310,43 +353,27 @@ function playbackDock(state: BrogueState): TouchAction[] {
 }
 
 /** The targeting dock's confirm button, named for what confirming does. */
-const AIM_LABEL = { throw: 'Throw', zap: 'Zap', look: 'Go' } as const;
+const AIM_LABEL: Record<Aim, string> = { throw: 'Throw', zap: 'Zap', look: 'Go' };
+
+export interface ControlOptions {
+  /** What Brogue asks or shows (screens.ts). */
+  screen?: BrogueScreen | null;
+  /** Shift is latched. */
+  shift?: boolean;
+  aim?: Aim;
+}
 
 /** Touch controls for each context. Long-press alternates fan out from their button. */
 export function controlsFor(
   context: BrogueContext,
   state: BrogueState,
   palette: string[],
-  shift = false,
-  /** For 'item': the details panel's actions (camera.ts itemActions). */
-  itemActionIds: string[] = [],
-  /** From the screen's text (readHints). */
-  hints: ScreenHints = {},
+  { screen = null, shift = false, aim }: ControlOptions = {},
 ): TouchControlLayout {
-  // A latching Shift: tap it, then the next action is sent with Shift held.
-  const shiftAction = (label: string) => a('shift', { label, active: shift });
   switch (context) {
     case 'title':
-      // After a game, Brogue offers to keep its recording under a suggested name.
-      if (hints.saveRecording)
-        return {
-          actions: [
-            a('confirm', { label: 'Save recording', emphasis: 'primary' }),
-            a('cancel', { label: "Don't save" }),
-            a(SHELL_COMMAND.keyboard, { label: 'Rename' }),
-          ],
-          palette,
-        };
-      // Phones show the title menu as large buttons (title.ts); other title
-      // screens (the seed prompt) get Back, OK and typing.
-      return {
-        actions: [
-          a('cancel', { label: 'Back' }),
-          a('confirm', { label: 'OK' }),
-          a(SHELL_COMMAND.keyboard, { label: 'Type' }),
-        ],
-        palette,
-      };
+      // Phones show the title menu as large buttons (title.ts).
+      return { actions: [a('cancel', { label: 'Back' }), a('confirm', { label: 'OK' })], palette };
     case 'busy':
       return { actions: [a('cancel', { label: 'Stop', emphasis: 'primary' })], palette };
     case 'more':
@@ -354,26 +381,69 @@ export function controlsFor(
         actions: [
           a('acknowledge', { label: 'Continue', emphasis: 'primary', wide: true }),
           // "You die... (press 'i' to view your inventory)".
-          ...(hints.died ? [a('inventory', { label: 'Inventory' })] : []),
+          ...(screen?.kind === 'death' ? [a('inventory', { label: 'Inventory' })] : []),
         ],
         palette,
       };
-    case 'yesno':
-      return {
-        actions: [a('confirm', { label: 'Yes', emphasis: 'primary' }), a('cancel', { label: 'No' })],
-        palette,
-      };
-    case 'menu':
+    case 'page':
       return {
         actions: [
-          a('cancel', { label: 'Back' }),
-          // In item menus, Shift + choosing an item shows its details instead of using it.
-          shiftAction('Shift ⓘ'),
-          a('confirm', { label: 'OK' }),
+          ...(screen?.kind === 'archive'
+            ? [a('previous-item', { label: '▲ Older' }), a('next-item', { label: '▼ Newer' })]
+            : []),
+          screen?.kind === 'alert'
+            ? a('confirm', { label: 'OK', emphasis: 'primary', wide: true })
+            : a('acknowledge', { label: 'Close', emphasis: 'primary', wide: screen?.kind !== 'archive' }),
+        ],
+        reading: true,
+        palette,
+      };
+    case 'yesno': {
+      const { yes, no, danger } = confirmation(screen?.kind === 'confirm' ? screen.text : '');
+      const safe = { emphasis: 'primary' as const };
+      return {
+        actions: [
+          a('confirm', { label: yes, ...(danger ? {} : safe) }),
+          a('cancel', { label: no, ...(danger ? safe : {}) }),
+        ],
+        palette,
+      };
+    }
+    case 'text': {
+      const prompt = screen?.kind === 'text' ? screen.prompt : '';
+      // After a game, Brogue offers to keep its recording under a suggested name.
+      const recording = prompt.startsWith('Save recording as');
+      const named = recording || prompt.startsWith('Save game as');
+      return {
+        actions: [
+          a('confirm', {
+            label: recording ? 'Save recording' : named ? 'Save' : 'Done',
+            ...(named ? { emphasis: 'primary' as const } : {}),
+          }),
+          a('cancel', { label: recording ? "Don't save" : 'Cancel' }),
+          a(SHELL_COMMAND.keyboard, {
+            label: named ? 'Rename' : 'Type',
+            ...(named ? {} : { emphasis: 'primary' as const }),
+          }),
+        ],
+        palette,
+      };
+    }
+    case 'menu': {
+      const asked = screen?.kind === 'inventory' && screen.prompt !== undefined;
+      // A scroll already read insists on an item: there is no way back.
+      const insists = asked && !screen.actions;
+      return {
+        actions: [
+          ...(insists ? [] : [a('cancel', { label: 'Back' })]),
+          // Shift + choosing an item shows its details instead of using it.
+          ...(asked ? [a('shift', { label: 'Shift ⓘ', active: shift })] : []),
+          ...(screen?.kind === 'letter' ? [] : [a('confirm', { label: 'OK' })]),
           a(SHELL_COMMAND.keyboard, { label: 'Type' }),
         ],
         palette,
       };
+    }
     case 'item':
       // Stepping through the inventory (Previous above Next), Back, then the
       // panel's own buttons nearest the thumb.
@@ -382,7 +452,7 @@ export function controlsFor(
           a('previous-item', { alternates: ['next-item'] }),
           a('next-item'),
           a('cancel', { label: 'Back' }),
-          ...itemDock(itemActionIds),
+          ...(screen?.kind === 'item' ? itemDock(screen) : []),
         ],
         reading: true,
         palette,
@@ -391,14 +461,18 @@ export function controlsFor(
       return {
         directionPad: PAD,
         actions: [
-          a('confirm', { label: hints.aim ? AIM_LABEL[hints.aim] : 'Confirm', emphasis: 'primary' }),
+          a('confirm', { label: aim ? AIM_LABEL[aim] : 'Confirm', emphasis: 'primary' }),
           a('next-target', { label: 'Next', alternates: ['shift'] }),
           a('cancel', { label: 'Cancel' }),
         ],
         palette,
       };
     case 'map':
-      return { directionPad: PAD, actions: mapDock(state, shift, hints), palette };
+      return {
+        directionPad: PAD,
+        actions: mapDock(state, shift, screen?.kind === 'map' ? screen : {}),
+        palette,
+      };
     case 'playback':
       return { actions: playbackDock(state), palette: PLAYBACK_PALETTE };
   }

@@ -8,14 +8,8 @@ import {
   commandEvents,
   commandToBrogue,
 } from '../adapter/input.ts';
-import {
-  controlsFor,
-  detectContext,
-  parseState,
-  readHints,
-  type BrogueState,
-  type ScreenHints,
-} from '../adapter/state.ts';
+import { controlsFor, detectContext, parseState, readAim, type BrogueState } from '../adapter/state.ts';
+import type { BrogueScreen, Situation } from '../adapter/screens.ts';
 
 /** Snapshot fields in ST_* order (port/rogue-archive-platform.c). */
 const ST = {
@@ -70,8 +64,11 @@ function screen(rows: Record<number, string>): Uint8Array {
   return cells;
 }
 
-const mapActions = (state: BrogueState, hints: ScreenHints = {}, shift = false) =>
-  controlsFor('map', state, [], shift, [], hints).actions as TouchAction[];
+const mapActions = (state: BrogueState, now: Partial<Situation> = {}, shift = false) =>
+  controlsFor('map', state, [], { screen: { kind: 'map', effects: [], ...now } as BrogueScreen, shift })
+    .actions as TouchAction[];
+const dock = (context: Parameters<typeof controlsFor>[0], screen: BrogueScreen) =>
+  controlsFor(context, snapshot(), [], { screen }).actions as TouchAction[];
 const commands = (actions: TouchAction[]) => actions.map((action) => action.command);
 const primaries = (actions: TouchAction[]) => actions.filter((action) => action.emphasis === 'primary');
 const find = (actions: TouchAction[], command: string) =>
@@ -109,37 +106,47 @@ describe('state snapshot', () => {
   });
 });
 
-describe('screen hints', () => {
+describe('what is aimed', () => {
   it('tells throwing, zapping and looking apart from the prompt text', () => {
-    expect(readHints(screen({ 0: 'Throw your dart where? (<hjklyubn>, mouse, or <tab>)' })).aim).toBe(
-      'throw',
-    );
+    expect(readAim(screen({ 0: 'Throw your dart where? (<hjklyubn>, mouse, or <tab>)' }))).toBe('throw');
     expect(
-      readHints(
+      readAim(
         screen({
           0: 'Direction? (<hjklyubn>, mouse, or <tab>; <return> to confirm)',
           1: 'Zapping your staff of firebolt [2/2]:',
         }),
-      ).aim,
+      ),
     ).toBe('zap');
-    expect(readHints(screen({ 0: 'you see a goblin.' })).aim).toBe('look');
-    expect(readHints(screen({ 0: 'Choose a target (<tab>)' })).aim).toBeUndefined();
+    expect(readAim(screen({ 0: 'you see a goblin.' }))).toBe('look');
+    expect(readAim(screen({ 0: 'Choose a target (<tab>)' }))).toBeUndefined();
+  });
+});
+
+describe("Brogue's own account of what it waits for", () => {
+  const at = (kind: string, fields: Parameters<typeof snapshot>[0] = {}, inGame = true) =>
+    detectContext(inGame, snapshot(fields), { kind, effects: [] } as unknown as BrogueScreen);
+
+  it('gives every question and page its own controls, never the map buttons', () => {
+    expect(at('map')).toBe('map');
+    expect(at('map', { cursorMode: 1 })).toBe('targeting');
+    expect(at('target')).toBe('targeting');
+    expect(at('confirm')).toBe('yesno');
+    for (const kind of ['more', 'notice', 'death', 'grave', 'scores', 'victory'])
+      expect(at(kind)).toBe('more');
+    for (const kind of ['inventory', 'choice', 'letter', 'files']) expect(at(kind)).toBe('menu');
+    for (const kind of ['help', 'feats', 'discoveries', 'archive', 'stats', 'alert', 'page'])
+      expect(at(kind)).toBe('page');
+    expect(at('item')).toBe('item');
+    expect(at('text', { textInput: 1 })).toBe('text');
   });
 
-  it('notices that exploration is done only from the newest message (the lowest line)', () => {
-    expect(readHints(screen({ 0: 'Welcome', 1: 'I see no path for further exploration.' })).explored).toBe(
-      true,
-    );
-    expect(
-      readHints(screen({ 0: 'I see no path for further exploration.', 1: 'You descend.' })).explored,
-    ).toBe(undefined);
-  });
-
-  it('ignores the sidebar beside the messages', () => {
-    const cells = screen({ 0: 'I see no path for further exploration.' });
-    // Sidebar text on a lower row (columns 0-19) is not a newer message.
-    for (const [i, char] of [...'Health'].entries()) cells[(1 * COLS + i) * 8] = char.charCodeAt(0);
-    expect(readHints(cells).explored).toBe(true);
+  it('is busy while the engine works, and at the title before and after a game', () => {
+    expect(at('map', { waiting: 0 })).toBe('busy');
+    expect(detectContext(false, snapshot({ waiting: 0 }), null)).toBe('title');
+    expect(at('files', {}, false)).toBe('menu');
+    expect(at('scores', {}, false)).toBe('more');
+    // The title menu animates and is never waiting.
+    expect(at('map', { waiting: 0 }, false)).toBe('title');
   });
 });
 
@@ -155,9 +162,10 @@ describe('quiet dock', () => {
       'equip',
       'unequip',
       'drop',
-      'swap',
       'eat',
     ]);
+    // Swapping back to the last weapon, when there is one.
+    expect(find(mapActions(snapshot(), { swap: 'axe' }), 'inventory')?.alternates).toContain('swap');
   });
 
   it('names the long rest by what it will do', () => {
@@ -183,7 +191,7 @@ describe('quiet dock', () => {
     const actions = mapActions(snapshot({ nutrition: 300, foodLetter: 'c'.charCodeAt(0) }));
     expect(actions[0]).toMatchObject({ command: 'eat', emphasis: 'primary' });
     expect(primaries(actions)).toHaveLength(1);
-    expect(commandEvents('eat', 'c').map((event) => event[1])).toEqual([
+    expect(commandEvents('eat', { food: 'c' }).map((event) => event[1])).toEqual([
       'a'.charCodeAt(0),
       'c'.charCodeAt(0),
     ]);
@@ -204,10 +212,58 @@ describe('quiet dock', () => {
     expect(mapActions(snapshot({ cursorX: 61, cursorY: 20 }))[0]).toMatchObject({ command: 'explore' });
   });
 
-  it('promotes the stairs once there is nothing left to explore', () => {
-    const actions = mapActions(snapshot(), { explored: true });
+  it('leads with the stairs once Brogue says there is nothing left to explore', () => {
+    const actions = mapActions(snapshot(), { explore: 'done' });
     expect(actions[0]).toMatchObject({ command: 'descend', emphasis: 'primary' });
     expect(actions[0]!.alternates).toContain('explore');
+    expect(commands(actions)).not.toContain('explore');
+  });
+
+  it('leads up the stairs with the Amulet', () => {
+    const actions = mapActions(snapshot(), { explore: 'done', amulet: true });
+    expect(actions[0]).toMatchObject({ command: 'ascend', emphasis: 'primary' });
+    expect(actions[0]!.alternates![0]).toBe('descend');
+  });
+
+  it('leads with a long search when all is explored and no way on is known', () => {
+    const actions = mapActions(snapshot({ downX: 0, downY: 0 }), { explore: 'done' });
+    expect(actions[0]).toMatchObject({ command: 'long-search', emphasis: 'primary' });
+    expect(actions[1]).toMatchObject({ command: 'ascend' });
+    expect(commands(actions)).not.toContain('descend');
+  });
+
+  it('offers no stairs the player has not found', () => {
+    const actions = mapActions(snapshot({ downX: 0, downY: 0 }));
+    expect(find(actions, 'explore')?.alternates).toEqual(['ascend', 'shift']);
+  });
+
+  it('does not offer to explore while Brogue would refuse (confused, in the dark)', () => {
+    const actions = mapActions(snapshot(), { explore: 'dark' });
+    expect(commands(actions)).not.toContain('explore');
+    expect(actions[0]).toMatchObject({ command: 'search' });
+  });
+
+  it('offers to free a captive beside the player, by moving into it', () => {
+    const actions = mapActions(snapshot(), { captive: 'monkey', captiveDir: 5 });
+    expect(find(actions, 'move-sw')).toMatchObject({ label: 'Free monkey' });
+    // Also while its captors are around.
+    expect(
+      find(mapActions(snapshot({ enemiesVisible: 1 }), { captive: 'ogre', captiveDir: 0 }), 'move-n'),
+    ).toMatchObject({ label: 'Free ogre' });
+  });
+
+  it('takes a carried key to the known place it fits, by a click there', () => {
+    const lock = { x: 41, y: 10 };
+    expect(commands(mapActions(snapshot(), { lock }))).toContain('use-key');
+    expect(commands(mapActions(snapshot()))).not.toContain('use-key');
+    const events = commandEvents('use-key', { lock });
+    // The map starts 21 columns right and 3 rows down (Rogue.h mapToWindowX/Y).
+    expect(events.map((event) => event.slice(0, 3))).toEqual([
+      [EventType.MOUSE_ENTERED_CELL, 62, 13],
+      [EventType.MOUSE_DOWN, 62, 13],
+      [EventType.MOUSE_UP, 62, 13],
+    ]);
+    expect(commandEvents('use-key', {})).toEqual([]);
   });
 
   it('keeps Run in place of Explore while Shift is latched', () => {
@@ -224,14 +280,37 @@ describe('danger dock', () => {
     const actions = mapActions(snapshot({ hp: 5, needsRest: 1, enemyAdjacent: 1, enemiesVisible: 1 }));
     expect(commands(actions)).toEqual(['explore', 'throw', 'inventory', 'look', SHELL_COMMAND.palette]);
     expect(actions[0]).toMatchObject({ label: 'Fight', emphasis: 'primary' });
-    expect(actions[0]!.alternates).toEqual(['search', 'rest', 'shift']);
+    expect(actions[0]!.alternates).toEqual(['search', 'rest', 'descend', 'ascend', 'shift']);
     expect(primaries(actions)).toHaveLength(1);
+  });
+
+  it('offers a potion known to be harmful, and the last weapon by name', () => {
+    const actions = mapActions(snapshot({ enemiesVisible: 1, canRethrow: 1 }), {
+      harmful: 'f',
+      swap: 'war axe',
+    });
+    expect(find(actions, 'throw-harmful')).toMatchObject({
+      emphasis: 'primary',
+      alternates: ['throw', 'rethrow'],
+    });
+    expect(find(actions, 'swap')).toMatchObject({ label: 'Swap: war axe' });
+    expect(commandEvents('throw-harmful', { harmful: 'f' }).map((event) => event[1])).toEqual([
+      't'.charCodeAt(0),
+      'f'.charCodeAt(0),
+    ]);
+  });
+
+  it('offers the way out instead of Explore once the level is explored', () => {
+    const actions = mapActions(snapshot({ enemiesVisible: 1 }), { explore: 'done' });
+    expect(actions[0]).toMatchObject({ command: 'descend' });
+    expect(actions[0]!.emphasis).toBeUndefined();
   });
 
   it('throws again in one tap when the last thrown item is still carried', () => {
     const inView = mapActions(snapshot({ enemiesVisible: 2, canRethrow: 1 }));
     expect(find(inView, 'rethrow')).toMatchObject({ emphasis: 'primary', alternates: ['throw'] });
-    expect(find(inView, 'explore')).toMatchObject({ label: 'Explore' });
+    // (Not "Fight": nothing is adjacent.)
+    expect(find(inView, 'explore')?.label).toBeUndefined();
     expect(find(inView, 'explore')?.emphasis).toBeUndefined();
     const adjacent = mapActions(snapshot({ enemyAdjacent: 1, enemiesVisible: 1, canRethrow: 1 }));
     expect(find(adjacent, 'rethrow')?.emphasis).toBeUndefined();
@@ -248,24 +327,64 @@ describe('danger dock', () => {
 });
 
 describe('targeting dock', () => {
-  const confirm = (hints: ScreenHints) =>
-    (controlsFor('targeting', snapshot(), [], false, [], hints).actions[0] as TouchAction).label;
+  const confirm = (aim?: 'throw' | 'zap' | 'look') =>
+    (controlsFor('targeting', snapshot(), [], { aim }).actions[0] as TouchAction).label;
   it('names the confirm button after the pending action', () => {
-    expect(confirm({ aim: 'throw' })).toBe('Throw');
-    expect(confirm({ aim: 'zap' })).toBe('Zap');
-    expect(confirm({ aim: 'look' })).toBe('Go');
-    expect(confirm({})).toBe('Confirm');
+    expect(confirm('throw')).toBe('Throw');
+    expect(confirm('zap')).toBe('Zap');
+    expect(confirm('look')).toBe('Go');
+    expect(confirm()).toBe('Confirm');
+  });
+});
+
+describe('docks for screens played as Brogue draws them', () => {
+  it('names both answers and leads with the safe one', () => {
+    const [yes, no] = dock('yesno', { kind: 'confirm', serial: 1, text: 'Venture into flame?' });
+    expect(yes!.emphasis).toBeUndefined();
+    expect(no).toMatchObject({ command: 'cancel', emphasis: 'primary' });
+    const [save] = dock('yesno', { kind: 'confirm', serial: 1, text: 'Save this game and exit?' });
+    expect(save).toMatchObject({ command: 'confirm', emphasis: 'primary' });
+  });
+
+  it('closes a page with Space, and scrolls the message archive', () => {
+    expect(commands(dock('page', { kind: 'help', serial: 1 } as BrogueScreen))).toEqual(['acknowledge']);
+    expect(commands(dock('page', { kind: 'archive', serial: 1 } as unknown as BrogueScreen))).toEqual([
+      'previous-item',
+      'next-item',
+      'acknowledge',
+    ]);
+  });
+
+  it('has no Back where a scroll already read insists on an item', () => {
+    const asks = (actions: boolean) =>
+      commands(
+        dock('menu', {
+          kind: 'inventory',
+          serial: 1,
+          prompt: 'Enchant what?',
+          actions,
+          items: [],
+        } as unknown as BrogueScreen),
+      );
+    expect(asks(false)).not.toContain('cancel');
+    expect(asks(true)).toContain('cancel');
+  });
+
+  it('types, finishes or cancels a text entry', () => {
+    const actions = dock('text', { kind: 'text', serial: 1, prompt: 'call it: ' } as BrogueScreen);
+    expect(commands(actions)).toEqual(['confirm', 'cancel', SHELL_COMMAND.keyboard]);
+    expect(actions[2]).toMatchObject({ label: 'Type', emphasis: 'primary' });
   });
 });
 
 describe('recording playback', () => {
   it('has its own context while playing and while paused', () => {
-    const cells = screen({});
-    expect(detectContext(true, snapshot({ playback: 1, waiting: 0 }), cells)).toBe('playback');
-    expect(detectContext(true, snapshot({ playback: 1 }), cells)).toBe('playback');
+    expect(detectContext(true, snapshot({ playback: 1, waiting: 0 }), null)).toBe('playback');
+    expect(detectContext(true, snapshot({ playback: 1 }), null)).toBe('playback');
     // Menus opened from playback (inventory) are still menus.
-    expect(detectContext(true, snapshot({ playback: 1, textInput: 1 }), cells)).toBe('menu');
-    expect(detectContext(true, snapshot({ waiting: 0 }), cells)).toBe('busy');
+    const pack = { kind: 'inventory', serial: 1, items: [] } as unknown as BrogueScreen;
+    expect(detectContext(true, snapshot({ playback: 1 }), pack)).toBe('menu');
+    expect(detectContext(true, snapshot({ waiting: 0 }), null)).toBe('busy');
   });
 
   it('offers pause, speed, seeking and omniscience, with its own palette', () => {

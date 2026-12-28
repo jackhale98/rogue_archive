@@ -8,6 +8,10 @@ Saves and recordings replayed by `scripts/test-engine.sh` in both native desktop
 | `before-weak-with-hunger.broguesave` | Same build, a game with seed 12 rested to turn 1897, shortly before "You feel weak with hunger" interrupts a turn (`e2e/brogue-saves.spec.ts`). |
 | `beside-flames.broguesave` | Same build, a Wizard mode game with seed 7: a firebolt has set the grass next to the player on fire (`e2e/brogue-saves.spec.ts`). |
 | `recovered-from-mid-turn.broguesave` | What the port records after loading `../damaged/mid-turn.broguesave` and playing four turns: the missing checksum is back, so desktop Brogue replays it too. |
+| `browser-dialogs-894-turns.broguesave` | A game with seed 12 played through the dialogs (pack, item details, throwing, questions), 894 turns on depth 1: the port's hooks around Brogue's menus change nothing in the game. |
+| `beside-captive.broguesave` | Seed 2, next to a shackled monkey (`e2e/brogue-dialogs.mobile.spec.ts`). |
+| `with-vault-key.broguesave` | Seed 9, a vault's key just picked up, its door known (same test). |
+| `dying-in-caustic-gas.broguesave` | Seed 21, five hit points left in caustic gas (same test). |
 
 `../damaged/mid-turn.broguesave` is not replayed here: it was written in the middle of a turn by an earlier version of the port and lacks its last turn's checksum. Desktop Brogue calls it out of sync; the port loads it (`port/rogue-archive-save.c`).
 

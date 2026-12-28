@@ -39,6 +39,12 @@ Done (November 2026): all of the list below. Read-only `ST_*` fields for danger,
 - Labels from prompt text: "Throw" vs "Zap" on the targeting dock.
 - Add touch commands to the key-coverage check, as the other ports do.
 
+Added December 2026, all from the engine's own state (`port/rogue-archive-screens.c`):
+
+- Every wait has its own controls: help, discoveries, feats and the message archive no longer show the map buttons; a scroll that insists on an item has no Back; questions name their answers and highlight the safe one.
+- Menus, questions, pages and the end of a game are dialogs on phones (Menus: *Large on phones*).
+- On the map: status effects beside the health bar; the stairs only when known, up with the Amulet; Search or Rest instead of Explore when Brogue would refuse (dark, confused, trapped) or has nothing to explore; Long search when no way on is known; Free ⟨captive⟩; Use key; Throw a harmful potion; Swap back to the last weapon by name.
+
 ## Dungeon Crawl Stone Soup
 
 Done (November 2026): the list below, plus item menus (`use_item`: Describe, and the mode switches labelled from the menu's key help) and the combat dock's emphasis by threat (a nasty monster, or a tough one when badly hurt: Quaff, or the stairs underfoot, lead). Also: phone popups scroll a screen per Page up/down, and descriptions wrap to the width.
@@ -76,7 +82,7 @@ Done (December 2026): the moments where the site itself lacked a button. Back mi
 
 ## Where the engines don't give enough context
 
-- **Brogue:** the targeting cursor and the pending item verb are local to their functions; only on-screen prompt text tells them apart. No "level explored" flag (message text only). No "last applied item" for "zap again".
+- **Brogue:** the pending verb while aiming (throw or zap) is local to its function; only the prompt text tells them apart. No "last applied item" for "zap again". Since December 2026 the port reports the rest itself through wrappers around Brogue's functions (`rogue-archive-screens.c`): the open menu, question or page, and whether anything is left to explore.
 - **DCSS:** known spells and abilities only inside their menus; background not sent; why travel or rest stopped (message text only); rune count only on the `}` screen.
 - **Sil-Q:** whether an unidentified potion or herb heals; whether a monster is worth fighting; whether an adjacent door is locked (known to the game, maybe not to the player).
 - **Rogue:** secret doors, unseen monsters, wand charges and item identities are hidden by design.

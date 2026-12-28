@@ -150,11 +150,12 @@ static void reportMessageArchive(void) {
 }
 
 // Read-only: the same checks the game makes, none of which change state.
+// Enemies in the line of sight, not those only sensed from afar (telepathy, clairvoyance).
 static int32_t visibleEnemies(void) {
     int32_t count = 0;
     for (creatureIterator it = iterateCreatures(monsters); hasNextCreature(it);) {
         creature *monst = nextCreature(&it);
-        if (canSeeMonster(monst) && monstersAreEnemies(&player, monst)) count++;
+        if (canDirectlySeeMonster(monst) && monstersAreEnemies(&player, monst)) count++;
     }
     return count;
 }
@@ -182,7 +183,8 @@ static void present(void) {
     if (!cellsChanged) return;
     cellsChanged = false;
     int px = -1, py = -1;
-    boolean inGame = rogue.gameInProgress && !rogue.gameHasEnded;
+    // (The dungeon is still what the player sees while Brogue tells of his death.)
+    boolean inGame = (rogue.gameInProgress && !rogue.gameHasEnded) || showsDeath();
     if (inGame) {
         px = player.loc.x;
         py = player.loc.y;
@@ -196,10 +198,15 @@ static void present(void) {
         state[ST_DEPTH] = rogue.depthLevel;
         state[ST_DEEPEST] = rogue.deepestLevel;
         state[ST_GOLD] = (int32_t) rogue.gold;
-        state[ST_UP_X] = rogue.upLoc.x;
-        state[ST_UP_Y] = rogue.upLoc.y;
-        state[ST_DOWN_X] = rogue.downLoc.x;
-        state[ST_DOWN_Y] = rogue.downLoc.y;
+        // Only stairs the player knows of.
+        if (isKnown(rogue.upLoc)) {
+            state[ST_UP_X] = rogue.upLoc.x;
+            state[ST_UP_Y] = rogue.upLoc.y;
+        }
+        if (isKnown(rogue.downLoc)) {
+            state[ST_DOWN_X] = rogue.downLoc.x;
+            state[ST_DOWN_Y] = rogue.downLoc.y;
+        }
         state[ST_SEARCHING] = player.status[STATUS_SEARCHING];
         state[ST_CAN_RETHROW] = rogue.lastItemThrown != NULL && itemIsCarried(rogue.lastItemThrown) ? 1 : 0;
         state[ST_FOOD_LETTER] = firstFoodLetter();
@@ -282,6 +289,7 @@ static boolean ra_pauseForMilliseconds(short ms, PauseBehavior behavior) {
         waitingForInput = false;
         cellsChanged = true; // report the state change even if nothing was redrawn
     }
+    reportScreen();
     present();
     delayUpTo(ms);
     serviceHostRequests();
@@ -303,6 +311,7 @@ static void ra_nextKeyOrMouseEvent(rogueEvent *returnEvent, boolean textInput, b
         waitingColorsDance = colorsDance;
         cellsChanged = true; // report the new input state even if nothing was redrawn
     }
+    reportScreen();
     present();
 
     if (lastEvent.eventType != EVENT_ERROR) {

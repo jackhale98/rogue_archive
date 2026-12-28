@@ -159,6 +159,8 @@ const EXPECTED: Record<string, Expectation> = {
   throw: onMap('THROW_KEY', 'throwCommand(NULL'),
   rethrow: onMap('RETHROW_KEY', 'throwCommand(rogue.lastItemThrown'),
   swap: onMap('SWAP_KEY', 'swapLastEquipment()'),
+  // Throw, then the letter of a potion known to be harmful (adapter; see commandEvents).
+  'throw-harmful': onMap('THROW_KEY', 'throwCommand(NULL'),
   relabel: onMap('RELABEL_KEY', 'relabel(NULL)'),
   call: onMap('CALL_KEY', 'call(NULL)'),
   messages: onMap('MESSAGE_ARCHIVE_KEY', 'displayMessageArchive()'),
@@ -194,7 +196,8 @@ const EXPECTED: Record<string, Expectation> = {
 
 let commandsChecked = 0;
 for (const command of BROGUE_COMMANDS) {
-  if (command.id === 'shift') continue; // a modifier, not a key
+  // A modifier, and a click on the place a key is for: not keys.
+  if (command.id === 'shift' || command.id === 'use-key') continue;
   const expected = EXPECTED[command.id];
   if (!expected) {
     problems.push(`${command.id}: no expected upstream key; add it to EXPECTED`);

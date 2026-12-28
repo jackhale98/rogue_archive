@@ -124,7 +124,7 @@ Things that cost time on Brogue; check for their equivalents in every port.
 
 - **Blob-URL glue** needs `locateFile` (Emscripten otherwise resolves the `.wasm` relative to `import.meta.url`).
 - **Persist immediately**: periodic syncs lose saves on reload; use IDBFS `autoPersist` plus an explicit flush on hide/exit.
-- **"Text input" flags lie**: Brogue waits in text-input mode for every menu, not just typing. Derive context from several signals (flags + snapshot + on-screen prompts) and test each context.
+- **"Text input" flags lie**: Brogue waits in text-input mode for every menu, not just typing. Better than guessing from flags and the screen: link the engine's own menu, question and page functions through wrappers (`--wrap`) that say what is open (`port/rogue-archive-screens.c`), and test each context.
 - **Text drawn over the main view is in the same buffer** as the map: lifting it into a card means also drawing what was underneath, or it appears twice.
 - **Don't float text over the action**: Brogue shows descriptions by itself mid-fight. Offer them (chip) instead of opening them; open directly only when the player asked (long-press).
 - **Translucent boxes**: map glyphs show through a box's gaps; compare with the pre-box screen to separate text from map.

@@ -37,45 +37,60 @@ The same for every game (`apps/web/src/features/game-shell`):
 | Piece | Source | Shown as |
 |---|---|---|
 | Dungeon map (79×29 cells) | Brogue's screen | Fills the display below the status band at ~18 CSS-px rows by default; **pinch** to resize (remembered), **drag** to look around; the camera re-centres on the player when they move, inside the area not covered by controls |
-| Health, hunger, depth | Read-only state snapshot from the platform layer | Status pill; tap it to open the sidebar drawer |
+| Health, hunger, status effects, depth | Read-only state snapshot from the platform layer | Status bar, with a chip for hunger and for every effect (Poisoned, Confused, Levitating 12…); tap it to open the sidebar drawer |
 | Messages (3 lines) | Brogue's message rows | Colored lines in the status band; tap to open the message log |
 | Flavor line ("You see…") | Row 32 | Small pill above the bottom edge |
-| Text over the map: inventory, dialogs, menus | Detected per frame (`camera.ts`) | **Sheet**: lifted out, scaled up to 30 CSS-px rows, centred over a dimmed map; tap outside = Escape |
+| Inventory, questions, menus, pages | What the engine says it is asking (`screens.ts`) | **Dialogs** (the shell's, [game-api.md](../architecture/game-api.md#sheets)), see below |
+| The same with Menus set to *As the game draws them* | Detected per frame (`camera.ts`) | **Sheet**: lifted out, scaled up to 30 CSS-px rows, centred over a dimmed map; tap outside = Escape |
 | Descriptions (monsters, items), `--MORE--` boxes | Same detection | Not drawn over the map. Brogue's box text is read out of the cells (gaps where map glyphs show through are dropped by comparing with the dungeon from before the box appeared), re-flowed into paragraphs with Brogue's colors, and shown in a full-screen **reader** at a large font. **Long-press** something to open the reader directly; when Brogue shows a description by itself (exploring, combat, a preview tap) a small **"ⓘ … Read" chip** appears under the status band instead, so play is never interrupted. Closing the reader (×, tap outside, Escape) sends nothing to the game. The map shows the dungeon underneath |
 | Sidebar (cols 0–19) | Brogue's screen | **Drawer**, rows in use only, scaled up; tap outside closes |
 | Bottom button row | — | Replaced by the dock |
 
 All pieces show Brogue's own cells (glyphs, tiles, colours) rendered from the same buffer; taps map back to the original cells, so Brogue only ever sees ordinary mouse events.
 
-**Item details** (`games/brogue-ce/adapter/camera.ts` `findItemDetails`, `itemActions`): when an item is chosen in the inventory, Brogue draws its details panel beside the list. The sheet then shows only that panel (found from the list's `a)`, `b)` labels and Brogue's placement rule), so the text stays large. The dock offers the panel's own buttons, with the likely one emphasized: Apply, Equip or Remove, then Throw and Drop, with Relabel and Call on a long-press. It also has ▲/▼ Item to step through the pack, and Back.
+**Dialogs** (`games/brogue-ce/adapter/screens.ts`): Brogue's screens become the shell's dialogs, from the engine's own data, so lists are whole and every choice carries its key. An answer sends the keys Brogue reads.
 
-**Title screen** (`games/brogue-ce/adapter/title.ts`): Brogue's title menu is a few small text buttons on the full screen. On phones it is replaced by large buttons below Brogue's own animated title art, drawn large at the top (the renderer's `titleArtView`), over a fade into its flames (New game, Load saved game, Seeded game, Recordings, High scores, Stats, Variant, Mode) that send Brogue's own hotkeys, opening the right flyout first. The file picker ("Open saved game:", "View recording:") becomes a list of saves with dates, plus Newer, Older and Back. The end of a game (the gravestone's `--MORE--`, then the high scores' "Press space to continue.") gets one wide Continue (Space: Enter does nothing there), and "You die…" also Inventory (Brogue's `i`); then "Save recording as" offers Save recording, Don't save and Rename. Other title screens (the seed prompt) show Brogue's screen with Back, OK and Type in the dock. Brogue's own flags still say "in game" after saving and returning to the title, so the adapter treats the title menu on screen as the end of the game until the dungeon's depth line returns.
+- The pack by class, what is in use first. A question (Throw what? Enchant what?) lists only what suits it; throwing lists darts, javelins and harmful potions first. *Look at an item* is Brogue's Shift and the letter. There is no way back where a scroll already read insists on an item.
+- An item: its description, then Brogue's own actions with the likely one first (Eat, Drink, Read, Equip, Remove; Throw for what is made for it or known to be harmful).
+- Questions name their answers ("Into the fire" / "Stay"), and the safe one is highlighted when going on can hurt or lose something.
+- Naming, seeds and save names are typed in a small dialog.
+- Help lists the commands and runs the one tapped; discoveries, feats, high scores and statistics are lists. The message archive opens the shell's log.
+- The end of a game: "You die…" with the cause, depth, gold and turns, and the pack to look at; a victory's pages; then the scores and the recording to keep.
+
+**Title screen** (`games/brogue-ce/adapter/title.ts`): Brogue's title menu is a few small text buttons on the full screen. On phones it is replaced by large buttons below Brogue's own animated title art, drawn large at the top (the renderer's `titleArtView`), over a fade into its flames: *Continue* first when there is a game to go on with (its depth, turns, variant and date below), New game, Load saved game, Seeded game, Recordings, High scores, Stats, Variant, Mode. They send Brogue's own hotkeys, opening the right flyout first; what they open is a dialog, whatever the Menus setting, because Brogue's full screen is too small to read there. Brogue's own flags still say "in game" after saving and returning to the title, so the adapter treats the title menu on screen as the end of the game until the dungeon's depth line returns.
+
+**As the game draws them:** with this Menus setting the dock has the buttons for what is open. For an item it offers the panel's own buttons, with the likely one emphasized, and ▲/▼ Item to step through the pack; the sheet then shows only Brogue's details panel, not the list beside it (`camera.ts` `findItemDetails`).
 
 ## Context-aware controls (`games/brogue-ce/adapter/state.ts`)
 
+The engine says what it waits for (`port/rogue-archive-screens.c`) and, on the map, what the situation is.
+
 | Context | How it's detected | Dock | Pad |
 |---|---|---|---|
-| Exploring (quiet) | Waiting for a command, no enemy in view | Explore `x` (hold: stairs ↓/↑, Run ⇧) · Search `s` (hold: Search five turns `Ctrl+S`, Rest `z`, and `Z` named for what it will do: Rest until better when hurt or affected, else Rest 100 turns) · Pack `i` (hold: apply, throw, equip, remove, drop, swap `w`, eat) · Look `Tab` · More (command list) | ✓ |
-| In danger | An enemy in view or adjacent | Fight `x` when one is adjacent (it attacks it), else Explore (hold: search, rest, Run) · Throw again `T` when the last thrown item is still carried (hold: Throw `t`), else Throw · Pack · Look · More. Rest and Search never lead here | ✓ |
-| Targeting | `<tab>` targeting prompt, or Brogue's keyboard cursor mode | Throw / Zap / Go (from the prompt text: "Throw … where?", "Zapping your …:", the look cursor) or Confirm · Next · Cancel | ✓ (moves the cursor) |
+| Exploring (quiet) | Waiting for a command, no enemy in view | Explore `x` while there is something to explore and Brogue would do it (hold: the stairs the player knows of, Run ⇧) · Search `s` (hold: Search five turns `Ctrl+S`, Rest `z`, and `Z` named for what it will do: Rest until better when hurt or affected, else Rest 100 turns) · Pack `i` (hold: apply, throw, equip, remove, drop, swap `w`, eat) · Look `Tab` · More (command list). When they apply: Free ⟨captive⟩ (a move into it; Brogue asks), Use key (walks to the known door or cage it fits), the stairs instead of Explore | ✓ |
+| In danger | An enemy in view or adjacent | Fight `x` when one is adjacent (it attacks it), else Explore (hold: search, rest, Run) · Throw again `T` when the last thrown item is still carried (hold: Throw `t`), else Throw; a potion known to be harmful comes first (`t` and its letter) · Swap: ⟨last weapon⟩ `w` · Pack · Look · More. Rest and Search never lead here. Only enemies in the line of sight count, not those sensed from afar | ✓ |
+| Targeting | Brogue is choosing a target, or its keyboard cursor is out | Throw / Zap / Go (from the prompt text: "Throw … where?", "Zapping your …:", the look cursor) or Confirm · Next · Cancel | ✓ (moves the cursor) |
 | Recording playback | `rogue.playbackMode` | Play/Pause `Space` · Slower `j` · Faster `k` · Turn → `l` (hold: ← Turn `h`, Level ↓ `>`, Level ↑ `<`) · Omniscience `Tab` (toggle) · More (playback commands and the screens a recording can show) | — |
-| `--MORE--` | Shown on screen | One wide Continue | — |
-| Yes/No | Text-input wait with a Yes/No box | Yes · No | — |
-| Menus, typing | Text-input wait (Brogue uses it for every menu) | Back · Shift ⓘ · OK · Type | — |
+| `--MORE--`, the end of a game | The port's note of what is open | One wide Continue (Space); "You die…" also Inventory | — |
+| The rest is for *As the game draws them*; otherwise a dialog is open instead of the dock | | | |
+| Yes/No | `confirm()` | Both answers by name, the safe one emphasized | — |
+| Menus and item questions | `buttonInputLoop()`, `promptForItemOfType()` | Back (unless Brogue insists) · Shift ⓘ (for an item) · OK · Type | — |
+| Typing | `getInputTextString()` | Done or Save · Cancel · Type or Rename | — |
+| Pages: help, discoveries, feats, statistics, message archive | Their own functions | Close (Space); the archive also Older and Newer | — |
 | Busy (auto-explore, travel, animation) | Engine not waiting for input for >350 ms | Stop | — |
 
 One button on the map leads (is emphasized), in order of urgency:
 
 1. **Go ↓ / Go ↑** when the route to the stairs is shown (the cursor is on them): `>` shows the route, a second `>` goes, so this is one tap instead of a second long-press.
 2. **Eat** when Hungry or worse and food is carried: Apply `a` then the food's letter, exactly what a player types.
-3. In danger: **Fight** with an adjacent enemy, else **Throw again**.
-4. Quiet: **Rest** (`Z`) when below half health; **Stairs ↓** once the newest message is "I see no path for further exploration."
+3. In danger: **Fight** with an adjacent enemy, else a harmful potion to **throw**, else **Throw again**.
+4. Quiet: **Rest** (`Z`) when below half health; the **stairs** once Brogue finds nothing left to explore (down; up with the Amulet); **Long search** when no way on is known yet.
 
 Search shows its progress ("Search 3/5"): the fifth search in a row is Brogue's stronger one.
 
 The game-state snapshot (HP, max HP, nutrition, strength, depth, gold, cursor, stairs, input flags; and, at a command prompt, an adjacent enemy (`adjacentFightingDir()`), enemies in view, whether `T` can throw again, whether `Z` would rest until better, search turns, the first food's letter, playback paused and omniscience) is read in `port/rogue-archive-platform.c` and never written back. Engine conformance tests confirm the game is unchanged, and `tests/conformance/key-coverage.ts` checks that every touch command sends the key upstream's `executeKeystroke` (or `executePlaybackInput`) binds to that action.
 
-The command palette leaves out keys that would do something else on the map: `y`/`n` (they move diagonally; Brogue's yes/no boxes take Enter and Escape, which the Yes/No dock sends) and the playback keys. Enter on the map shows Brogue's keyboard look cursor; the palette names it so.
+The command palette leaves out keys that would do something else on the map: `y`/`n` (they move diagonally; Brogue's yes/no boxes take Enter and Escape, which the dock's answers send) and the playback keys. Enter on the map shows Brogue's keyboard look cursor; the palette names it so.
 
 ## Message log
 

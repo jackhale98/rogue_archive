@@ -60,8 +60,10 @@ boolean __wrap_moveCursor(boolean *targetConfirmed, boolean *canceled, boolean *
     const boolean wasAtCommandPrompt = atCommandPrompt;
     atCommandPrompt = portActive && state != NULL;
     if (atCommandPrompt && isRecording()) markSafePoint();
+    beginMap(state != NULL);
     const boolean result = __real_moveCursor(targetConfirmed, canceled, tabKey, targetLoc, event, state,
                                              colorsDance, keysMoveCursor, targetCanLeaveMap);
+    endMap();
     atCommandPrompt = wasAtCommandPrompt;
     return result;
 }
@@ -96,10 +98,16 @@ void flushRecording(void) {
     lastFlushTurn = safePoint.turn;
 }
 
+// Also at a question or a page: what was finished before it is worth keeping too.
 boolean recordingFlushDue(int idleMs) {
-    if (!isRecording() || !atCommandPrompt || locationInRecordingBuffer <= 0) return false;
-    if (rogue.playerTurnNumber < lastFlushTurn) lastFlushTurn = 0; // a new game
-    return idleMs >= FLUSH_AFTER_IDLE_MS || rogue.playerTurnNumber >= lastFlushTurn + FLUSH_EVERY_TURNS;
+    if (!isRecording()) return false;
+    if (atCommandPrompt) markSafePoint();
+    if (safePoint.buffered <= 0 || safePoint.fileLength != lengthOfPlaybackFile
+        || safePoint.buffered > locationInRecordingBuffer) {
+        return false;
+    }
+    if (safePoint.turn < lastFlushTurn) lastFlushTurn = 0; // a new game
+    return idleMs >= FLUSH_AFTER_IDLE_MS || safePoint.turn >= lastFlushTurn + FLUSH_EVERY_TURNS;
 }
 
 // ---- Loading ----

@@ -60,7 +60,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: games/brogue-ce/dist
-          key: runtime-brogue-ce-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/brogue-ce/upstream.env', 'games/brogue-ce/scripts/**', 'games/brogue-ce/port/**', 'games/brogue-ce/patches/**', 'games/brogue-ce/tests/conformance/**', 'games/brogue-ce/adapter/constants.ts', 'games/brogue-ce/adapter/input.ts', 'games/brogue-ce/adapter/protocol.ts', '!games/brogue-ce/**/*.md') }}
+          key: runtime-brogue-ce-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/brogue-ce/upstream.env', 'games/brogue-ce/scripts/**', 'games/brogue-ce/port/**', 'games/brogue-ce/patches/**', 'games/brogue-ce/tests/conformance/**', 'games/brogue-ce/adapter/constants.ts', 'games/brogue-ce/adapter/input.ts', 'games/brogue-ce/adapter/protocol.ts', 'games/brogue-ce/adapter/screens.ts', '!games/brogue-ce/**/*.md') }}
       - name: Restore DCSS runtime
         id: dcss
         uses: actions/cache/restore@v4

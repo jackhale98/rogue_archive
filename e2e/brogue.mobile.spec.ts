@@ -16,8 +16,19 @@ import {
 const MAP_X = 21;
 const MAP_Y = 3;
 
+/**
+ * Starts a game with Brogue's menus and questions as it draws them (Menus: "As the game draws them").
+ * brogue-dialogs.mobile.spec.ts covers the dialogs phones show by default.
+ */
 async function newGame(page: import('@playwright/test').Page) {
   await openBrogue(page);
+  await page.evaluate(() =>
+    (
+      window as unknown as {
+        __rogueArchive: { adapter: { applySetting(key: string, value: string): void } };
+      }
+    ).__rogueArchive.adapter.applySetting('menus', 'never'),
+  );
   // Phones show Brogue's title menu as large buttons.
   await page.locator('.brogue-title').getByRole('button', { name: 'New game' }).tap();
   await waitInGame(page);
@@ -62,7 +73,7 @@ test('phone layout: full-bleed map, status bar, thumb pad and preview-then-trave
       // Blocked by a wall in this direction; try the next one. A step Brogue
       // asks about first (deep water, a known trap) is declined.
       if ((await gameContext(page)) === 'yesno') {
-        await page.getByRole('group', { name: 'Actions' }).getByRole('button', { name: /^No/ }).tap();
+        await page.getByRole('group', { name: 'Actions' }).getByRole('button', { name: 'Stay (Esc)' }).tap();
         await expect.poll(() => gameContext(page)).toBe('map');
       }
     }
@@ -86,15 +97,14 @@ test('phone layout: full-bleed map, status bar, thumb pad and preview-then-trave
     });
 });
 
-test('context-aware dock: a yes/no dialog shows Yes and No, then exploring returns', async ({ page }) => {
+test('context-aware dock: a question shows its answers by name, then exploring returns', async ({ page }) => {
   await newGame(page);
   await page.keyboard.press('Shift+S');
   await expect.poll(() => gameContext(page)).toBe('yesno');
   const dock = page.getByRole('group', { name: 'Actions' });
-  await expect(dock.getByRole('button', { name: /^Yes/ })).toBeVisible();
-  await expect(dock.getByRole('button', { name: /^No/ })).toBeVisible();
+  await expect(dock.getByRole('button', { name: 'Save (Enter)' })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Movement' })).toHaveCount(0);
-  await dock.getByRole('button', { name: /^No/ }).tap();
+  await dock.getByRole('button', { name: 'Keep playing (Esc)' }).tap();
   await expect.poll(() => gameContext(page)).toBe('map');
   await expect(dock.getByRole('button', { name: 'Explore (x)' })).toBeVisible();
 });
@@ -220,32 +230,16 @@ test('Shift latches for one action: Shift + tap in a menu shows item details ins
   await expect(page.getByRole('button', { name: /^Shift ⓘ/ })).toHaveCount(0);
 });
 
-test('title screen: large buttons start, save and load a game', async ({ page }) => {
+test('a page (help) closes with one button, and never shows the map buttons', async ({ page }) => {
   await newGame(page);
-  await expect(page.locator('.brogue-title')).toBeHidden();
-  const before = await player(page);
-  // Save with S: confirm, keep the suggested name, acknowledge.
-  await page.keyboard.press('Shift+S');
-  await waitForScreenText(page, 'Save this game');
-  await page.keyboard.press('Enter');
-  await waitForScreenText(page, 'Save game as');
-  await page.keyboard.press('Enter');
-  await waitForScreenText(page, 'Saved.');
-  await page.keyboard.press(' ');
-
-  // Back at the title, the saved games are a list of large buttons.
-  const panel = page.locator('.brogue-title');
-  await expect(panel.getByRole('button', { name: 'Load saved game' })).toBeVisible();
-  await expect.poll(() => gameContext(page)).toBe('title');
-  await panel.getByRole('button', { name: 'Load saved game' }).tap();
-  await expect(panel.getByRole('heading', { name: 'Saved games' })).toBeVisible();
-  const save = panel.getByRole('button', { name: /Saved CE 1\.15\.1/ });
-  await expect(save).toHaveCount(1);
-  const box = (await save.boundingBox())!;
-  expect(box.height).toBeGreaterThanOrEqual(44);
-  await save.tap();
-  await waitInGame(page);
-  await expect.poll(() => player(page)).toMatchObject({ x: before.x, y: before.y });
+  const dock = page.getByRole('group', { name: 'Actions' });
+  for (const key of ['?', 'D', 'F']) {
+    await page.keyboard.press(key);
+    await expect.poll(() => gameContext(page)).toBe('page');
+    await expect(dock.getByRole('button', { name: /^Explore/ })).toHaveCount(0);
+    await dock.getByRole('button', { name: 'Close (Space)' }).tap();
+    await expect.poll(() => gameContext(page)).toBe('map');
+  }
 });
 
 test("inventory: an item's details fill the sheet and the dock offers its actions", async ({ page }) => {
@@ -342,7 +336,7 @@ test('Eat (from the Pack fan) applies the food by its letter', async ({ page }) 
   // A new character is far from hungry, so Brogue asks first; the food was chosen without a menu.
   await expect.poll(() => gameContext(page)).toBe('yesno');
   await waitForScreenText(page, 'not hungry enough');
-  await page.getByRole('group', { name: 'Actions' }).getByRole('button', { name: /^No/ }).tap();
+  await page.getByRole('group', { name: 'Actions' }).getByRole('button', { name: 'Keep it (Esc)' }).tap();
   await expect.poll(() => gameContext(page)).toBe('map');
 });
 
@@ -385,9 +379,10 @@ test('recording playback has its own dock: pause, speed, seek and omniscience', 
       { path: 'Playback.broguerec', bytes: new Uint8Array(data), modifiedAt: Date.now() },
     ]);
   }, bytes);
-  const panel = page.locator('.brogue-title');
-  await panel.getByRole('button', { name: 'View recording' }).tap();
-  await panel.getByRole('button', { name: /Playback/ }).tap();
+  await page.locator('.brogue-title').getByRole('button', { name: 'View recording' }).tap();
+  const files = page.locator('dialog.game-sheet[open]');
+  await expect(files).toContainText('115 turns');
+  await files.getByRole('button', { name: /Playback/ }).tap();
   await expect.poll(() => gameContext(page), { timeout: 45_000 }).toBe('playback');
   const dock = page.getByRole('group', { name: 'Actions' });
   await expect(page.getByRole('group', { name: 'Movement' })).toHaveCount(0);
@@ -418,12 +413,16 @@ test('the end of a game by touch: Continue past the scores, then keep or skip th
     .getByRole('button', { name: /^Abandon game/ })
     .tap();
   await expect.poll(() => gameContext(page)).toBe('yesno');
-  await dock.getByRole('button', { name: /^Yes/ }).tap();
-  await waitForScreenText(page, 'HIGH SCORES');
-  // Brogue waits for Space here (Enter does nothing): Continue sends it.
-  await dock.getByRole('button', { name: /^Continue/ }).tap();
-  await waitForScreenText(page, 'Save recording as');
-  await expect(dock.getByRole('button', { name: /^Don't save/ })).toBeVisible();
-  await dock.getByRole('button', { name: /^Save recording/ }).tap();
+  // Abandoning deletes the save: the answers say so, and keeping the game leads.
+  await expect(dock.getByRole('button', { name: /^Keep playing/ })).toHaveClass(/dock-button--primary/);
+  await dock.getByRole('button', { name: /^Abandon game/ }).tap();
+  // The game is over: around the title screen phones always show dialogs (Brogue's own
+  // text for the full screen is too small there).
+  const dialog = page.locator('dialog.game-sheet[open]');
+  await expect(dialog).toContainText('High scores');
+  await dialog.getByRole('button', { name: 'Continue' }).tap();
+  await expect(dialog).toContainText('Keep a recording of this game?');
+  await expect(dialog.getByRole('button', { name: "Don't save" })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).tap();
   await expect(page.locator('.brogue-title').getByRole('button', { name: 'New game' })).toBeVisible();
 });
