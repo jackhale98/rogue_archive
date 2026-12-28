@@ -604,13 +604,13 @@
         },
         {
           "keys": "Phone",
-          "action": "Tap to move, slide to choose, long-press for help (as HyperRogue's mobile version); dock with centre, overview and quest, plus Aim (ranged orbs), Inspect, crossbow Fire, Drop, Orbs and Mark where they apply; thumb pad (wait in the centre)"
+          "action": "Tap to move, slide to choose, long-press for help (as HyperRogue's mobile version); dock with centre, overview and quest, plus Aim (ranged orbs), Inspect, crossbow Fire, Drop, Orbs and Mark where they apply; thumb pad (wait in the centre). The game's menus, help, world overview and scores open as sheets."
         }
       ],
       "knownLimitations": [
         "No music or sound effects (the web version has no audio).",
-        "As in HyperRogue itself, leaving ends the game in progress and records its score; a game can be continued later only if you leave while an Orb of Safety is powered, or in casual mode (the game's special modes menu).",
-        "Upstream's web version leaves out its translations and the 'shoot 'em up' mode."
+        "As in HyperRogue itself, leaving ends the game in progress and records its score; a game can be continued later only if you leave while an Orb of Safety is powered. In casual mode (the game's special modes menu) the next game goes on from the last Orb of Safety you picked up.",
+        "Upstream's web version leaves out its translations and the controls of the shoot 'em up mode."
       ],
       "compatibility": [
         {
@@ -621,7 +621,7 @@
         {
           "environment": "Chromium with touch emulation (automated)",
           "result": "partial",
-          "notes": "Dock, tap to move, long-press for help, Inspect mode and the thumb pad exercised by end-to-end tests (Aim, Fire, Drop, Orbs and Mark need orbs or lands the tests cannot reach: unit-tested docks only); not a substitute for a real device."
+          "notes": "Dock, tap to move, long-press for help, Inspect mode, the thumb pad, the game's menus and lists as sheets, Orb Strategy mode, the guided tour and the game's own Quit exercised by end-to-end tests (Aim, Fire, Drop and Mark need orbs or lands the tests cannot reach: unit-tested docks only); not a substitute for a real device."
         },
         {
           "environment": "Firefox desktop",

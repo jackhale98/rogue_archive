@@ -77,10 +77,11 @@ fi
 # upstream's own CAP_ switches, and so is Orb Strategy mode (CAP_INV: without
 # it the menus still offer the mode, and choosing it only ends the game);
 # hyperweb.cpp's own settings block, which would turn it off, is skipped by
-# defining ISWEB, so the rest of that block is repeated here. The page makes /hyperrogue (IndexedDB) the
-# working directory before the game starts, so upstream's default file names
-# (hyperrogue.log for scores and the game in progress, hyperrogue.ini for the
-# config) land there. The command line is fixed so the page's own URL is never
+# defining ISWEB, so the rest of that block is repeated here. The start menu
+# does not suggest the shoot 'em up mode (CAP_SHMUP_GOOD): the web build has no
+# keys for it. The page makes /hyperrogue (IndexedDB) the working directory
+# before the game starts, so upstream's default file names (hyperrogue.log for
+# scores and the game in progress, hyperrogue.ini for the config) land there. The command line is fixed so the page's own URL is never
 # read as arguments: -noscr starts the game directly (no "online demo" menu),
 # -f1 fills the page's area ("fullscreen": the element with id this_wide;
 # port/rogue-archive-web.cpp ra_resize).
@@ -89,6 +90,7 @@ CXXFLAGS=(
   -std=c++17 -O2 -fexceptions -Wno-invalid-offsetof
   -DMAXMDIM=4 -DCAP_SAVE=1 -DCAP_CONFIG=1
   -DISWEB=1 -DISMINI=0 -DCAP_INV=1 -DCAP_URL=1 -DSCU
+  -DCAP_SHMUP_GOOD=0
   "-DEMSCRIPTEN_FIXED_ARG=\"$FIXED_ARG\""
   -I"$SRC" -I"$ZLIB"
 )

@@ -1,11 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
+import { engineMemories } from './memory.ts';
 import {
+  answer,
   canvasCentre,
   hyperContext,
   hyperDebug,
   openHyperRogue,
+  sheet,
   turns,
   waitForContext,
+  waitForSheet,
 } from './hyperrogue-helpers.ts';
 
 test.describe.configure({ timeout: 300_000 });
@@ -45,7 +49,8 @@ test('HyperRogue phone: dock, tap to move, long-press for help, thumb pad', asyn
   await page.waitForTimeout(900);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await waitForContext(page, 'dialog');
-  await dock.getByRole('button', { name: /^Back/ }).tap();
+  // The help is a sheet, in the page's own text.
+  await answer(page, /./, 'Close');
   await waitForContext(page, 'map');
 
   // The thumb pad's centre waits a turn.
@@ -96,7 +101,7 @@ test('HyperRogue phone: Inspect makes taps tell about a cell without moving', as
   await page.touchscreen.tap(centre.x + centre.radius * 0.36, centre.y);
   await waitForContext(page, 'dialog');
   expect(await turns(page)).toBe(before);
-  await dock.getByRole('button', { name: /^Back/ }).tap();
+  await answer(page, /./, 'Close');
   await waitForContext(page, 'map');
 
   // Still inspecting until switched off; then taps move again.
@@ -114,10 +119,20 @@ test('HyperRogue phone: the quest screen and a new game by touch', async ({ page
   await page.getByRole('group', { name: 'Movement' }).getByRole('button', { name: /^Wait/ }).tap();
   await expect.poll(() => turns(page), { timeout: 20_000 }).toBeGreaterThan(0);
 
-  // Quest: the game's own screen (score, its options), with Back in the dock.
+  // Quest: the game's own screen (score, its options) as a sheet.
   await dock.getByRole('button', { name: /^Quest/ }).tap();
-  await waitForContext(page, 'dialog');
-  await dock.getByRole('button', { name: /^Back/ }).tap();
+  await waitForSheet(page, 'Quest status');
+  await expect(sheet(page)).toContainText('Your score: 0');
+  await answer(page, 'Quest status', /World overview/);
+  await waitForSheet(page, 'World overview');
+  // A land's help, and from there its orb's.
+  await answer(page, 'World overview', /^Icy Land/);
+  await waitForSheet(page, 'Icy Land');
+  await answer(page, 'Icy Land', 'Orb of Flash');
+  await waitForSheet(page, 'Orb of Flash');
+  await answer(page, 'Orb of Flash', 'Close');
+  await answer(page, 'World overview', 'Back');
+  await answer(page, 'Quest status', 'Continue');
   await waitForContext(page, 'map');
 
   // New game is in Quest's fan.
@@ -132,4 +147,85 @@ test('HyperRogue phone: the quest screen and a new game by touch', async ({ page
   await fan.getByRole('menuitem', { name: /^New game/ }).click();
   await expect.poll(() => turns(page), { timeout: 30_000 }).toBe(0);
   await waitForContext(page, 'map');
+});
+
+test('HyperRogue phone: a value changes step by step and by typing', async ({ page }) => {
+  await openHyperRogue(page);
+  const dock = page.getByRole('group', { name: 'Actions' });
+  await dock.getByRole('button', { name: /^Quest/ }).tap();
+  await answer(page, 'Quest status', /Settings/);
+  await answer(page, 'Settings', /Interface/);
+  await answer(page, 'Interface', /Draw crosshair/);
+  await waitForSheet(page, 'Crosshair size');
+  await expect(sheet(page)).toContainText('Now 0');
+  await answer(page, 'Crosshair size', /^More/);
+  await expect(sheet(page)).toContainText(/Now [1-9]/);
+  await answer(page, 'Crosshair size', 'Type a value…');
+  await sheet(page).getByRole('textbox').fill('25');
+  await sheet(page).getByRole('button', { name: 'Set' }).tap();
+  await expect(sheet(page)).toContainText('Now 25');
+  await answer(page, 'Crosshair size', 'Done');
+});
+
+test('HyperRogue phone: menus as the game draws them are a setting', async ({ page }) => {
+  await openHyperRogue(page);
+  const dock = page.getByRole('group', { name: 'Actions' });
+  await page.getByRole('button', { name: 'Menu', exact: true }).tap();
+  const menu = page.getByRole('dialog');
+  await menu.getByRole('combobox', { name: /^Menus/ }).selectOption({ label: 'As the game draws them' });
+  await menu.getByRole('button', { name: 'Back to game' }).tap();
+  await dock.getByRole('button', { name: /^Quest/ }).tap();
+  await waitForContext(page, 'dialog');
+  await expect(sheet(page)).toHaveCount(0);
+  // The dock has the way back.
+  await dock.getByRole('button', { name: /^Back/ }).tap();
+  await waitForContext(page, 'map');
+});
+
+test('HyperRogue phone: Orb Strategy mode and the guided tour from the start menu', async ({ page }) => {
+  await openHyperRogue(page);
+  const dock = page.getByRole('group', { name: 'Actions' });
+  const startMenu = async () => {
+    await dock.getByRole('button', { name: /^(Quest|Tour menu)/ }).tap();
+    await answer(page, /./, /start menu/);
+    await waitForSheet(page, 'Welcome to HyperRogue!');
+  };
+  await startMenu();
+  await answer(page, 'Welcome to HyperRogue!', /^Orb Strategy mode/);
+  await expect.poll(async () => (await hyperDebug(page))?.state?.orbStrategy).toBe(true);
+  await dock.getByRole('button', { name: /^Orbs/ }).tap();
+  await answer(page, 'Use an orb', 'Back to the game');
+
+  await startMenu();
+  await answer(page, 'Welcome to HyperRogue!', /^Guided tour/);
+  await answer(page, 'Introduction', 'Play');
+  await waitForContext(page, 'map');
+  // (The sheet closing has a Next slide too.)
+  await expect(sheet(page)).toHaveCount(0);
+  await dock.getByRole('button', { name: /^Next slide/ }).tap();
+  await waitForSheet(page, 'Basics of gameplay');
+  await answer(page, 'Basics of gameplay', /^Next slide/);
+  await answer(page, 'Hyperbolic Soccerball', 'Play');
+  await expect(sheet(page)).toHaveCount(0);
+  expect((await hyperDebug(page))?.state?.tourSlide).toBe(2);
+  // This slide can be seen on a sphere, and back.
+  await dock.getByRole('button', { name: /^On a sphere/ }).tap();
+  await dock.getByRole('button', { name: /^Back to the slide/ }).tap();
+  await expect(dock.getByRole('button', { name: /^Next slide/ })).toBeVisible();
+});
+
+test("HyperRogue phone: the game's own quit leaves, and nothing of the engine is kept", async ({ page }) => {
+  await openHyperRogue(page);
+  await page.getByRole('group', { name: 'Movement' }).getByRole('button', { name: /^Wait/ }).tap();
+  await expect.poll(() => turns(page), { timeout: 20_000 }).toBeGreaterThan(0);
+  await page
+    .getByRole('group', { name: 'Actions' })
+    .getByRole('button', { name: /^Quest/ })
+    .tap();
+  await answer(page, 'Quest status', /Quit/);
+  await page.waitForURL(/#\/games\/hyperrogue$/, { timeout: 30_000 });
+  await page.evaluate(() => {
+    delete (window as unknown as { __rogueArchive?: unknown }).__rogueArchive;
+  });
+  await expect.poll(() => engineMemories(page), { timeout: 20_000 }).toEqual([]);
 });

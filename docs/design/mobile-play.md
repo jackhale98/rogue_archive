@@ -210,20 +210,23 @@ HyperRogue draws its own interface with WebGL (upstream's web build), so the pho
 
 | Context | Dock |
 |---|---|
-| Map | What applies, first: Aim (a ranged orb is held) · Fire (crossbow mode; lit while aiming, with the reload count) · Wind jump `t` (strong wind) · Drop Dead Orb `g` (Dead Orbs carried) · Orbs `i` (Orb Strategy) · Mark (in or next to the Minefield). Then Centre (fan: rotate either way) · Overview `o` (fan: Inspect) · Quest (fan: help, new game, menu; "Cancel fire" while the crossbow aims, as Esc does) · More, plus the pad (vi keys, Wait in the centre) |
-| Menus, help, quest screen | Back (Esc), OK (Enter); the game's own lines are tappable |
-| Caught (game over): the quest screen the game opens | **New game** (F5), Back (look at the scene), OK |
-| Caught, looking at the scene | **New game**, Quest (the score), Menu |
+| Map | What applies, first: Aim (a ranged orb is held and can be used on something in view) · Fire (crossbow mode; lit while aiming, with the reload count) · Wind jump `t` (strong wind) · Drop Dead Orb `g` (Dead Orbs carried) · Orbs `i` (Orb Strategy) · Mark (in or next to the Minefield). Then Centre (fan: rotate either way) · Overview `o` (fan: Inspect) · Quest (fan: help, new game, menu; "Cancel fire" while the crossbow aims, as Esc does) · More, plus the pad (vi keys, Wait in the centre) |
+| Guided tour | **Next slide** (fan: previous) · the slide's own command, by its name · On a sphere (fan: On a plane), then **Back to the slide** · Centre · Tour menu · More, plus the pad |
+| Menus as the game draws them | Back (Esc) and what a tap on their lines cannot do: Yes and No for a question; Done, More, Less and the keyboard for a value; pages; scrolling and sorting the scores |
+| Caught (game over): the quest screen the game opens | **New game** (F5; casual mode with a checkpoint: **Load checkpoint**; the tour: **Teleport away**), Back (look at the scene) |
+| Caught, looking at the scene | The same, then Quest (the score), Menu |
+
+**Sheets:** the game draws its menus in small text (about 8 px on a phone). They are sheets instead (`games/hyperrogue/adapter/sheets.ts`), from the lines the game itself lists: the quest screen, start menu, special modes, settings, help and questions, and the lists it draws: the world overview (each land with its treasure and orb, and their help), the scores (sorted several ways), pure tactics mode's lands, Orb Strategy mode's orbs. A value has Less, More, its default and a field to type in. Once caught, the quest screen leads with going on. Only what needs the map or a drawing beside it (editors, geometry tools, colour pickers) stays drawn. With the setting Menus as the game draws them, all of them do. Either way the game's own text is no smaller than 12 px on phones.
 
 What a tap on the map does can be switched from the dock (lit while on):
 
-- **Aim** (shown while a ranged orb is held): upstream's own "touch for ranged" mode (`touchmode`, which its `touch_interface` button cycles; the port sets it with `ra_set_touch_mode`). The next tap always targets a ranged orb there, with the game's messages if it can't, and never walks: the desktop's Shift+click. Aim ends once a turn passes (the orb was used) or no ranged orb is left. Without Aim, a tap on a distant cell still uses an orb if one applies (as upstream's mobile version); while the finger is down the hint names the orb a release would use ("Release uses Orb of Teleport", from the game's `orbToTarget`).
+- **Aim** (shown while a ranged orb is held and something in view can be its target): upstream's own "touch for ranged" mode (`touchmode`, which its `touch_interface` button cycles; the port sets it with `ra_set_touch_mode`). The next tap always targets a ranged orb there, with the game's messages if it can't, and never walks: the desktop's Shift+click. Aim ends once a turn passes (the orb was used) or no ranged orb is left. Without Aim, a tap on a distant cell still uses an orb if one applies (as upstream's mobile version); while the finger is down the hint names the orb a release would use ("Release uses Orb of Teleport", from the game's `orbToTarget`).
 - **Inspect** (Overview's fan): upstream's "touch for info" mode: taps show help about the cell (the desktop's right-click), never move, until switched off.
 - **Mark** (Minefield): taps mark or unmark a possible mine (the adapter points at the cell, then presses `m`, upstream's key for the cell under the pointer). Ends on leaving the Minefield.
 
-A small hint above the dock says which mode is on, and shows the Orb of Safety's charge while it is powered ("leaving now keeps this game"). `t` targets the cell at the centre of the view, which after any move is the player, so the dock offers it only with strong wind (where it jumps); it stays in More.
+A small hint above the dock says which mode is on, and shows the Orb of Safety's charge while it is powered ("leaving now keeps this game"), and with several players that each moves by a tap next to them. Leaving says what HyperRogue does with the game: kept with an Orb of Safety, back to the last checkpoint in casual mode, otherwise ended and its score recorded (or not, in the modes HyperRogue does not record). `t` targets the cell at the centre of the view, which after any move is the player, so the dock offers it only with strong wind (where it jumps); it stays in More.
 
-`games/hyperrogue/tests/conformance/key-coverage.ts` checks each command against `control.cpp`, including the touch modes the dock switches.
+`games/hyperrogue/tests/conformance/key-coverage.ts` checks each command against `control.cpp`, `quit.cpp` and `tour.cpp`, including the touch modes the dock switches.
 
 ## NetHack
 

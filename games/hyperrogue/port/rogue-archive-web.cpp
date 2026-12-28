@@ -107,6 +107,10 @@ static string ra_items() {
       it.type == diMatrixItem ? "item" : it.type == diBreak ? "break" : "other";
     if(i) out += ",";
     out += "{\"t\":\"" + string(type) + "\"";
+    #if !CAP_SHMUP
+    // Upstream's web build has no keys for this mode, but still lists it.
+    if(it.key == 's' && !shmup::on && ra_top_is(showChangeMode)) out += ra_field("off", 1);
+    #endif
     if(it.body != "") out += ra_field("body", it.body);
     // (Upstream leaves the key of lines that have none unset.)
     if(it.key && among(it.type, diItem, diBigItem, diColorItem, diMatrixItem))
@@ -404,7 +408,7 @@ enum {
   RA_CASUAL,     // casual mode
   RA_SAVES,      // casual mode: checkpoints made (savecount)
   RA_SINCE_SAVE, // turns since the last checkpoint
-  RA_SHMUP,      // shoot 'em up mode: real time, held keys
+  RA_SHMUP,      // 1: shoot 'em up mode (real time, keys held down); 2: several players, in turns
   RA_TOUR,       // the guided tour (or another slideshow) is on
   RA_TOUR_SLIDE, // its slide: 0 is the first
   RA_TOUR_LAST,  // this is the last slide
@@ -473,7 +477,7 @@ EMSCRIPTEN_KEEPALIVE int ra_state(int *out, int capacity) {
   s[RA_CASUAL] = casual ? 1 : 0;
   s[RA_SAVES] = savecount;
   s[RA_SINCE_SAVE] = turncount - save_turns;
-  s[RA_SHMUP] = shmup::on ? 1 : 0;
+  s[RA_SHMUP] = shmup::on ? 1 : multi::players > 1 ? 2 : 0;
 #if CAP_TOUR
   s[RA_TOUR] = tour::on ? 1 : 0;
   if(tour::on) {

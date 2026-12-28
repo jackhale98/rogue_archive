@@ -163,6 +163,8 @@ describe("HyperRogue's menus as sheets", () => {
       item('go back', KEY.ESCAPE),
     ]);
     expect(sheet(modes).items).toHaveLength(3);
+    const off = menu([title('special modes'), item("shoot'em up mode", code('s'), { value: 'OFF', off: 1 })]);
+    expect(sheet(off).items?.[0]?.disabled).toBe('Not in the web version');
     expect(answerTo(modes, newUi(), { type: 'cancel' })).toEqual([
       { type: 'key', sym: KEY.ESCAPE, uni: KEY.ESCAPE },
     ]);

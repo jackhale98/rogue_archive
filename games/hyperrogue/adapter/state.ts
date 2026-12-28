@@ -54,8 +54,10 @@ export interface HyperState {
   saves: number;
   /** Turns since the last checkpoint. */
   sinceSave: number;
-  /** Shoot 'em up mode: real time, keys held down. */
+  /** Shoot 'em up mode: real time, keys held down (upstream's web build has none for it). */
   shmup: boolean;
+  /** Several players, moving in turns on this one screen. */
+  multiplayer: boolean;
   /** The guided tour is on. */
   tour: boolean;
   /** The tour's slide (0: the first). */
@@ -100,6 +102,7 @@ export function parseState(raw: ArrayLike<number>): HyperState {
     saves: raw[23] ?? 0,
     sinceSave: raw[24] ?? 0,
     shmup: raw[25] === 1,
+    multiplayer: raw[25] === 2,
     tour: raw[26] === 1,
     tourSlide: raw[27] ?? 0,
     tourLast: raw[28] === 1,
@@ -149,7 +152,9 @@ export function hintFor(state: HyperState | null, ui: TouchUi): string[] {
     );
   else if (ui.touching && orb) lines.push(`Release uses ${orb}`);
   if (state.keeps) lines.push(`Orb of Safety (${state.safety}): leaving now keeps this game`);
-  if (state.shmup) lines.push("Shoot 'em up: real time, for a keyboard (WASD to move, F to fire)");
+  if (state.shmup)
+    lines.push("The web version has no controls for shoot 'em up: Quest, special modes ends it");
+  if (state.multiplayer) lines.push('Tap a cell next to each player; the turn passes when all have chosen');
   return lines;
 }
 

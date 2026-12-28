@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export interface HyperDebug {
   context: string | null;
@@ -10,6 +10,10 @@ export interface HyperDebug {
     canMove: boolean;
     land: number;
     touchMode: number;
+    orbStrategy: boolean;
+    tour: boolean;
+    tourSlide: number;
+    keeps: boolean;
   } | null;
   land: string;
   hint: string[];
@@ -67,4 +71,21 @@ export async function canvasCentre(page: Page): Promise<{ x: number; y: number; 
     y: box.y + box.height / 2,
     radius: Math.min(box.width, box.height) * 0.4,
   };
+}
+
+/** The sheet on show: the game's own menus and texts on phones. */
+export function sheet(page: Page): Locator {
+  return page.locator('dialog.game-sheet[open]');
+}
+
+export async function waitForSheet(page: Page, title: string | RegExp, timeout = 30_000): Promise<void> {
+  await expect(sheet(page).getByRole('heading', { level: 2, name: title })).toBeVisible({ timeout });
+  // A new sheet takes no taps for a moment, so the tap that opened it does nothing in it.
+  await page.waitForTimeout(250);
+}
+
+/** Taps a row or a button of the sheet with this title. */
+export async function answer(page: Page, title: string | RegExp, name: string | RegExp): Promise<void> {
+  await waitForSheet(page, title);
+  await sheet(page).getByRole('button', { name }).first().tap();
 }

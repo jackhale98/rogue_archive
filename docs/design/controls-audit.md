@@ -63,6 +63,15 @@ Done (November 2026): the list below. The keysets are followed by sending map co
 
 Done (November 2026): the list below (Aim and Inspect through upstream's touch modes, crossbow Fire toggle, Drop, Orbs, Mark, the Orb of Safety hint).
 
+Done (December 2026), from a second look at every screen that waits for the player:
+
+- **Menus were drawn in text of about 8 px,** with Back and OK in the dock. They are sheets, from the game's own lists; what stays drawn has larger text and the buttons that screen takes.
+- **Leaving promised that casual mode keeps a game.** It goes back to the last checkpoint; the prompt, the hint and the game's page say so now, from the game's own state.
+- **Quit in the quest screen did nothing.** It leaves.
+- **Orb Strategy mode,** which upstream's online demo leaves out, is built in, so Orbs `i` has a use.
+- **The guided tour had no buttons:** Next slide, the slide's command, other geometries, Teleport away.
+- **Aim** shows when a ranged orb has a target in view, not whenever one is held. Once caught in casual mode, Load checkpoint leads.
+
 - **Demote `t`:** it targets the cell at the centre of the view, which after any move is the player (rejected). Keep it only when Strong Wind is held (new `RA_WIND`), where it jumps.
 - **Ranged orbs on touch:** a tap on a distant cell with a ranged orb (Teleport, Frog, Dash, …) uses it automatically if it applies, else walks — players can teleport by accident. Add an **Aim** toggle when a ranged orb is held (new `RA_RANGED` = `haveRangedOrb()`), using upstream's own touch modes (`touchmode`: ranged = forced target with error messages, info = inspect without moving) through a small UI-state setter, and show the orb a tap would use (`orbToTarget`). Smallest step: enable upstream's `touch_interface`, which draws its own mode-cycling button.
 - **Contextual buttons:** crossbow fire mode as a toggle (new `RA_FIRE_MODE`, reload turns) — while it is on, Esc cancels fire mode, so relabel; Drop only with Dead Orbs (`g` otherwise wastes a turn); Inventory `i` in Orb Strategy mode; Mark `m` in the Minefield (land already in the snapshot); Orb of Safety indicator (`items[itOrbSafety]`) since leaving saves only while it is powered.

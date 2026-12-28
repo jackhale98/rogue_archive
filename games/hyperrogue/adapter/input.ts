@@ -455,6 +455,8 @@ export interface DockState {
   /** Where the slide can be seen besides (tour.cpp LEGAL). */
   tourGeometry?: number;
   tourAway?: boolean;
+  /** Several players take turns on this screen. */
+  multiplayer?: boolean;
   /** Which of the game's screens is drawn on top. */
   screen?: DrawnScreen;
 }
@@ -595,7 +597,8 @@ export function controlsFor(context: HyperContext, dock: DockState = QUIET): Tou
       return { actions: overActions(dock, [a('mission'), a('menu')]), palette: paletteFor(dock) };
     case 'map':
       return {
-        directionPad: PAD,
+        // (Several players move by taps: their keys are the desktop game's.)
+        ...(dock.multiplayer ? {} : { directionPad: PAD }),
         actions: dock.tour ? tourActions(dock) : mapActions(dock),
         palette: paletteFor(dock),
       };

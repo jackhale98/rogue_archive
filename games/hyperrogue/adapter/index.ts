@@ -315,7 +315,6 @@ class HyperRogueAdapter implements GameAdapter {
   #logOpened = false;
   /** The game was left for good: what leaving records is written once. */
   #left = false;
-  #leaving: Promise<void> | null = null;
 
   constructor() {
     this.debug = {
@@ -770,7 +769,7 @@ class HyperRogueAdapter implements GameAdapter {
     const mod = this.#module;
     if (!mod || this.#stopped) return;
     if (mod._ra_quit_chosen()) {
-      this.#quit();
+      void this.#quit();
       return;
     }
     mod._ra_state(this.#statePtr, STATE_FIELDS);
@@ -900,27 +899,31 @@ class HyperRogueAdapter implements GameAdapter {
   }
 
   /** Leaving for good, as quitting the desktop game: written once, the last thing the game does. */
-  #leave(): Promise<void> {
-    if (!this.#left) {
-      this.#left = true;
-      this.#module?._ra_leave();
+  async #leave(): Promise<void> {
+    const before = this.#left;
+    this.#left = true;
+    if (!before) this.#module?._ra_leave();
+    try {
+      await this.#sync();
+    } catch (error) {
+      // Not kept: the player may play on and leave again.
+      this.#left = before;
+      throw error;
     }
-    return this.#sync();
   }
 
   /** The game's own "quit" (or "save", with an Orb of Safety), which has asked its own question. */
-  #quit(): void {
-    this.#leaving ??= this.#leave().then(
-      () => this.#host?.emit({ type: 'exit', reason: 'user' }),
-      (error: unknown) => {
-        this.#leaving = null;
-        this.#host?.emit({
-          type: 'message',
-          severity: 'warning',
-          text: `The game could not be saved on this device (${error instanceof Error ? error.message : String(error)}).`,
-        });
-      },
-    );
+  async #quit(): Promise<void> {
+    try {
+      await this.#leave();
+      this.#host?.emit({ type: 'exit', reason: 'user' });
+    } catch (error) {
+      this.#host?.emit({
+        type: 'message',
+        severity: 'warning',
+        text: `The game could not be saved on this device (${error instanceof Error ? error.message : String(error)}).`,
+      });
+    }
   }
 
   async persist(): Promise<void> {

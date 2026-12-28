@@ -24,7 +24,7 @@ Status: **port implemented** (catalog status `experimental`). Licensing is repor
 ## Findings
 
 - **Main thread, not a worker:** the web build doesn't block (one frame per animation frame) and draws with WebGL into the page's canvas, so it runs on the page; the other ports' worker/Asyncify design is not needed.
-- **Saving:** off in upstream's web build (`CAP_SAVE`, `CAP_CONFIG`); upstream's switches turn it back on without patching. HyperRogue's own save rule applies (Orb of Safety or casual mode); the Android app's background save records the score when the page is left.
+- **Saving:** off in upstream's web build (`CAP_SAVE`, `CAP_CONFIG`); upstream's switches turn it back on without patching. HyperRogue's own save rule applies (an Orb of Safety keeps the game, in casual mode it makes a checkpoint); the Android app's background save records the score when the page is left.
 - **Mobile interface:** `mobile.cpp` is built around the Android app's platform code (fonts, sound, its own draw loop; `fake-mobile.cpp` draws without OpenGL). Building it for the browser would mean writing an Android-like platform layer. The port follows its interaction model instead (tap to move, slide to choose, long-press) on top of the web build's own click handling, plus the shell's dock and pad.
 - **Engine equivalence:** upstream can't be built without SDL, but its `-nogui` mode runs headless; a small harness drives seeded games natively and in Node. One seed (7) diverges after 324 turns on a single monster's choice between two equally good cells; not yet explained.
 - **Performance:** each frame takes about a second in headless Chromium's software WebGL (not representative); on real hardware the GPU draws. Needs a real-phone check.

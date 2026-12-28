@@ -45,6 +45,8 @@ export interface ScreenLine {
   name?: string;
   color?: string;
   swatch?: string;
+  /** 1: listed, but the web build cannot do it. */
+  off?: number;
 }
 
 export interface ScreenLand {
@@ -312,6 +314,7 @@ function sheetRow(row: Row, names: boolean): GameSheetItem {
     label: coloured(names ? body : capital(body), line.color),
     ...(detail.length > 0 ? { detail } : {}),
     ...(row.group ? { group: row.group } : {}),
+    ...(line.off ? { disabled: 'Not in the web version' } : {}),
   };
 }
 
