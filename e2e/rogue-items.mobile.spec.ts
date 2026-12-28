@@ -155,12 +155,22 @@ test('Rogue phone: with Menus as the game draws them, the dock answers every que
 
   // The list Rogue draws, lifted over the map: a tapped line offers what can be done with it.
   await command('i', 'menu');
-  const at = await page.evaluate(() => {
-    const d = (window as unknown as { __rogueArchive: { adapter: { debug: ItemsDebug } } }).__rogueArchive
-      .adapter.debug;
-    for (let y = 0; y < 24; y++) if (/[a-z]\) Some food/.test(d.rowText(y))) return d.cellToClient(3, y);
-    return null;
-  });
+  const food = () =>
+    page.evaluate(() => {
+      const d = (window as unknown as { __rogueArchive: { adapter: { debug: ItemsDebug } } }).__rogueArchive
+        .adapter.debug;
+      for (let y = 0; y < 24; y++) if (/[a-z]\) Some food/.test(d.rowText(y))) return d.cellToClient(3, y);
+      return null;
+    });
+  // (The list moves as the dock takes its place under it.)
+  let at = await food();
+  await expect
+    .poll(async () => {
+      const before = at;
+      at = await food();
+      return at !== null && at.x === before?.x && at.y === before.y;
+    })
+    .toBe(true);
   await page.touchscreen.tap(at!.x, at!.y);
   await expect(button(/^Eat a\)/)).toHaveClass(/dock-button--primary/);
   await button(/^Close/).tap();
