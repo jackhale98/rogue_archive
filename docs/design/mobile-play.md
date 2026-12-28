@@ -393,22 +393,28 @@ The Display setting (the game's settings, applied when DRL next starts) offers D
 - **Keys** from the dock and pad reach SDL as keyboard events, each held for two of DRL's own frames (DRL reads key states once a frame); they reach DRL a frame or two later than in the Text display.
 - **Memory:** in WebKit on Linux about 120 MB more than the Text display while playing (about 540 MB for the page's process), 650 MB at its peak (BUILDING.md); not yet measured on an iPhone.
 
-## Cataclysm: DDA (pending design)
+## Cataclysm: DDA
 
-**Not designed yet.** Phase 1 of the port (`games/cataclysm-dda`) runs upstream's own web build on the page and gives phones only a placeholder: the canvas at the game's smallest terminal (80×24 cells, 640×384 CSS px, so an upright phone shows its left part), the thumb pad (vi keys, wait in the centre) on the map and at direction prompts, and a dock of Inventory (`i`), Look (`;`), Actions (the game's action menu, Enter) on the map, and More and Keyboard everywhere. Taps reach the game as clicks (SDL2), which upstream already uses on the map (route, then walk), in look and targeting, and in every menu.
+Cataclysm has more commands and more screens than any other game here, so its phone interface is not a list of screens the page knows: the module reports what the game asks and which actions it takes at that moment, and the page shows those ([games/cataclysm-dda/PORTING.md](../../games/cataclysm-dda/PORTING.md), "The game drives the phone's controls"; every screen and what is hard about it on a phone in [UI-INVENTORY.md](../../games/cataclysm-dda/UI-INVENTORY.md)).
 
-Enough to start and play a game by touch (`adapter/input.ts controlsFor`, by the game's keybinding context; these keys are not map actions, so they are kept out of the command list the key coverage check holds to upstream's bindings):
-
-| Screen | Controls |
+| Screen | What a phone shows |
 |---|---|
-| Main menu (`MAIN_MENU`) | **Play Now!** (`n`, then the New Game sub-menu's `d`: the default scenario and character, the quickest way into a game) leads; New game (`n`), Load (`a`), Random start (`n` `o`), Back; the pad moves along the menu with the arrow keys, Enter in its centre |
-| Yes/no questions (`YESNO`, `YESNOQUIT`, `YES_NO_ALWAYS_NEVER`) | **Yes** (a capital `Y`: `FORCE_CAPITAL_YN` is on by default) and No; Cancel for `YESNOQUIT` |
-| Character creation (`NEW_CHAR_*`) | ← Tab, Tab →, Random (`*`), Back, Keyboard, and OK, or **Finish** (`>`) on the description tab; the pad sends arrow keys |
-| Other menus and popups | the pad (arrow keys, Page up/down on the diagonals, Enter in the centre), Back, More, Keyboard, **OK** |
+| Main menu | the game's own, with its tabs as buttons: Load leads when there is a saved game, New Game otherwise (a sheet with Play Now! and the kinds of character) |
+| World generation, loading | the game's picture and what it is doing; no buttons |
+| The map | the tiles over the whole page, also under the controls, about 18 across upright, the player in the middle of what is free; the status top left (press it for the game's sidebar) and the last messages above the controls; the pad, Inventory, Look, Actions, More, and up to three commands the game suggests now (Pick up, Examine, Ignore enemy…) |
+| Direction prompts | the question with the messages ("Smash where?"), the pad, a tap on the place, Back |
+| Look around, aiming, the overmap | what the game writes in its sidebar about the place, with the messages; the pad moves the cursor, a tap too; the first few commands, All…, Back, and OK or Fire |
+| Menus, questions, item lists, descriptions, typed answers | sheets |
+| Other screens (crafting, character, options, construction, scores…) | the game's own screen, whole, above its commands as buttons: ← Tab, Tab →, the first few, All…, Back, OK; **Larger text** where the letters are small (upright), then dragging moves it |
+| Waiting, sleeping, crafting, reading | the map and **Stop** |
 
-The game's **Display** setting (Tiles, or Text for less memory) is in its menu (the gear); it sets the game's own Use tiles options at the next start. Text is the one to try when a phone closes the page while the world is made.
+- **Tiles are whole dots.** A pixel of the map is a whole number of the screen's own dots, so tiles are sharp and without seams at any density; two fingers use the game's own zoom steps for the same reason.
+- **The map stays still** when rows of buttons come and go, and behind sheets.
+- **Fingers** are upstream's mouse: a tap shows the way and a second one goes there; a long press picks up, examines, closes or fires. While looking a tap only moves the cursor.
+- **Sideways** the controls stand left and right of the game, and its screens are large enough to read as they are; what a long description says of a place is in two columns.
+- The game's **Display** setting (Tiles, or Text for less memory) is in its menu (the gear); it sets the game's own Use tiles options at the next start.
 
-The design is the next phase, to be agreed with the project owner. Its input is [`games/cataclysm-dda/UI-INVENTORY.md`](../../games/cataclysm-dda/UI-INVENTORY.md): every screen a player meets, how upstream drives and labels it (keybinding context ids), how the adapter detects it, what upstream's Android port does (quick-shortcuts bar per context, virtual joystick, gestures, native dialogs), the pain points, and a ranked list of candidate helpers.
+Seen in Chromium with touch emulation (393×660 and 852×330). **Known limits:** the game's note of what goes on while time passes ("Waiting…") is partly under the page's tools; the sidebar's text is small when it is opened; the screen is black for a moment when one of the game's own screens opens or closes, because the game's window changes its size.
 
 ## Shared touch components (`apps/web/src/features/game-shell/TouchControls.tsx`)
 

@@ -259,13 +259,31 @@ export function directionPrompt(rows: readonly string[]): string[] | null {
   return null;
 }
 
+/**
+ * The game's lines with its line breaks taken out, for a page of another
+ * width: a line goes on in the next where that one's first word had no room
+ * in `width` columns (and does not look like a new sentence).
+ */
+export function unwrap(lines: readonly string[], width: number): string[] {
+  const joined: string[] = [];
+  let last = '';
+  for (const line of lines) {
+    const word = /^[\p{Ll}\d(]\S*/u.exec(line)?.[0];
+    if (word && last && last.length + 1 + word.length > width) joined.push(`${joined.pop()!} ${line}`);
+    else joined.push(line);
+    last = line;
+  }
+  return joined;
+}
+
 /** What the overmap's legend says of the place under the cursor, and where that is (its last line). */
 export function legendText(rows: readonly string[]): string[] {
   const lines = rows.map((row) => row.replace(/│/g, ' ').trim());
   const last = lines.findLastIndex((line) => line !== '');
-  return [...lines.slice(0, Math.min(LEGEND_LINES, last)), lines[last] ?? ''].filter(
-    (line) => line !== '' && !ORIGIN.test(line),
-  );
+  // The last one ends with a key, as far as there is room for it: "LEVEL 0, 0'40 - Toggl".
+  const where = (lines[last] ?? '').replace(/ - .*$/, '');
+  const place = unwrap(lines.slice(0, Math.min(LEGEND_LINES, last)), (rows[0]?.length ?? 0) - 2);
+  return [...place, where].filter((line) => line !== '' && !ORIGIN.test(line));
 }
 
 /**
@@ -286,8 +304,10 @@ export function describedText(
     .map((row) => row.replace(/[│─└┌┐┘├┴┤┬┼]/g, ' ').trim())
     .filter((line) => !names.some((name) => line.endsWith(` - ${name}`)));
   const before = help ? lines.slice(0, Math.max(0, lines.lastIndexOf(''))) : [];
-  return (before.some((line) => line !== '') ? before : lines)
-    .filter((line) => line !== '' && !ORIGIN.test(line))
+  const said = (before.some((line) => line !== '') ? before : lines).filter(
+    (line) => line !== '' && !ORIGIN.test(line),
+  );
+  return unwrap(said, (rows[0]?.length ?? 0) - 2)
     .slice(0, MOST_LINES)
     .map(shortBar);
 }

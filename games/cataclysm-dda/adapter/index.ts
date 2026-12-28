@@ -1268,7 +1268,7 @@ class CataclysmAdapter implements GameAdapter {
   }
 
   #showSheet(): void {
-    let sheet: GameSheet | null = null;
+    let sheet: GameSheet | null;
     const tab = this.#ui?.screen?.tabs?.find(({ i }) => i === this.#own);
     const own = wantsSheets(this.#menus, this.#presentation.compact)
       ? (this.#report ?? sheetFor(this.#ui))

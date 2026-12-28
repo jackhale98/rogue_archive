@@ -28,7 +28,8 @@ display:flex;flex-wrap:wrap;gap:0 .75rem;min-height:2.75rem;align-content:center
 .cdda-messages{position:absolute;box-sizing:border-box;margin:0;padding:.25rem .5rem;pointer-events:none;
 border-radius:.5rem;background:rgb(0 0 0/.6);color:#d8d8d8;font:.8125rem/1.35 ui-monospace,Menlo,monospace}
 .cdda-messages p{margin:0;white-space:pre-wrap}
-.cdda-messages:not([data-now]) p:not(:last-child){opacity:.8}`;
+.cdda-messages:not([data-now]) p:not(:last-child){opacity:.8}
+@media(max-height:430px){.cdda-messages[data-now]{column-count:2;column-gap:1rem}}`;
 
 /** The game's dark blue and dark grey are hard to read this small, on black. */
 const LIGHTER: Record<string, string> = {

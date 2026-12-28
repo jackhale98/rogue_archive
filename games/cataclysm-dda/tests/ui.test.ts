@@ -14,13 +14,16 @@ import {
   type CddaUi,
 } from '../adapter/ui.ts';
 import {
+  besideTheMap,
   canvasSize,
   describedText,
+  directionPrompt,
   legendText,
   mapCanvasSize,
   mapScale,
   place,
   shownFor,
+  unwrap,
 } from '../adapter/view.ts';
 
 describe('Cataclysm: DDA text', () => {
@@ -114,6 +117,30 @@ describe('Cataclysm: DDA sheets', () => {
       screen: 9,
       index: 1,
     });
+  });
+  it('leaves out the note on the keys, also inside a colour', () => {
+    const text = '<color_light_red>Open the diary? (Case Sensitive)</color>';
+    expect(sheetFor({ ...question, screen: { ...question.screen!, text } })).toMatchObject({
+      title: 'Open the diary?',
+      text: [],
+    });
+  });
+  it('lists a command that is an entry of the menu once', () => {
+    const vehicle: CddaUi = {
+      context: 'UILIST',
+      actions: [{ id: 'UILIST.QUIT' }],
+      screen: {
+        id: 3,
+        kind: 'list',
+        title: 'Select an action',
+        items: [{ i: 0, label: 'Examine vehicle', key: 'e' }],
+        actions: [
+          { id: 'EXAMINE', name: 'Examine', key: 'e' },
+          { id: 'HELP', name: 'Help', key: '?' },
+        ],
+      },
+    };
+    expect(sheetFor(vehicle)!.actions?.map((action) => action.id)).toEqual(['do:HELP']);
   });
   it('closes a message with any key', () => {
     const message: CddaUi = {
@@ -213,6 +240,14 @@ describe('Cataclysm: DDA buttons for its own screens', () => {
     // Without the ones that always have a button.
     expect(commandsSheet(crafting, 'x').items).toHaveLength(5);
   });
+  it('has a way back out of a list the game draws itself, and OK for typed words', () => {
+    const list: CddaUi = { context: 'UILIST', actions: [{ id: 'UILIST.UP' }, { id: 'UILIST.QUIT' }] };
+    expect(buttonsFor(list).at(-1)).toMatchObject({ command: 'do:UILIST.QUIT', label: 'Back' });
+    // "The End", where the last words are typed.
+    expect(buttonsFor({ context: 'default', actions: [{ id: 'TEXT.CONFIRM' }] })).toEqual([
+      { command: 'do:TEXT.CONFIRM', label: 'OK', emphasis: 'primary' },
+    ]);
+  });
   it('gives a pad where the screen moves', () => {
     expect(padKind(crafting)).toBe('menu');
     expect(padKind({ context: 'X', actions: [{ id: 'LEFTUP' }] })).toBe('eight');
@@ -305,6 +340,30 @@ describe('Cataclysm: DDA on a phone', () => {
   });
 });
 
+describe('what the game writes beside the map and over it', () => {
+  it('is in the sidebar’s columns, wherever it is', () => {
+    expect(besideTheMap(['map  side', '...  text'], 0, 4)).toEqual(['side', 'text']);
+    expect(besideTheMap(['side  map', 'text  ...'], 4, 0)).toEqual(['side', 'text']);
+  });
+  it('starts with a panel that is wider than the sidebar', () => {
+    const rows = ['...┌< Throwing >┐', '...│Range: 2    │', '...└────────────┘'];
+    expect(besideTheMap(rows, 0, 6)).toEqual(['┌< Throwing >┐', '│Range: 2    │', '└────────────┘']);
+    // One narrower than it is not the sidebar’s: that has a frame of its own.
+    expect(besideTheMap(['.......┌──┐', '.......│a │'], 0, 6)[0]).toBe('..┌──┐');
+  });
+  it('asks for a direction in the middle of the first rows', () => {
+    const middle = (text: string) => `${' '.repeat((80 - text.length) / 2)}${text}`.padEnd(80);
+    expect(directionPrompt([middle('Smash where? (Direction button or mouse)')])).toEqual([
+      'Smash where?',
+      'Use the pad, or tap the place.',
+    ]);
+    // Without what is on the map before it.
+    const row = middle('Open where? (Direction button)');
+    expect(directionPrompt(['', `..#.^^..${row.slice(8)}`])).toEqual(['Open where?', 'Use the pad.']);
+    expect(directionPrompt(['A direction button', ''])).toBeNull();
+  });
+});
+
 describe('what the game says of the place under the cursor', () => {
   it('is the panel over the sidebar, not the sidebar below it', () => {
     const rows = ['┌─ Look ───┐', '│Floor     │', '│          │', '│A bench.  │', '└──────────┘', 'Sidebar'];
@@ -327,6 +386,13 @@ describe('what the game says of the place under the cursor', () => {
     expect(describedText(['┌──┐', '│a │', '└──┘'], true)).toEqual(['a']);
   });
 
+  it('makes the bars of a wide panel fit a line, and leaves out the mod', () => {
+    const bar = `[${'+'.repeat(30)}${' '.repeat(30)}]`;
+    expect(describedText(["Origin: 'Dark Days Ahead'", bar], false)).toEqual([
+      `[${'+'.repeat(15)}${' '.repeat(15)}]`,
+    ]);
+  });
+
   it('leaves out the keys of commands that are buttons', () => {
     const rows = [
       '┌───┐',
@@ -346,13 +412,31 @@ describe('what the game says of the place under the cursor', () => {
       '│from Appleton',
       ...Array<string>(12).fill('│'),
       '│m - Keys',
-      '│LEVEL 0, 2',
-    ];
-    expect(legendText(rows)).toEqual(['+ evac shelter A-23', 'from Appleton', 'LEVEL 0, 2']);
+      "│LEVEL 0, 0'40 - Togg",
+    ].map((row) => row.padEnd(28));
+    expect(legendText(rows)).toEqual(['+ evac shelter A-23', 'from Appleton', "LEVEL 0, 0'40"]);
     expect(legendText(['│', '│'])).toEqual([]);
   });
 
+  it('joins the lines the game broke for its own width', () => {
+    const lines = [
+      'Floor',
+      'Interlocking wooden tiles that are more',
+      'than likely treated against fire, with',
+      'wooden posts and beams that can support a',
+      'roof.',
+      'Smashable. Flat. Flammable.',
+      'You',
+    ];
+    expect(unwrap(lines, 42)).toEqual([
+      'Floor',
+      'Interlocking wooden tiles that are more than likely treated against fire, with wooden posts and beams that can support a roof.',
+      'Smashable. Flat. Flammable.',
+      'You',
+    ]);
+  });
+
   it('is everything there when there is no panel', () => {
-    expect(describedText(['  one ', '', ' two'], false)).toEqual(['one', 'two']);
+    expect(describedText(['  one '.padEnd(20), '', ' two'], false)).toEqual(['one', 'two']);
   });
 });

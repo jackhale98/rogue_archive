@@ -248,8 +248,10 @@ const MOVING = new Set([
 const DEBUGGING = /^debug/;
 /** The ways out of a screen: its own, a list's, a typed line's. */
 const WAYS_OUT = ['QUIT', 'UILIST.QUIT', 'TEXT.QUIT'];
+/** Taking what is chosen, or typed ("The End", with room for last words). */
+const CONFIRMS = ['CONFIRM', 'TEXT.CONFIRM'];
 /** Shown as Back, OK and the tabs. */
-const STANDARD = new Set([...WAYS_OUT, 'CONFIRM', 'NEXT_TAB', 'PREV_TAB']);
+const STANDARD = new Set([...WAYS_OUT, ...CONFIRMS, 'NEXT_TAB', 'PREV_TAB']);
 /** In an item list, what tapping, the steppers and the list itself do. */
 const LIST_PLUMBING = new Set([
   'TOGGLE_ENTRY',
@@ -301,7 +303,7 @@ const FIRST: Readonly<Record<string, string>> = {
   // The character
   VIEW_BODYSTAT: 'Body',
   MEDICAL_MENU: 'Medical',
-  VIEW_PROFICIENCIES: 'Proficiencies',
+  VIEW_PROFICIENCIES: 'Proficiency',
   morale: 'Morale',
   // Bionics, mutations
   TOGGLE_EXAMINE: 'Examine/use',
@@ -619,12 +621,13 @@ export function buttonsFor(ui: CddaUi, room = 4): TouchAction[] {
   const own = byUse(all.filter((action) => !minor(action)));
   const shown = own.slice(0, all.length > room ? room - 1 : room);
   const back = WAYS_OUT.find((id) => has(ui, id));
+  const ok = CONFIRMS.find((id) => has(ui, id));
   return [
     ...(has(ui, 'PREV_TAB') ? [{ command: `${DO}PREV_TAB`, label: '← Tab' }] : []),
     ...(has(ui, 'NEXT_TAB') ? [{ command: `${DO}NEXT_TAB`, label: 'Tab →' }] : []),
     ...shown.map((action) => button(action)),
     ...(all.length > shown.length ? [{ command: ALL_COMMANDS, label: 'All…' }] : []),
     ...(back ? [{ command: DO + back, label: 'Back' }] : []),
-    ...(has(ui, 'CONFIRM') ? [{ command: `${DO}CONFIRM`, label: 'OK', emphasis: 'primary' as const }] : []),
+    ...(ok ? [{ command: DO + ok, label: 'OK', emphasis: 'primary' as const }] : []),
   ];
 }
