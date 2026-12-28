@@ -26,16 +26,19 @@ test('Cataclysm: DDA: new character, move, inventory, save, reload and continue'
   const start = (await cddaDebug(page))!.player!;
   expect(start.name.length).toBeGreaterThan(0);
 
-  // Walk: try each direction until one is free.
-  for (const key of ['h', 'l', 'k', 'j', 'y', 'u', 'b', 'n']) {
+  // Walk: try each direction until one is free. With an enemy in sight, safe mode holds every step
+  // back until it is turned off ("!").
+  const steps = ['h', 'l', 'k', 'j', 'y', 'u', 'b', 'n'];
+  for (const key of [...steps, '!', ...steps]) {
     await press(page, key, 600);
     // Walking into someone or something can ask first ("Really…?"): decline.
     await backToMap(page);
     const now = (await cddaDebug(page))!.player!;
     if (now.absX !== start.absX || now.absY !== start.absY) break;
   }
-  const moved = (await cddaDebug(page))!.player!;
-  expect(moved.absX !== start.absX || moved.absY !== start.absY).toBe(true);
+  const after = (await cddaDebug(page))!;
+  const moved = after.player!;
+  expect(moved.absX !== start.absX || moved.absY !== start.absY, after.screen).toBe(true);
 
   // The inventory, and back.
   await press(page, 'i');
