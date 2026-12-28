@@ -26,11 +26,21 @@
  * the files are synced and back at start; its log (runtime.log), written all
  * through a game, stays in memory. Both displays share the folder.
  *
- * Exit from DRL's main menu ends the program; a fresh module instance then
- * starts it again at its main menu, as launching the desktop game would.
+ * The engine itself is asked while it sleeps, between two of its frames
+ * (port/rahost.pas): where it is and what is on top (posted when it changes),
+ * its Save & Quit from any screen, answers to its menus, and its own save
+ * while the game goes on, so that a page the browser throws away loses
+ * nothing: when the page is hidden, on each new level, and at once after
+ * Continue, which uses the save up. As DRL's save, it is one file, replaced
+ * each time, and gone when the game ends. When DRL cannot save (a level's
+ * trait not yet chosen, an action under way), the last save stays as it is
+ * and the next moment it can is used.
+ *
+ * Exit in DRL's main menu ends the program, and the adapter leaves.
  */
 import type { RuntimeFile, SaveFile } from '@rogue-archive/game-api';
-import type { FromWorker, ToWorker } from './protocol.ts';
+import type { FromWorker, LeaveResult, ToWorker } from './protocol.ts';
+import type { EngineState } from './engine.ts';
 import { importPath } from './saves.ts';
 import { consoleGrid, settingsForWindow } from './tiles-state.ts';
 
@@ -52,6 +62,14 @@ const COMMON_ARGS = [
 const IDLE_AFTER_MS = 1000;
 /** Longest wait for a key while idle (time still passes for the game). */
 const IDLE_POLL_MS = 250;
+/** How often the engine is asked for its state while it runs. */
+const STATE_MS = 33;
+/** A pressed event stays down for so many of DRL's sleeps and so long: seen by a frame, and not repeated. */
+const PRESS = { sleeps: 2, ms: 40 } as const;
+/** How often a save that is due is tried while DRL cannot write it. */
+const KEEP_RETRY_MS = 100;
+/** The answers of ra_drl_leave and ra_drl_keep (port/rahost.pas LEAVE_). */
+const LEAVE = { DONE: 0, NO_GAME: 1, TRAIT: 2, QUESTION: 3, BUSY: 4, OVER: 5 } as const;
 
 interface EmscriptenFS {
   mkdir(path: string): void;
@@ -74,6 +92,12 @@ interface DrlModule {
   IDBFS: unknown;
   ENV?: Record<string, string>;
   ccall(name: string, ret: null, args: [], values: [], options: { async: true }): Promise<void>;
+  ccall(
+    name: string,
+    ret: 'number' | 'string' | null,
+    args: ('number' | 'string')[],
+    values: (number | string)[],
+  ): unknown;
 }
 
 type ModuleFactory = (options: Record<string, unknown>) => Promise<DrlModule>;
@@ -166,6 +190,25 @@ export function createHost({ post, tiles }: HostOptions): {
   let memory: WebAssembly.Memory | null = null;
   /** The last text screen of the graphical mode (to post only changes). */
   let lastConsole: Uint32Array | null = null;
+  /** The engine's state as last posted, and when it was asked for. */
+  let engine: EngineState | null = null;
+  let engineJson = '';
+  let askedAt = -Infinity;
+  /** Events pressed: DRL's sleeps since, and when. */
+  let pressed: { sleeps: number; at: number } | null = null;
+  /** DRL's own save is due as soon as it can write one. */
+  let keepDue = false;
+  let keptAt = -Infinity;
+  /** The page is hidden: [more] may go unread for the save's sake. */
+  let away = false;
+  /**
+   * The save as it was before Continue removed it: put back until DRL has
+   * written the next, in case the page goes in between.
+   */
+  let saved: Uint8Array | null = null;
+  /** The level the last kept save was for (a new one: the next is due). */
+  let keptLevel: number | null = null;
+  let leaving: { id: number; saved: boolean } | null = null;
 
   function wakeGame(): void {
     const resolve = wake;
@@ -214,6 +257,125 @@ export function createHost({ post, tiles }: HostOptions): {
     return syncChain;
   }
 
+  // -------------------------------------------------------------------------
+  // The engine (port/rahost.pas). Called while DRL sleeps; none of it waits.
+
+  /** Asks for the engine's state (at most every STATE_MS unless `now`) and posts a change. */
+  function ask(now = false): void {
+    if (!mod || !running) return;
+    const time = performance.now();
+    if (!now && time - askedAt < STATE_MS) return;
+    askedAt = time;
+    let json: string;
+    try {
+      json = mod.ccall('ra_drl_state', 'string', [], []) as string;
+    } catch (error) {
+      post({ type: 'log', level: 'error', text: `DRL's state could not be read: ${String(error)}` });
+      return;
+    }
+    if (json === engineJson) return;
+    // DRL sleeps in more places than its play loop, the only one at rest: one
+    // of those in turn with it, and nothing else new, is no change.
+    if (json === engineJson.replace('"rest":true,', '')) return;
+    engineJson = json;
+    const before = engine?.session;
+    engine = JSON.parse(json) as EngineState;
+    post({ type: 'engine', state: engine });
+    const { session, player, top } = engine;
+    if (session === 'menu' && top?.kind === 'main' && top.mode === 'menu') readSaved();
+    else if (session === 'playing' && saved && !hasSave()) mod.FS.writeFile(SAVE, saved);
+    if (session === 'playing' && player && player.depth !== undefined && player.depth !== keptLevel) {
+      keptLevel = player.depth;
+      keepDue = true;
+    }
+    if (session === 'menu') keptLevel = null;
+    // The end of a game removes its save: stored at once, so it cannot come back.
+    if (before === 'playing' && (session === 'ending' || session === 'finished' || session === 'quit')) {
+      keepDue = false;
+      saved = null;
+      void syncFs().catch(() => {});
+      postSaves();
+    }
+  }
+
+  function readSaved(): void {
+    saved = mod && hasSave() ? mod.FS.readFile(SAVE).slice() : null;
+  }
+
+  /** DRL writes its save and goes on; true once that is settled. */
+  function keep(): boolean {
+    if (!mod || !running) return true;
+    keptAt = performance.now();
+    let code: number;
+    try {
+      code = mod.ccall('ra_drl_keep', 'number', ['number'], [away ? 1 : 0]) as number;
+    } catch (error) {
+      // Never a half-written save in place of a whole one.
+      if (saved) mod.FS.writeFile(SAVE, saved);
+      void syncFs().catch(() => {});
+      running = false;
+      reportFatal(error);
+      return true;
+    }
+    if (code === LEAVE.DONE) {
+      readSaved();
+      void syncFs().catch((error: unknown) => post({ type: 'log', level: 'warn', text: String(error) }));
+      postSaves();
+    }
+    return code === LEAVE.DONE || code === LEAVE.NO_GAME || code === LEAVE.OVER;
+  }
+
+  /** Save & Quit: asked for until DRL does it, or says why not. */
+  function leave(): void {
+    if (!mod || !leaving) return;
+    const done = (result: LeaveResult) => {
+      const { id } = leaving!;
+      leaving = null;
+      void syncFs().then(
+        () => post({ type: 'left', id, result }),
+        () => post({ type: 'left', id, result }),
+      );
+    };
+    if (leaving.saved) {
+      if (engine?.session === 'menu') done('saved');
+      return;
+    }
+    if (!running) return done('nothing');
+    const code = mod.ccall('ra_drl_leave', 'number', [], []) as number;
+    if (code === LEAVE.DONE) {
+      leaving.saved = true;
+      keepDue = false;
+    } else if (code === LEAVE.TRAIT) done('trait');
+    else if (code === LEAVE.QUESTION) done('question');
+    else if (code !== LEAVE.BUSY) done('nothing');
+  }
+
+  /** Once a frame, when DRL goes to sleep. */
+  function between(): void {
+    if (!mod || !running || stopped) return;
+    const now = performance.now();
+    if (pressed && ++pressed.sleeps >= PRESS.sleeps && now - pressed.at >= PRESS.ms) {
+      pressed = null;
+      mod.ccall('ra_drl_release', null, [], []);
+    }
+    ask(leaving !== null || now - lastChange >= IDLE_AFTER_MS);
+    if (leaving) leave();
+    else if (keepDue && now - keptAt >= KEEP_RETRY_MS && keep()) keepDue = false;
+  }
+
+  /** An event for DRL's interface: seen by its next frame. */
+  function press(name: string, args: ('number' | 'string')[], values: (number | string)[]): void {
+    if (!mod || !running) return;
+    mod.ccall(name, null, args, values);
+    // What it changes is to be posted soon.
+    lastChange = performance.now();
+    pressed = { sleeps: 0, at: lastChange };
+    wakeGame();
+  }
+
+  /** The graphical mode sleeps until the page draws again, which it does not while hidden. */
+  const hidden = () => tiles !== undefined && document.visibilityState === 'hidden';
+
   function reportFatal(error: unknown): void {
     const given = (error as { kind?: string } | null)?.kind;
     const text = String(error);
@@ -230,8 +392,9 @@ export function createHost({ post, tiles }: HostOptions): {
         ? 'Close other tabs or apps and try again, or choose the Text display in the game settings (it needs less memory).'
         : 'Close other tabs or apps and try again.',
       storage: 'Check that site storage is allowed for this page (private browsing can block it).',
-      crash:
-        'Return to the library and launch the game again. DRL saves with Save & Quit (Escape on the map), and on each new level.',
+      crash: hasSave()
+        ? 'Start the game again and choose Continue game: DRL goes on from its last save.'
+        : 'Start the game again.',
     };
     post({
       type: 'error',
@@ -266,6 +429,8 @@ export function createHost({ post, tiles }: HostOptions): {
       cells[i * 2 + 1] = attr & 0x0f;
     }
     changed();
+    // What the screen is goes first: the adapter shows some of it as sheets.
+    ask(true);
     post(
       {
         type: 'frame',
@@ -289,6 +454,7 @@ export function createHost({ post, tiles }: HostOptions): {
     const grid = consoleGrid(raw);
     if (!grid) return;
     changed();
+    ask(true);
     post(
       {
         type: 'frame',
@@ -317,6 +483,12 @@ export function createHost({ post, tiles }: HostOptions): {
     if (!factory || !module || !data) return;
     keys.length = 0;
     lastConsole = null;
+    engine = null;
+    engineJson = '';
+    keptLevel = null;
+    keepDue = false;
+    saved = null;
+    pressed = null;
     const surface = tiles?.surface();
     tiles?.beginInstance();
     mod = await factory({
@@ -352,6 +524,7 @@ export function createHost({ post, tiles }: HostOptions): {
           }
         : { raPresent: present }),
       raKeyTake: () => keys.shift() ?? -1,
+      raOpen: (url: string) => post({ type: 'open', url }),
       raKeyWait: () =>
         keys.length
           ? undefined
@@ -361,8 +534,16 @@ export function createHost({ post, tiles }: HostOptions): {
             }),
       raSleep(ms: number): Promise<void> | undefined {
         if (stopped) return new Promise<void>(() => {});
-        // The graphical mode draws a frame between sleeps: at most one a display frame.
-        if (tiles) return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        between();
+        // The graphical mode draws a frame between sleeps: at most one a
+        // display frame. Hidden, there are none: DRL stands still, except to
+        // get to where it can save.
+        if (tiles)
+          return new Promise<void>((resolve) => {
+            wake = resolve;
+            requestAnimationFrame(() => resolve());
+            if ((keepDue || leaving) && hidden()) setTimeout(resolve, ms);
+          });
         if (keys.length) return undefined;
         if (performance.now() - lastChange < IDLE_AFTER_MS)
           return new Promise((resolve) => setTimeout(resolve, ms));
@@ -468,7 +649,7 @@ export function createHost({ post, tiles }: HostOptions): {
     );
   }
 
-  /** DRL ended (Exit at its main menu): back to its main menu, as relaunching it would. */
+  /** DRL ended: by Exit at its main menu, or with an error of its own. */
   async function exited(status: number): Promise<void> {
     running = false;
     if (stopped) return;
@@ -478,15 +659,8 @@ export function createHost({ post, tiles }: HostOptions): {
       // autoPersist has already written each file as it closed.
     }
     tiles?.endInstance();
-    try {
-      await instantiate();
-    } catch (error) {
-      reportFatal(error);
-      return;
-    }
-    postSaves();
-    post({ type: 'exit', status, restarted: true });
-    run();
+    if (status === 0) post({ type: 'exit' });
+    else reportFatal(new Error(`DRL stopped with error ${status}.`));
   }
 
   function listFiles(dir: string, prefix: string): SaveFile[] {
@@ -551,12 +725,43 @@ export function createHost({ post, tiles }: HostOptions): {
           keys.push(...message.keys);
           wakeGame();
           break;
+        case 'act':
+          press(
+            'ra_drl_act',
+            ['string', 'number', 'number', 'number'],
+            [message.window, message.index, message.event, message.shift ? 1 : 0],
+          );
+          break;
+        case 'click':
+          press('ra_drl_click', ['number', 'number'], [message.x, message.y]);
+          break;
+        case 'continue':
+          press('ra_drl_continue', [], []);
+          break;
+        case 'use':
+          press('ra_drl_use', ['string'], [message.item]);
+          break;
+        case 'leave':
+          leaving = { id: message.id, saved: false };
+          leave();
+          wakeGame();
+          break;
+        case 'visible':
+          // Now if DRL is between turns, else as soon as it is.
+          away = !message.visible;
+          if (away) {
+            keepDue = !keep();
+            if (keepDue) wakeGame();
+          }
+          break;
         case 'flush':
+          if (!leaving) keepDue = !keep();
           syncFs()
             .then(() => post({ type: 'flushed', id: message.id }))
             .catch((error: unknown) => post({ type: 'flushed', id: message.id, error: String(error) }));
           break;
         case 'export':
+          if (!leaving) keepDue = !keep();
           syncFs()
             .then(() => post({ type: 'exported', id: message.id, files: exportFiles() }))
             .catch((error: unknown) =>
@@ -571,6 +776,7 @@ export function createHost({ post, tiles }: HostOptions): {
     /** The graphical mode, leaving: the module sleeps for good at its next wait and is let go. */
     stop(): void {
       stopped = true;
+      running = false;
       wakeGame();
       tiles?.endInstance();
       mod = null;

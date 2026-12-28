@@ -10,6 +10,11 @@
  *
  * Commands carry the keys DRL binds by default (drlkeybindings.pas); the
  * key-coverage check compares the two (tests/conformance/key-coverage.ts).
+ * A few have no key: they ask the engine itself (adapter/index.ts).
+ *
+ * The dock for a moment of the game follows what the engine says of it
+ * (adapter/engine.ts): its layer on top, and on the map what stands under
+ * and around the player.
  */
 import type {
   GameCommandDescriptor,
@@ -18,6 +23,14 @@ import type {
   TouchControlLayout,
 } from '@rogue-archive/game-api';
 import { SHELL_COMMAND } from '@rogue-archive/game-api';
+import {
+  canFire,
+  healthPercent,
+  plainText,
+  type EngineFloorItem,
+  type EnginePlayer,
+  type EngineState,
+} from './engine.ts';
 
 /** curses key codes (FreePascal's ncurses unit, port/ncurses.pas). */
 export const KEY = {
@@ -85,6 +98,7 @@ export function keyToCurses(input: Extract<GameInput, { type: 'key' }>): number 
 }
 
 export interface DrlCommand extends GameCommandDescriptor {
+  /** Empty: a request to the engine, not a key. */
   keys: number[];
 }
 
@@ -158,7 +172,15 @@ export const DRL_COMMANDS: readonly DrlCommand[] = [
   command('alt-pickup', 'Use or wear from the ground', 'Use here', [ch('G')], 'G', 'Actions'),
   command('unload', 'Unload weapon', 'Unload', [ch('u')], 'u', 'Actions'),
   command('swap', 'Swap weapon', 'Swap', [ch('z')], 'z', 'Actions', 'Swap the wielded and prepared weapons.'),
-  command('active', 'Use active skill', 'Skill', [ch('x')], 'x', 'Actions'),
+  command(
+    'active',
+    'Use active skill',
+    'Skill',
+    [ch('x')],
+    'x',
+    'Actions',
+    "Your class's own: a marine runs, for one. Not while tired or berserk.",
+  ),
   command('look', 'Look', 'Look', [ch('l')], 'l', 'Actions'),
   command('more', 'More about the target', 'Info', [ch('m')], 'm', 'Actions'),
   command('more-self', 'More about yourself', 'Self', [ch('M')], 'M', 'Actions'),
@@ -170,6 +192,25 @@ export const DRL_COMMANDS: readonly DrlCommand[] = [
   command('assemblies', 'Known assemblies', 'Assemblies', [ch('a')], 'a', 'Screens'),
   command('help', 'Help', 'Help', [ch('h')], 'h', 'Screens'),
   command('menu', 'Game menu (save and quit)', 'Menu', [ESCAPE], 'Esc', 'Screens'),
+  command(
+    'heal',
+    'Use a med-pack',
+    'Med-pack',
+    [],
+    '',
+    'Actions',
+    'The smallest healing pack you carry, as from the inventory.',
+  ),
+  command('heal-large', 'Use a larger med-pack', 'Larger pack', [], '', 'Actions'),
+  command(
+    'quick-slots',
+    'Quick slots',
+    'Quick',
+    [],
+    '1-9',
+    'Quick slots',
+    'The items in your quick slots; the inventory sets them.',
+  ),
   ...Array.from({ length: 9 }, (_, i) =>
     command(
       `quick-${i + 1}`,
@@ -186,8 +227,8 @@ export const DRL_COMMANDS: readonly DrlCommand[] = [
   command('down', 'Down', '↓', [KEY.DOWN], '↓', 'Keys'),
   command('left', 'Left (panel)', '←', [KEY.LEFT], '←', 'Keys'),
   command('right', 'Right (panel)', '→', [KEY.RIGHT], '→', 'Keys'),
-  command('page-up', 'Page up', 'PgUp', [KEY.PPAGE], 'PgUp', 'Keys'),
-  command('page-down', 'Page down', 'PgDn', [KEY.NPAGE], 'PgDn', 'Keys'),
+  command('page-up', 'Page up', 'Up', [KEY.PPAGE], 'PgUp', 'Keys'),
+  command('page-down', 'Page down', 'Down', [KEY.NPAGE], 'PgDn', 'Keys'),
   command('backspace', 'Backspace (drop, delete)', 'Back', [KEY.BACKSPACE], 'Backspace', 'Keys'),
   command('yes', 'Yes', 'Yes', [ch('y')], 'y', 'Keys'),
   command('no', 'No', 'No', [ch('n')], 'n', 'Keys'),
@@ -198,12 +239,44 @@ export function findCommand(id: string): DrlCommand | undefined {
 }
 
 /**
- * What the game shows (adapter/state.ts, detectContext): `title` is a full
- * screen without the HUD (the main menu, the choices before a game, its
- * texts); `pager` DRL's [more] prompt over the map.
+ * What the game is waiting for, from the engine's layer on top: `title` its
+ * main menu and the choices before a game, `menu` a list or question,
+ * `read` a text, `pager` DRL's [more] prompt over the map.
  */
 export type DrlContext =
-  'title' | 'map' | 'look' | 'direction' | 'menu' | 'text' | 'yesno' | 'pager' | 'busy';
+  'title' | 'map' | 'look' | 'target' | 'direction' | 'menu' | 'read' | 'text' | 'pager' | 'busy';
+
+export function contextOf(state: EngineState | null): DrlContext {
+  const top = state?.top;
+  if (!state) return 'busy';
+  if (!top) return state.session === 'playing' && state.rest ? 'map' : 'busy';
+  switch (top.kind) {
+    case 'main':
+      if (top.mode === 'name' || top.mode === 'seed') return 'text';
+      return top.mode === 'text' || top.mode === 'badsave' ? 'read' : 'title';
+    case 'more':
+      return 'pager';
+    case 'direction':
+    case 'look':
+    case 'target':
+      return top.kind;
+    case 'help':
+      return top.items ? 'menu' : 'read';
+    case 'character':
+    case 'info':
+    case 'messages':
+    case 'assemblies':
+    case 'pages':
+    case 'rank':
+    case 'plot':
+      return 'read';
+    case 'loading':
+    case 'pending':
+      return 'busy';
+    default:
+      return 'menu';
+  }
+}
 
 const PAD = {
   nw: 'move-nw',
@@ -220,89 +293,199 @@ const PAD = {
 /** Menus and the screens before a game: the arrows move, the centre selects (Enter). */
 const MENU_PAD = { ...PAD, center: 'ok' } as const;
 
-const PALETTE = DRL_COMMANDS.filter((entry) => entry.category !== 'Keys').map((entry) => entry.id);
+const PALETTE = [
+  ...DRL_COMMANDS.filter((entry) => entry.category !== 'Keys').map((entry) => entry.id),
+  SHELL_COMMAND.keyboard,
+  SHELL_COMMAND.log,
+];
+const MORE: TouchAction = {
+  command: SHELL_COMMAND.palette,
+  label: 'More',
+  alternates: ['menu', 'messages', 'help'],
+};
 
 export const DRL_TOUCH_LAYOUT: TouchControlLayout = {
   directionPad: PAD,
-  actions: ['fire', 'action', 'reload', 'inventory', 'look', 'menu'],
-  palette: [...PALETTE, SHELL_COMMAND.keyboard, SHELL_COMMAND.log],
+  actions: ['fire', 'action', 'reload', 'inventory', 'look', SHELL_COMMAND.palette],
+  palette: PALETTE,
 };
 
-export interface MapSituation {
-  /** Health as a percentage (DRL's HUD), if shown. */
-  health: number | null;
+/** At this health (percent) or less, healing goes before everything else. */
+export const LOW_HEALTH = 30;
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/** A name for a button: without its numbers, and not too long. */
+const short = (name: string) => {
+  const text = plainText(name)
+    .replace(/\s*[[(].*$/, '')
+    .trim();
+  return text.length > 18 ? `${text.slice(0, 17).trimEnd()}…` : text;
+};
+
+/** What the ground under the player offers. */
+function floorAction(floor: EngineFloorItem): TouchAction | null {
+  const name = short(floor.name);
+  if (floor.lever) return { command: 'action', label: `Use ${name}` };
+  const here = floor.use || floor.wear;
+  if (floor.take)
+    return { command: 'pickup', label: `Pick up ${name}`, ...(here ? { alternates: ['alt-pickup'] } : {}) };
+  if (here) return { command: 'alt-pickup', label: `${floor.use ? 'Use' : 'Wear'} ${name}` };
+  return null;
+}
+
+/** The buttons of the map, the likeliest next action first. */
+function mapActions(player: EnginePlayer): TouchAction[] {
+  const actions: TouchAction[] = [];
+  const add = (action: TouchAction | null | false | undefined) => {
+    if (action && !actions.some((other) => other.command === action.command)) actions.push(action);
+  };
+  const { weapon, prepared } = player;
+  const [kit, larger] = player.medkits;
+  const busy = player.status.some((status) => /berserk|tired/i.test(status.name ?? status.label));
+  const skill = player.skill && !busy ? ['active'] : [];
+  const fight = player.foes > 0;
+
+  const loaded = canFire(weapon);
+  const fire: TouchAction = {
+    command: 'fire',
+    alternates: ['target', ...(weapon?.altfire ? ['alt-fire', 'alt-target'] : []), 'next-target', ...skill],
+  };
+  const swap = prepared && !prepared.pack && { command: 'swap', label: `Swap to ${short(prepared.name)}` };
+  const reload = weapon?.reload && {
+    command: 'reload',
+    alternates: [...(weapon.altreload ? ['alt-reload'] : []), 'swap', 'unload'],
+  };
+
+  if (kit && healthPercent(player) <= LOW_HEALTH)
+    add({
+      command: 'heal',
+      label: `Use ${short(kit.name)}`,
+      ...(larger ? { alternates: ['heal-large', 'inventory'] } : { alternates: ['inventory'] }),
+    });
+  if (fight) {
+    if (loaded) add(fire);
+    else if (reload) add(reload);
+    else if (canFire(prepared)) add(swap);
+  }
+  if (player.stairs) add({ command: 'action', label: 'Go down' });
+  if (player.floor) add(floorAction(player.floor));
+  if (player.closed) add({ command: 'action', label: 'Open' });
+  else if (player.open) add({ command: 'action', label: 'Close' });
+  if (!fight) add({ command: 'run', alternates: ['multi-wait', 'action', ...skill] });
+  if (!fight && weapon?.ranged) add(fire);
+  if (fight && loaded && weapon?.altfire) add({ command: 'alt-fire', label: capital(short(weapon.altfire)) });
+  add(reload);
+  if (fight || !reload) add(swap);
+  add({
+    command: 'inventory',
+    label: 'Items',
+    alternates: ['equipment', 'traits', 'player', 'assemblies'],
+  });
+  if (player.quick.length) add({ command: 'quick-slots' });
+  add({ command: 'look', alternates: ['more', 'more-self'] });
+  // One lead: the first (nothing stands out on a quiet map without a weapon).
+  actions[0]!.emphasis = 'primary';
+  // The dock stands over the map: no more than the thumb reaches.
+  return [...actions.slice(0, 6), MORE];
 }
 
 /** The dock for a context: tap the main action; long-press fans its related actions. */
-export function controlsFor(
-  context: DrlContext,
-  situation: MapSituation = { health: null },
-): TouchControlLayout {
-  const palette = [...PALETTE, SHELL_COMMAND.keyboard, SHELL_COMMAND.log];
+export function controlsFor(context: DrlContext, state: EngineState | null = null): TouchControlLayout {
+  const palette = PALETTE;
+  const top = state?.top ?? null;
+  const back = (label: string): TouchAction => ({ command: 'escape', label });
   switch (context) {
     case 'map': {
-      const actions: (string | TouchAction)[] = [
-        {
-          command: 'fire',
-          emphasis: 'primary',
-          alternates: ['target', 'alt-fire', 'alt-target', 'next-target'],
-        },
-        { command: 'action', alternates: ['pickup', 'alt-pickup', 'run', 'multi-wait'] },
-        { command: 'reload', alternates: ['alt-reload', 'swap', 'unload', 'active'] },
-        { command: 'inventory', alternates: ['equipment', 'traits', 'player', 'assemblies'] },
-        { command: 'look', alternates: ['more', 'more-self', 'messages', 'help'] },
-        { command: 'menu', label: 'Menu' },
-      ];
-      // Low health: the med-packs and such are in the inventory, first.
-      if (situation.health !== null && situation.health <= 30)
-        actions.splice(0, 0, { command: 'inventory', label: 'Heal?', alternates: ['equipment'] });
-      return { directionPad: PAD, actions, palette };
+      const player = state?.player;
+      return { directionPad: PAD, actions: player ? mapActions(player) : DRL_TOUCH_LAYOUT.actions, palette };
     }
-    case 'look':
+    case 'target':
       return {
         directionPad: { ...PAD, center: null },
         actions: [
           { command: 'ok', label: 'Fire', emphasis: 'primary' },
           { command: 'next-target', label: 'Next' },
           { command: 'more', label: 'Info' },
-          { command: 'escape', label: 'Cancel' },
+          back('Cancel'),
+        ],
+        palette,
+      };
+    case 'look':
+      return {
+        directionPad: { ...PAD, center: null },
+        actions: [
+          back('Done'),
+          {
+            command: 'more',
+            label: 'Info',
+            ...(top?.kind === 'look' && top.being ? { emphasis: 'primary' as const } : {}),
+          },
+          { command: 'more-self', label: 'Self' },
         ],
         palette,
       };
     case 'direction':
+      return { directionPad: { ...PAD, center: null }, actions: [back('Cancel')], palette };
+    case 'read': {
+      const pages = top?.kind === 'pages' && (top.pages?.length ?? 0) > 1;
+      const go = top && ['rank', 'plot', 'main'].includes(top.kind);
+      if (go)
+        return { actions: [{ command: 'ok', label: 'Continue', emphasis: 'primary', wide: true }], palette };
       return {
-        directionPad: { ...PAD, center: null },
-        actions: [{ command: 'escape', label: 'Cancel' }],
+        actions: [
+          { command: 'escape', label: top?.kind === 'help' ? 'Back' : 'Close', emphasis: 'primary' },
+          { command: 'page-down' },
+          { command: 'page-up' },
+          ...(pages
+            ? [
+                { command: 'right', label: 'Next page' },
+                { command: 'left', label: 'Last page' },
+              ]
+            : []),
+          ...(top?.kind === 'character' ? [{ command: 'right', label: 'Traits' }] : []),
+        ],
         palette,
       };
+    }
     case 'menu':
-    case 'title':
+    case 'title': {
       // The pad moves through the choices (up and down; left and right
       // between panels, as the arrow keys do), Select in its centre.
-      return {
-        directionPad: MENU_PAD,
-        actions: [
-          { command: 'ok', label: 'Select', emphasis: 'primary' },
-          { command: 'escape', label: 'Back', alternates: ['backspace'] },
-        ],
-        palette,
-      };
-    case 'yesno':
-      return {
-        actions: [
-          { command: 'yes', emphasis: 'primary' },
-          { command: 'no' },
-          { command: 'escape', label: 'Cancel' },
-        ],
-        palette,
-      };
+      const actions: TouchAction[] = [{ command: 'ok', label: 'Select', emphasis: 'primary' }];
+      if (top?.kind === 'inventory') {
+        const all = top.mode === 'all' || top.mode === 'use';
+        actions[0]!.label = all
+          ? 'Use'
+          : top.mode === 'drop'
+            ? 'Drop'
+            : top.mode === 'unload'
+              ? 'Unload'
+              : 'Wear';
+        if (all) actions.push({ command: 'backspace', label: 'Drop' });
+        actions.push({ command: 'more', label: 'Info' });
+      } else if (top?.kind === 'equipment') {
+        actions[0]!.label = 'Take off';
+        actions.push(
+          { command: 'next-target', label: 'Swap' },
+          { command: 'backspace', label: 'Drop' },
+          { command: 'more', label: 'Info' },
+        );
+      } else if (top?.kind === 'traits') {
+        if (top.choose) actions[0]!.label = 'Choose';
+        else actions.shift();
+      }
+      const insists =
+        (top?.kind === 'traits' && top.choose && !top.first) || (top?.kind === 'choice' && !top.escape);
+      if (!insists) actions.push(back('Back'));
+      return { directionPad: MENU_PAD, actions, palette };
+    }
     case 'text':
       return {
         actions: [
           { command: 'ok', label: 'Done', emphasis: 'primary' },
           { command: SHELL_COMMAND.keyboard, label: 'Keyboard' },
           { command: 'backspace', label: 'Delete' },
-          { command: 'escape', label: 'Cancel' },
+          back('Cancel'),
         ],
         palette,
       };

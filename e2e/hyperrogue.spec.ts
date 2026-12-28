@@ -1,10 +1,62 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { hyperContext, hyperDebug, openHyperRogue, turns, waitForContext } from './hyperrogue-helpers.ts';
 
 test.describe.configure({ timeout: 300_000 });
 
-const FIXTURE = fileURLToPath(new URL('../games/hyperrogue/tests/fixtures/hyperrogue.log', import.meta.url));
+const fixture = (name: string) =>
+  fileURLToPath(new URL(`../games/hyperrogue/tests/fixtures/${name}`, import.meta.url));
+
+/** The score file as this browser keeps it: its achievements, and the turns of each game in it. */
+async function scoreFile(page: Page): Promise<{ achievements: number; games: number[] }> {
+  const text = await page.evaluate(
+    () =>
+      new Promise<string>((resolve, reject) => {
+        const open = indexedDB.open('/hyperrogue');
+        open.onerror = () => reject(new Error('no database'));
+        open.onsuccess = () => {
+          const get = open.result
+            .transaction('FILE_DATA')
+            .objectStore('FILE_DATA')
+            .get('/hyperrogue/hyperrogue.log');
+          get.onerror = () => reject(new Error('unreadable'));
+          get.onsuccess = () => {
+            open.result.close();
+            const file = get.result as { contents: Uint8Array } | undefined;
+            resolve(file ? new TextDecoder().decode(file.contents) : '');
+          };
+        };
+      }),
+  );
+  return {
+    achievements: text.match(/^ACHIEVEMENT /gm)?.length ?? 0,
+    games: [...text.matchAll(/^Played on: .*\((\d+) turns\)$/gm)].map((match) => Number(match[1])),
+  };
+}
+
+/** The phone's app switcher, as the page sees it. */
+const setVisibility = (page: Page, state: 'hidden' | 'visible') =>
+  page.evaluate((visibility) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+
+/** Menu → Save files for desktop: imports score files, joined. */
+async function importLog(page: Page, ...paths: string[]): Promise<void> {
+  await page.getByRole('button', { name: 'Menu' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Save files for desktop…' }).click();
+  await dialog.locator('input[type=file]').setInputFiles({
+    name: 'hyperrogue.log',
+    mimeType: 'text/plain',
+    buffer: Buffer.concat(paths.map((path) => readFileSync(path))),
+  });
+  await expect(dialog.getByText(/Import the save file/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(dialog.getByText(/Imported 1 file/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Back to game' }).click();
+}
 
 test('HyperRogue: starts in the Icy Land, moves, quest screen, message log', async ({ page }) => {
   const errors: string[] = [];
@@ -46,14 +98,7 @@ test('HyperRogue: a desktop score file imports and is kept across reloads', asyn
 
   // A score file recorded by this port (a game with two Ice Diamonds; the
   // same format as desktop HyperRogue's hyperrogue.log).
-  await page.getByRole('button', { name: 'Menu' }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'Save files for desktop…' }).click();
-  await dialog.locator('input[type=file]').setInputFiles(FIXTURE);
-  await expect(dialog.getByText(/Import the save file/)).toBeVisible();
-  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(dialog.getByText(/Imported 1 file/)).toBeVisible();
-  await dialog.getByRole('button', { name: 'Back to game' }).click();
+  await importLog(page, fixture('hyperrogue.log'));
 
   // A fresh page reads it from IndexedDB; HyperRogue reads it at start-up
   // (its records, achievements and, with an Orb of Safety, a saved game) and
@@ -72,4 +117,37 @@ test('HyperRogue: a desktop score file imports and is kept across reloads', asyn
   expect(log).toContain('2x Ice Diamond');
   expect(log).toContain('HyperRogue: game statistics (version 13.1p)');
   expect(await hyperContext(page)).toBe('map');
+});
+
+test('HyperRogue: a game kept with an Orb of Safety goes on; going away and back loses no scores', async ({
+  page,
+}) => {
+  await openHyperRogue(page);
+  await page.keyboard.press('.');
+  await expect.poll(() => turns(page), { timeout: 20_000 }).toBeGreaterThan(0);
+  // Without the orb, leaving ends the game.
+  await page.getByRole('link', { name: 'Back to library' }).click();
+  const leave = page.getByRole('dialog', { name: /Leave/ });
+  await expect(leave).toContainText('leaving ends this game');
+  await leave.getByRole('button', { name: 'Keep playing' }).click();
+
+  // An older game's score (54 turns), then one this port kept: 12 turns, the orb powered for 7 more.
+  await importLog(page, fixture('hyperrogue.log'), fixture('orb-of-safety.log'));
+  await page.reload();
+  await openHyperRogue(page);
+  await expect.poll(async () => (await hyperDebug(page))?.messages).toContain('Game loaded.');
+  expect((await hyperDebug(page))?.state).toMatchObject({ turns: 12, keeps: true });
+
+  // Each time the page goes to the background the game saves again, over its last save only.
+  for (let i = 0; i < 3; i++) {
+    await setVisibility(page, 'hidden');
+    await expect.poll(() => scoreFile(page)).toEqual({ achievements: 1, games: [54, 12, 12] });
+    await setVisibility(page, 'visible');
+  }
+  await page.getByRole('link', { name: 'Back to library' }).click();
+  await expect(leave).toContainText('leaving now keeps this game');
+  await leave.getByRole('button', { name: 'Leave and keep this game' }).click();
+  await page.waitForURL(/#\/games\/hyperrogue$/, { timeout: 30_000 });
+  await openHyperRogue(page);
+  await expect.poll(() => turns(page), { timeout: 20_000 }).toBe(12);
 });

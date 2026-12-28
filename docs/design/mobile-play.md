@@ -256,20 +256,23 @@ HyperRogue draws its own interface with WebGL (upstream's web build), so the pho
 
 | Context | Dock |
 |---|---|
-| Map | What applies, first: Aim (a ranged orb is held) · Fire (crossbow mode; lit while aiming, with the reload count) · Wind jump `t` (strong wind) · Drop Dead Orb `g` (Dead Orbs carried) · Orbs `i` (Orb Strategy) · Mark (in or next to the Minefield). Then Centre (fan: rotate either way) · Overview `o` (fan: Inspect) · Quest (fan: help, new game, menu; "Cancel fire" while the crossbow aims, as Esc does) · More, plus the pad (vi keys, Wait in the centre) |
-| Menus, help, quest screen | Back (Esc), OK (Enter); the game's own lines are tappable |
-| Caught (game over): the quest screen the game opens | **New game** (F5), Back (look at the scene), OK |
-| Caught, looking at the scene | **New game**, Quest (the score), Menu |
+| Map | What applies, first: Aim (a ranged orb is held and can be used on something in view) · Fire (crossbow mode; lit while aiming, with the reload count) · Wind jump `t` (strong wind) · Drop Dead Orb `g` (Dead Orbs carried) · Orbs `i` (Orb Strategy) · Mark (in or next to the Minefield). Then Centre (fan: rotate either way) · Overview `o` (fan: Inspect) · Quest (fan: help, new game, menu; "Cancel fire" while the crossbow aims, as Esc does) · More, plus the pad (vi keys, Wait in the centre) |
+| Guided tour | **Next slide** (fan: previous) · the slide's own command, by its name · On a sphere (fan: On a plane), then **Back to the slide** · Centre · Tour menu · More, plus the pad |
+| Menus as the game draws them | Back (Esc) and what a tap on their lines cannot do: Yes and No for a question; Done, More, Less and the keyboard for a value; pages; scrolling and sorting the scores |
+| Caught (game over): the quest screen the game opens | **New game** (F5; casual mode with a checkpoint: **Load checkpoint**; the tour: **Teleport away**), Back (look at the scene) |
+| Caught, looking at the scene | The same, then Quest (the score), Menu |
+
+**Sheets:** the game draws its menus in small text (about 8 px on a phone). They are sheets instead (`games/hyperrogue/adapter/sheets.ts`), from the lines the game itself lists: the quest screen, start menu, special modes, settings, help and questions, and the lists it draws: the world overview (each land with its treasure and orb, and their help), the scores (sorted several ways), pure tactics mode's lands, Orb Strategy mode's orbs. A value has Less, More, its default and a field to type in. Once caught, the quest screen leads with going on. Only what needs the map or a drawing beside it (editors, geometry tools, colour pickers) stays drawn. With the setting Menus as the game draws them, all of them do. Either way the game's own text is no smaller than 12 px on phones.
 
 What a tap on the map does can be switched from the dock (lit while on):
 
-- **Aim** (shown while a ranged orb is held): upstream's own "touch for ranged" mode (`touchmode`, which its `touch_interface` button cycles; the port sets it with `ra_set_touch_mode`). The next tap always targets a ranged orb there, with the game's messages if it can't, and never walks: the desktop's Shift+click. Aim ends once a turn passes (the orb was used) or no ranged orb is left. Without Aim, a tap on a distant cell still uses an orb if one applies (as upstream's mobile version); while the finger is down the hint names the orb a release would use ("Release uses Orb of Teleport", from the game's `orbToTarget`).
+- **Aim** (shown while a ranged orb is held and something in view can be its target): upstream's own "touch for ranged" mode (`touchmode`, which its `touch_interface` button cycles; the port sets it with `ra_set_touch_mode`). The next tap always targets a ranged orb there, with the game's messages if it can't, and never walks: the desktop's Shift+click. Aim ends once a turn passes (the orb was used) or no ranged orb is left. Without Aim, a tap on a distant cell still uses an orb if one applies (as upstream's mobile version); while the finger is down the hint names the orb a release would use ("Release uses Orb of Teleport", from the game's `orbToTarget`).
 - **Inspect** (Overview's fan): upstream's "touch for info" mode: taps show help about the cell (the desktop's right-click), never move, until switched off.
 - **Mark** (Minefield): taps mark or unmark a possible mine (the adapter points at the cell, then presses `m`, upstream's key for the cell under the pointer). Ends on leaving the Minefield.
 
-A small hint above the dock says which mode is on, and shows the Orb of Safety's charge while it is powered ("leaving now keeps this game"). `t` targets the cell at the centre of the view, which after any move is the player, so the dock offers it only with strong wind (where it jumps); it stays in More.
+A small hint above the dock says which mode is on, and shows the Orb of Safety's charge while it is powered ("leaving now keeps this game"), and with several players that each moves by a tap next to them. Leaving says what HyperRogue does with the game: kept with an Orb of Safety, back to the last checkpoint in casual mode, otherwise ended and its score recorded (or not, in the modes HyperRogue does not record). `t` targets the cell at the centre of the view, which after any move is the player, so the dock offers it only with strong wind (where it jumps); it stays in More.
 
-`games/hyperrogue/tests/conformance/key-coverage.ts` checks each command against `control.cpp`, including the touch modes the dock switches.
+`games/hyperrogue/tests/conformance/key-coverage.ts` checks each command against `control.cpp`, `quit.cpp` and `tour.cpp`, including the touch modes the dock switches.
 
 ## NetHack
 
@@ -345,22 +348,27 @@ Angband draws an 80×24 screen (`games/angband/adapter/index.ts`, drawn with `pa
 
 ## DRL
 
-With the Text display (the default), DRL plays its console mode (`games/drl/adapter/index.ts`, drawn with `packages/term-view`): an 80×25 screen of characters, drawn in a VGA text-mode palette with the curses line characters as box drawing. The console has no mouse (as in a terminal), so taps never reach the game: everything is the dock, the pad and gestures. Everything is read from DRL's own screen (`adapter/state.ts`): its HUD (rows 22-24), its message rows (0-1), its prompts on row 2 and the boxes it draws.
+With the Text display (the default), DRL plays its console mode (`games/drl/adapter/index.ts`, drawn with `packages/term-view`): an 80×25 screen of characters, drawn in a VGA text-mode palette with the curses line characters as box drawing. What DRL is doing comes from the engine itself (`games/drl/port/rahost.pas`, [PORTING.md](../../games/drl/PORTING.md)): the dock, the status band and the sheets follow its state, not the drawn screen.
 
-- **Layout on phones:** a status band from DRL's HUD: health (with a bar; DRL shows a percentage, or current/maximum), the weapon and its ammunition, armour, experience, the level's name; then DRL's latest message lines (and a prompt on row 2, such as `[more]`). Tapping it opens the message log. The map (rows 2-21) follows the player at a readable cell size; pinch to zoom, drag to look around (it recentres when the player moves). A box DRL draws over the map (its game menu) is lifted into a sheet over the dimmed map; tap outside to close it (Escape). Full screens (the main menu, the choices before a game, the inventory, equipment, help, the mortem) fit the screen whole, as their text is laid out for 80 columns.
-- **Starting and ending a game:** DRL's own main menu is the start screen (New game, Continue game, scores, settings, Exit) and its choices before a game (game type, a seed, difficulty, class, trait) are full screens; the pad moves through their choices (its arrows are the arrow keys, its diagonals Home, End, Page Up and Page Down), with Select (Enter) in its centre and on the dock; Back is Escape. The name is typed with the device keyboard (the dock offers it). Leaving uses DRL's Save & Quit. Death goes through DRL's own screens (the mortem, the scores) back to its main menu.
+- **Layout on phones:** a status band: health (with a bar; DRL shows a percentage, or current/maximum), the weapon and its ammunition, armour, experience, the level's name, status effects and the like as chips (a nuke's countdown first); then DRL's latest message lines, with the prompt, hint or target it writes over the map's first row. Tapping it opens the message log. The map (rows 2-21) follows the player at a readable cell size; pinch to zoom, drag to look around (it recentres when the player moves).
+- **Sheets:** all of DRL's menus, lists, questions and texts: the main menu, a new game's choices, the inventory (an item's own card has Use, Drop, Quick slot), equipment, character, traits (each trait's card says what it does and needs), assemblies, the game menu, message history, settings, help, confirmations, level feelings and stories, the mortem, scores. With the setting Menus as the game draws them, a box DRL draws over the map is lifted over the dimmed map (tap outside to close it), full screens fit the screen whole, and a tap on an entry chooses it (DRL's console code has a mouse; curses only gives it none).
+- **Leaving and hiding:** Save and leave works from any screen (DRL's own Save & Quit); if a trait or an answer has to come first, the prompt says so. When the page is hidden DRL keeps a save and goes on, so a page the phone closed continues where it was. Exit in DRL's main menu leaves the play screen.
 - **Long-press** on the map opens DRL's look mode (`l`).
-- **No modifiers:** the console reads none (as upstream's Linux console), so there is no Run toggle; Run is DRL's own `,` then a direction, in Action's fan.
+- **No modifiers:** the console reads none (as upstream's Linux console), so there is no Run toggle; Run is DRL's own `,` then a direction.
 
 | Context | Dock |
 |---|---|
-| Map (`map`) | **Fire** (`f`; fan: Target `t`, Alt fire `F`, Alt target `T`, Next target Tab) · Action (Space: doors, stairs, buttons; fan: Pick up `g`, Use here `G`, Run `,`, Rest `W`) · Reload (`r`; fan: Alt reload `R`, Swap `z`, Unload `u`, Skill `x`) · Inventory (`i`; fan: Equipment, Traits, Player, Assemblies) · Look (`l`; fan: Info `m`, Self `M`, Messages `s`, Help `h`) · Menu (Escape: DRL's game menu); the pad with Wait (`w`) in the centre. At 30% health or less, **Heal?** (the inventory) leads. |
-| Look and targeting (`look`) | **Fire** (Enter), Next (Tab), Info (`m`), Cancel; the pad moves the cursor |
+| Map (`map`), nobody in view | What is at hand first: Go down (on stairs), Pick up, Use or Wear (what lies underfoot, by its kind), Open or Close (a door within reach); **Run** (`,`; fan: Rest `W`, Action, Skill), Fire, Reload (only when it would do something; fan: Alt reload, Swap, Unload), Items (`i`; fan: Equipment, Traits, Player, Assemblies), Quick (`1`-`9`, a sheet of the slots; only with something in them), Look, More; the pad with Wait (`w`) in the centre |
+| Map, an enemy in view | **Fire** (fan: Target, Alt fire, Alt target, Next target) if the weapon is loaded, else **Reload**, else **Swap to** the prepared weapon; the alternative fire by its name; the rest as above, without Run |
+| Map, health at 30% or less | **Use** the smallest med-pack carried leads (fan: the largest, Items) |
+| Targeting (`target`) | **Fire** (Enter), Next (Tab), Info (`m`), Cancel; the pad moves the cursor |
+| Look (`look`) | Done, Info (`m`; leads when a creature is under the cursor), Self (`M`); the pad moves the cursor |
 | Direction (`direction`) | The pad; Cancel |
-| Menus and boxes (`menu`), full screens (`title`) | **Select** (Enter), Back (Escape; fan: Backspace, which drops in the inventory); the pad moves through the choices (← → between panels), Select (Enter) in its centre |
-| `[more]` and "Press <Enter>" over the map (`pager`) | **Continue** (Enter), wide |
-| Yes/no (`yesno`) | Yes, No, Cancel |
+| Menus as DRL draws them (`menu`, `title`) | **Select**, by what it does (Use, Wear, Drop, Choose...), what else DRL's screen takes (Drop, Swap, Info), Back unless DRL insists on an answer; the pad moves through the choices, Select in its centre |
+| Texts as DRL draws them (`read`) | **Continue** or **Close**, Down, Up, the pages |
+| `[more]` (`pager`) | **Continue** (Enter), wide |
 | Typing (`text`: the name, a seed) | **Done** (Enter), Keyboard, Delete, Cancel |
+| Running, resting, an animation (`busy`) | Stop |
 
 `games/drl/tests/conformance/key-coverage.ts` checks that each command reaches, through the console's input path, the binding DRL gives its action by default.
 
@@ -369,7 +377,7 @@ With the Text display (the default), DRL plays its console mode (`games/drl/adap
 The Display setting (the game's settings, applied when DRL next starts) offers DRL's own graphical mode: its sprites, lighting and its mouse, drawn by DRL with WebGL 2 on the page. The design choices, for review on a real phone:
 
 - **DRL's picture, not a recomposition.** The canvas fills the game's area; DRL draws everything, its own HUD, minimap and menus included. DRL sizes its window once, when it starts: one canvas pixel a CSS pixel where its 80×25 interface fits (landscape phones, desktops), larger where it does not (an upright phone: about 820 pixels across 412 CSS pixels, so DRL's 10×19 font is about 5 CSS pixels wide, as small as the Text display's full screens). The art is pixel art and is scaled with sharp pixels. Turning the phone fits the picture with bars until DRL is started again (DRL cannot change its window while it runs).
-- **The status band and dock are kept,** read from the text DRL draws over its graphics (its GL console's cells, the same 80×25 layout as the console): the band covers DRL's message rows at the top and the dock and pad cover its HUD at the foot, and repeat both. Contexts and docks are the Text display's.
+- **The status band, dock and sheets are the Text display's:** the band covers DRL's message rows at the top and the dock and pad cover its HUD at the foot, and repeat both (the messages are read from the text DRL draws over its graphics, its GL console's cells). DRL's own full-screen pages, when they are not sheets, are shown whole above the dock.
 - **Taps are DRL's mouse** (`drlbase.pas` `HandleMouseEvent`): a tap is a left click (on the map: walk to a neighbouring cell, travel to an explored one, or use, pick up or open the inventory on the player's own cell; in menus: choose the entry), a long press (half a second) a right click (fire at that cell; reload when out of ammunition or on the player's cell). Drag and pinch do nothing: DRL's camera follows the player, and its tile and font scales are in DRL's own Settings (tile multiplier).
 - **Keys** from the dock and pad reach SDL as keyboard events, each held for two of DRL's own frames (DRL reads key states once a frame); they reach DRL a frame or two later than in the Text display.
 - **Memory:** in WebKit on Linux about 120 MB more than the Text display while playing (about 540 MB for the page's process), 650 MB at its peak (BUILDING.md); not yet measured on an iPhone.

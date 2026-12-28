@@ -6,8 +6,8 @@
 # 1. Installs the pinned Emscripten SDK (tools/toolchain.env) and the pinned
 #    FreePascal (games/drl/toolchain.env, with patches/fpc applied).
 # 2. Fetches the pinned DRL and FPC Valkyrie tags and verifies their commits
-#    (upstream.env), and Lua 5.1.5 by its SHA-256; applies patches/fpcvalkyrie
-#    and patches/lua.
+#    (upstream.env), and Lua 5.1.5 by its SHA-256; applies patches/drl,
+#    patches/fpcvalkyrie and patches/lua.
 # 3. Compiles Lua with Emscripten, and upstream's two programs (makefile.lua's
 #    source_files: src/drl.pas, src/drlwad.pas) with FreePascal for
 #    wasm32-wasip1 as a Unix build (-dUNIX: Valkyrie's Linux code paths, its
@@ -132,9 +132,11 @@ printf '%s\n' "$@" > "$RA_LINK_ARGS"
 LD
 chmod +x "$OBJ/ld/wasm-ld"
 # -Fa (a unit used before the program's own) needs it compiled first.
+# ramalloc is the C heap. -dRAHOST adds port/rahost.pas (what the page asks
+# DRL's engine directly) to the program (patches/drl; not to drlwad).
 "$FPC_WASM" "${FPC_FLAGS[@]}" "$GAME_DIR/port/wasm/ramalloc.pas"
 for program in drl drlwad; do
-  (cd "$SRC" && RA_LINK_ARGS="$OBJ/$program.link" "$FPC_WASM" "${FPC_FLAGS[@]}" -Faramalloc \
+  (cd "$SRC" && RA_LINK_ARGS="$OBJ/$program.link" "$FPC_WASM" "${FPC_FLAGS[@]}" -Faramalloc -dRAHOST \
     -Xe -FD"$OBJ/ld" "src/$program.pas")
 done
 pascal_objects() { grep '\.o$' "$OBJ/$1.link"; }
@@ -172,6 +174,11 @@ COMMON_LDFLAGS=(
   -sEXPORTED_FUNCTIONS=_ra_start
   --js-library "$GAME_DIR/port/wasi-emscripten.js"
   --js-library "$GAME_DIR/port/host.js"
+)
+# DRL itself (not drlwad) also has port/rahost.pas's functions, which the page
+# calls while DRL sleeps.
+DRL_LDFLAGS=(
+  -sEXPORTED_FUNCTIONS=_ra_start,_ra_drl_state,_ra_drl_leave,_ra_drl_keep,_ra_drl_use,_ra_drl_act,_ra_drl_click,_ra_drl_release,_ra_drl_continue
 )
 # DRL_PROFILING=1: function names in the modules (stack traces in a browser's
 # profiler or debugger); a debugging aid, never for a deployed build.
@@ -214,7 +221,7 @@ done
   --no-node --export-name=Module > /dev/null)
 
 mapfile -t objects < <(pascal_objects drl)
-emcc "${objects[@]}" "$OBJ/start.o" "$OBJ/libraries-none.o" "$OBJ/lua/liblua5.1.a" "${COMMON_LDFLAGS[@]}" \
+emcc "${objects[@]}" "$OBJ/start.o" "$OBJ/libraries-none.o" "$OBJ/lua/liblua5.1.a" "${COMMON_LDFLAGS[@]}" "${DRL_LDFLAGS[@]}" \
   -O2 \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createDrl \
   -sENVIRONMENT=worker -lidbfs.js \
@@ -227,7 +234,7 @@ emcc "${objects[@]}" "$OBJ/start.o" "$OBJ/libraries-none.o" "$OBJ/lua/liblua5.1.
 # into a canvas of the document and reads its events; Asyncify keeps the page
 # responsive while DRL waits).
 emcc "${objects[@]}" "$OBJ/start.o" "$OBJ/tiles/libraries.o" "$OBJ/tiles/symbols.o" "${img_objects[@]}" \
-  "$OBJ/lua/liblua5.1.a" "${COMMON_LDFLAGS[@]}" \
+  "$OBJ/lua/liblua5.1.a" "${COMMON_LDFLAGS[@]}" "${DRL_LDFLAGS[@]}" \
   -O2 \
   -sUSE_SDL=3 -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 \
   --js-library "$GAME_DIR/port/webgl.js" \
@@ -257,7 +264,7 @@ cp "$IMG_SRC/LICENSE.txt" "$OUT/licenses/SDL3_image-LICENSE.txt"
 HARNESS="$WORK/harness-$UPSTREAM_COMMIT"
 if [ "${ROGUE_ARCHIVE_HARNESS:-1}" != "0" ]; then
   rm -rf "$HARNESS" && mkdir -p "$HARNESS"
-  emcc "${objects[@]}" "$OBJ/start.o" "$OBJ/libraries-none.o" "$OBJ/lua/liblua5.1.a" "${COMMON_LDFLAGS[@]}" "${NODE_LDFLAGS[@]}" \
+  emcc "${objects[@]}" "$OBJ/start.o" "$OBJ/libraries-none.o" "$OBJ/lua/liblua5.1.a" "${COMMON_LDFLAGS[@]}" "${DRL_LDFLAGS[@]}" "${NODE_LDFLAGS[@]}" \
     -o "$HARNESS/drl-node.cjs"
   cp -r "$STAGE/console/drl" "$HARNESS/data"
 fi

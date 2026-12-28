@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { KEY } from '../adapter/input.ts';
-import { ACS, detectContext, parseHud, screenText } from '../adapter/state.ts';
+import { ACS, boxRect, parseHud, screenText } from '../adapter/state.ts';
 import {
   CONSOLE_COLS,
   CONSOLE_ROWS,
@@ -56,7 +56,7 @@ describe("the graphical mode's text", () => {
     expect(consoleChar(1)).toBe('?'.charCodeAt(0));
   });
 
-  it("reads the graphical HUD (level first) and the contexts as in the console's layout", () => {
+  it("reads the graphical HUD (level first) and boxes as in the console's layout", () => {
     const raw = cells({
       1: '  Welcome to DRL...',
       22: '                                                             Phobos Base Entry',
@@ -76,7 +76,7 @@ describe("the graphical mode's text", () => {
       weapon: 'pistol (2d4) [6/6] (40)',
       level: 'Phobos Base Entry',
     });
-    expect(detectContext(grid)).toBe('map');
+    expect(boxRect(grid)).toBeNull();
     const menu = consoleGrid(
       cells({
         7: `                         ${'─'.repeat(30)}`,
@@ -87,7 +87,7 @@ describe("the graphical mode's text", () => {
         24: '  Health: 100% Exp:  1/0%    W: pistol',
       }),
     )!;
-    expect(detectContext(menu)).toBe('menu');
+    expect(boxRect(menu)).toEqual({ x: 25, y: 7, width: 30, height: 11 });
   });
 
   it('refuses cells that are not whole rows', () => {

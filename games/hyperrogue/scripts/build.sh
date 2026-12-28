@@ -74,10 +74,15 @@ fi
 # Upstream's web build: hyperweb.cpp with upstream's flags (C++17 as its
 # `mymake -web`; MAXMDIM=4, the full build, as hyperweb.cpp selects when
 # MAXMDIM is given). Saving and the config file are switched back on with
-# upstream's own CAP_ switches. The page makes /hyperrogue (IndexedDB) the
-# working directory before the game starts, so upstream's default file names
-# (hyperrogue.log for scores and the game in progress, hyperrogue.ini for the
-# config) land there. The command line is fixed so the page's own URL is never
+# upstream's own CAP_ switches, and so is Orb Strategy mode (CAP_INV: without
+# it the menus still offer the mode, and choosing it only ends the game);
+# hyperweb.cpp's own settings block, which would turn it off, is skipped by
+# defining ISWEB, so the rest of that block is repeated here. CAP_SHMUP sets up
+# several players (their colours and keys: without it all are black), who can
+# also move in turns by taps; the start menu does not suggest the shoot 'em up
+# mode (CAP_SHMUP_GOOD), which needs keys held down. The page makes /hyperrogue (IndexedDB) the working directory
+# before the game starts, so upstream's default file names (hyperrogue.log for
+# scores and the game in progress, hyperrogue.ini for the config) land there. The command line is fixed so the page's own URL is never
 # read as arguments: -noscr starts the game directly (no "online demo" menu),
 # -f1 fills the page's area ("fullscreen": the element with id this_wide;
 # port/rogue-archive-web.cpp ra_resize).
@@ -85,6 +90,8 @@ FIXED_ARG='?a=-noscr+-f1'
 CXXFLAGS=(
   -std=c++17 -O2 -fexceptions -Wno-invalid-offsetof
   -DMAXMDIM=4 -DCAP_SAVE=1 -DCAP_CONFIG=1
+  -DISWEB=1 -DISMINI=0 -DCAP_INV=1 -DCAP_URL=1 -DSCU
+  -DCAP_SHMUP=1 -DCAP_SHMUP_GOOD=0
   "-DEMSCRIPTEN_FIXED_ARG=\"$FIXED_ARG\""
   -I"$SRC" -I"$ZLIB"
 )
@@ -112,8 +119,8 @@ em++ "$OBJ/hyperrogue-$STAMP.o" "$ZLIB/libz-emscripten.a" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createHyperRogue \
   -sENVIRONMENT=web -sEXIT_RUNTIME=0 \
   -sFORCE_FILESYSTEM=1 -lidbfs.js \
-  -sEXPORTED_FUNCTIONS=_main,_use_file,_ra_save,_ra_state,_ra_land_name,_ra_resize,_ra_log_size,_ra_log_text,_ra_log_quantity,_ra_log_turn,_ra_hover_text,_ra_set_touch_mode,_ra_item_name,_emscripten_cancel_main_loop,_malloc,_free \
-  -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,UTF8ToString,HEAP32,addRunDependency,removeRunDependency \
+  -sEXPORTED_FUNCTIONS=_main,_use_file,_ra_save,_ra_unsave,_ra_state,_ra_land_name,_ra_resize,_ra_log_size,_ra_log_text,_ra_log_quantity,_ra_log_turn,_ra_hover_text,_ra_set_touch_mode,_ra_item_name,_ra_leave,_ra_quit_chosen,_ra_screen,_ra_choose,_ra_key,_ra_set_text,_ra_set_min_font,_ra_tour_command,_emscripten_cancel_main_loop,_malloc,_free \
+  -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,UTF8ToString,stringToUTF8,lengthBytesUTF8,HEAP32,addRunDependency,removeRunDependency \
   -sINCOMING_MODULE_JS_API=canvas,keyboardListeningElement,wasmBinary,locateFile,print,printErr,onAbort,preRun,postRun \
   -o "$OUT/hyperrogue.mjs"
 

@@ -10,6 +10,7 @@ An audit of every port's phone controls against the game's full command set and 
 | Brogue CE | Palette `yes`/`no` send `y`/`n`, which move diagonally on the map; Ctrl+S (5-turn search) unreachable; stairs travel needs two long-presses per level; Throw / Throw again never one tap; Rest leads even next to an enemy | Snapshot has stairs, cursor, playback; easy to add enemy adjacent/visible, rethrow, statuses, searching | Targeting cursor and pending verb are locals: only prompt text tells throwing from zapping |
 | DCSS | Rest leads mid-fight (game refuses); latched Run hidden when wounded; one dock for aim / look / direction; travel menu, stat increase and multi-select menus need the keyboard; casting leads for non-casters | Rich: WebTiles `player` (hp, mp, quiver, status), map cells with monster threat, menu tags, input modes | "Done exploring" only as message text (spells, abilities and what lies here now come from the engine) |
 | Sil-Q | Song prompt shows a typing dock; "Nearest" offered at plain direction prompts (rejected there); Rest leads everywhere; quaff buried; status (stealth, song, hunger, conditions) invisible on phones | Easy to add stealth mode, songs, stairs/forge/item underfoot, monsters in view/adjacent, quiver, hunger, statuses, unspent XP, `on_the_run` | Which unidentified herb/potion heals; whether a monster is worth fighting |
+| DRL | Save and leave gave up on most screens; nothing kept when the phone closed the page; the same dock every turn; menus drawn for 80 columns, not tappable (all fixed) | The port reads DRL's own structures: ammunition, what is underfoot, doors, stairs, enemies in view, quick slots, every menu and text | DRL cannot save in the middle of an action (a trait to choose, a question) |
 | HyperRogue | `t` (target centre) is the primary button but almost never usable on a phone; tapping with a ranged orb silently uses it (no forced aim or confirm); Wait duplicated (pad centre and dock) | Easy to add has-ranged-orb, the orb a tap would use (`orbToTarget`), crossbow mode, Strong Wind, Dead Orbs, Orb of Safety; upstream's own `touch_interface` modes | No cheap "in danger" flag; no "which orb works where" without an expensive scan |
 
 ## Rogue 5.4.4
@@ -87,6 +88,15 @@ Second audit (December 2026), done: the engine says when it waits for a map comm
 
 Done (November 2026): the list below (Aim and Inspect through upstream's touch modes, crossbow Fire toggle, Drop, Orbs, Mark, the Orb of Safety hint).
 
+Done (December 2026), from a second look at every screen that waits for the player:
+
+- **Menus were drawn in text of about 8 px,** with Back and OK in the dock. They are sheets, from the game's own lists; what stays drawn has larger text and the buttons that screen takes.
+- **Leaving promised that casual mode keeps a game.** It goes back to the last checkpoint; the prompt, the hint and the game's page say so now, from the game's own state.
+- **Quit in the quest screen did nothing.** It leaves.
+- **Orb Strategy mode,** which upstream's online demo leaves out, is built in, so Orbs `i` has a use.
+- **The guided tour had no buttons:** Next slide, the slide's command, other geometries, Teleport away.
+- **Aim** shows when a ranged orb has a target in view, not whenever one is held. Once caught in casual mode, Load checkpoint leads.
+
 - **Demote `t`:** it targets the cell at the centre of the view, which after any move is the player (rejected). Keep it only when Strong Wind is held (new `RA_WIND`), where it jumps.
 - **Ranged orbs on touch:** a tap on a distant cell with a ranged orb (Teleport, Frog, Dash, …) uses it automatically if it applies, else walks — players can teleport by accident. Add an **Aim** toggle when a ranged orb is held (new `RA_RANGED` = `haveRangedOrb()`), using upstream's own touch modes (`touchmode`: ranged = forced target with error messages, info = inspect without moving) through a small UI-state setter, and show the orb a tap would use (`orbToTarget`). Smallest step: enable upstream's `touch_interface`, which draws its own mode-cycling button.
 - **Contextual buttons:** crossbow fire mode as a toggle (new `RA_FIRE_MODE`, reload turns) — while it is on, Esc cancels fire mode, so relabel; Drop only with Dead Orbs (`g` otherwise wastes a turn); Inventory `i` in Orb Strategy mode; Mark `m` in the Minefield (land already in the snapshot); Orb of Safety indicator (`items[itOrbSafety]`) since leaving saves only while it is powered.
@@ -96,6 +106,15 @@ Done (November 2026): the list below (Aim and Inspect through upstream's touch m
 ## The shell (every game)
 
 Done (December 2026): the moments where the site itself lacked a button. Back mid-game asks (it left at once); a page the browser killed offers Continue, less memory, or the library (it started the game again, over and over if memory was the reason); a second tab with the same game offers Play here instead; a page from before a site update offers Reload (trying again cannot work on iPhone); an error during a game also offers Export saves; an export while playing says when the game in progress would be missing; after an import the menu says where the game shows the files; More starts at the commands instead of the preferences; the leave dialog fits a phone held sideways. What each does: [mobile-play.md](mobile-play.md), "The shell's own controls", and [game-api.md](../architecture/game-api.md), "Keeping a game in progress".
+
+## DRL
+
+Done (December 2026). DRL was read from its drawn screen; it now reports its own state (`games/drl/port/rahost.pas`), and the dock and sheets follow it.
+
+- **Save and leave steered DRL's menu by what it drew,** and only from the map and the menus: from most screens, and in the Text display's inventory, it gave up, and leaving lost the game. DRL now runs its Save & Quit when asked, from any screen; only a trait to choose and a question to answer come first.
+- **A page the phone closed lost the run:** DRL saves only when it stops. It now keeps a save while the game goes on (when the page is hidden, and on each level), deleted when the run ends.
+- **The dock was the same on every turn:** Reload with a full magazine, Action without anything to act on, Heal? as the way to the inventory. Each button is now there when DRL says it would do something.
+- **Menus as DRL draws them could not be tapped** in the Text display, and the dock covered the last lines of full pages in Tiles.
 
 ## Where the engines don't give enough context
 

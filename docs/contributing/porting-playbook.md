@@ -186,7 +186,7 @@ Things that cost time on Brogue; check for their equivalents in every port.
 - **SDL 1 keys from the page:** give SDL a private `keyboardListeningElement` and dispatch synthetic `keydown`/`keypress`/`keyup` with `keyCode`/`charCode` defined on the event (they are read-only on `KeyboardEvent`). Emscripten's SDL sets the canvas's CSS size to its pixel size on resize; keep the page's size with an `!important` stylesheet rule.
 - **Touch before SDL:** SDL turns every touch into a left click; to offer long-press (right-click) or slide-to-choose, handle touches in the capture phase on a parent and synthesise mouse events.
 - **Software WebGL in CI is slow** (about a second per frame for HyperRogue): wait on the state snapshot (turns), not on the screen, and import a recorded save instead of playing to one.
-- **Read the game's own save rule before promising "continue".** HyperRogue resumes a game only with an Orb of Safety or in casual mode; the Android background save records the score. Say so in the resume hint.
+- **Read the game's own save rule before promising "continue".** HyperRogue resumes a game only with an Orb of Safety (casual mode goes back to the last one picked up); the Android background save records the score. Say so in the resume hint.
 - **Upstream's "no-SDL" build may not exist; its headless mode may:** `-nogui` plus a seed (`-fixx`) and a small harness built natively and for Node gave native-vs-WebAssembly equivalence without patching.
 
 ### From Angband

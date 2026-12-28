@@ -1,6 +1,14 @@
 # DRL patches
 
-DRL's own source is compiled unmodified (`patches/drl/` is empty). The port adds files instead (`port/`): the console's curses, the few FreePascal units WebAssembly lacks, and for the Tiles display the library tables and the OpenGL 3.3 to WebGL 2 bridge (`port/libraries.c`, `port/webgl.js`: shaders are rewritten as they are compiled, not patched). Three small patches are needed elsewhere, each to a dependency, none touching gameplay; the Tiles display adds none (SDL 3 and SDL3_image are built unmodified). `scripts/build.sh` applies them in order (`NNNN-*.patch` per directory); `scripts/ensure-fpc.sh` applies the compiler's.
+DRL's own source has one small patch (`patches/drl/`), which changes no rule: it lets the game be saved while it goes on. The port otherwise adds files (`port/`): what the page asks of DRL (`port/rahost.pas`), the console's curses, the few FreePascal units WebAssembly lacks, and for the Tiles display the library tables and the OpenGL 3.3 to WebGL 2 bridge (`port/libraries.c`, `port/webgl.js`: shaders are rewritten as they are compiled, not patched). Three small patches are needed elsewhere, each to a dependency; the Tiles display adds none (SDL 3 and SDL3_image are built unmodified). `scripts/build.sh` applies them in order (`NNNN-*.patch` per directory); `scripts/ensure-fpc.sh` applies the compiler's.
+
+## `drl/0001-keep-a-save-while-playing.patch` (DRL)
+
+**Why:** DRL writes its save only when it stops (Save & Quit), and Continue game removes it. A browser closes a page without telling it: a phone does so with any page that is not in front, and the run was gone.
+
+**What:** `TDRLSession.WriteSaveFile` takes a second argument, `aKeep`: the save Save & Quit writes, after which the player is put back into the level and the run goes on in the state Continue game would load. The count of saves DRL shows in its mortem and its clock are not touched. `TDRLSession.AtRest` says the play loop is waiting for the next event with no action under way: only then is a save written. A run that ends (death, abandoned, won) deletes a save kept during it, so nothing can be played again. `TLevel.RestoreActiveBeing` belongs to the first. `drl.pas` names the port's unit `rahost` when it is compiled with `-dRAHOST`; without it the program is upstream's.
+
+**Gameplay:** none. One save, always replaced by a later state of the same run, never kept past its end. **Test:** the native-against-WebAssembly replays (`tests/conformance`): a seeded game with saves kept on the way shows the same screens as the native game without them, and continuing from a kept save shows the same screens as continuing from Save & Quit's. **Upstream:** not submitted.
 
 ## `fpc/0001-wasm32-c-varargs.patch` (FreePascal compiler)
 

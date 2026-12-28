@@ -43,6 +43,16 @@ addToLibrary({
   // host picks the canvas's resolution and its CSS size (adapter/tiles.ts).
   emscripten_get_device_pixel_ratio: () => 1,
 
+  // SDL_Delay, Valkyrie's pace between frames (TSDLIODriver.Sleep), goes
+  // through the host like FreePascal's own sleeps (poll_oneoff in
+  // port/wasi-emscripten.js): there it reads DRL's state and lets it save.
+  // 0 is SDL's turn for the browser after it shows a frame.
+  emscripten_sleep__async: 'auto',
+  emscripten_sleep: (ms) =>
+    ms > 0 && Module['raSleep']
+      ? Promise.resolve(Module['raSleep'](ms))
+      : new Promise((resolve) => setTimeout(resolve, ms)),
+
   $raShaders: {
     // Texels a row of an emulated texture buffer.
     width: 256,
