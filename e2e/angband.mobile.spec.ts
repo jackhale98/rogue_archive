@@ -5,7 +5,7 @@ import {
   cellToClient,
   createByTaps,
   hidePage,
-  mapCells,
+  floorSquares,
   openByTaps,
   playerCell,
   screenText,
@@ -15,6 +15,7 @@ import {
   tapSheet,
   tileAt,
   waitForContext,
+  wayToMonster,
 } from './angband-helpers.ts';
 
 test.describe.configure({ timeout: 240_000 });
@@ -116,17 +117,8 @@ test('Angband phone: one tap attacks an adjacent monster', async ({ page }) => {
       attacked = true;
       break;
     }
-    // The nearest monster letter on the map (townspeople are lower-case letters).
-    const rows = info.text.split('\n');
-    const me = await playerCell(page);
-    let best: { x: number; y: number } | null = null;
-    for (let y = 1; y < rows.length - 1; y++)
-      for (let x = 13; x < (rows[y] ?? '').length; x++)
-        if (/[a-z]/.test(rows[y]![x]!) && !/[a-z]{2}/.test(rows[y]!.slice(Math.max(0, x - 1), x + 2))) {
-          const d = Math.max(Math.abs(x - me.x), Math.abs(y - me.y));
-          if (!best || d < Math.max(Math.abs(best.x - me.x), Math.abs(best.y - me.y))) best = { x, y };
-        }
-    if (!best) {
+    const way = await wayToMonster(page);
+    if (!way) {
       // Nobody in sight: wait a little (resting stops when a monster appears), then look
       // elsewhere: travel to a random lit floor square. (Long rests alone can last into the
       // night, when the town goes dark and its people can't be seen.)
@@ -135,24 +127,19 @@ test('Angband phone: one tap attacks an adjacent monster', async ({ page }) => {
       await rest.getByRole('spinbutton').or(rest.getByRole('textbox')).fill('50');
       await rest.getByRole('button', { name: 'Rest', exact: true }).tap();
       await page.waitForTimeout(800);
-      // Angband's floor is a middle dot (0xB7), which screenText leaves out.
-      const floor = await mapCells(page, 0xb7);
+      // The phone shows a part of the town: only that can be tapped.
+      const floor = (await floorSquares(page)).filter((square) => square.tap);
       const spot = floor[(i * 7919) % Math.max(1, floor.length)];
-      if (spot && (await angbandContext(page)) === 'map') {
-        const point = await cellToClient(page, spot.x, spot.y);
-        await page.touchscreen.tap(point.x, point.y);
-      }
-    } else {
-      const dx = Math.sign(best.x - me.x);
-      const dy = Math.sign(best.y - me.y);
-      if (Math.max(Math.abs(best.x - me.x), Math.abs(best.y - me.y)) <= 4) {
-        // Close: one step at a time (travel stops whenever a monster moves into view).
-        await page.keyboard.press(String(5 + dx - 3 * dy));
-      } else {
-        // Farther: travel to the cell next to it (a path cannot end on a monster).
-        const point = await cellToClient(page, best.x - dx, best.y - dy);
-        await page.touchscreen.tap(point.x, point.y);
-      }
+      if (spot?.tap && (await angbandContext(page)) === 'map')
+        await page.touchscreen.tap(spot.tap.x, spot.tap.y);
+    } else if (way.length > 4) {
+      // Travel as far along the way as the phone shows.
+      const spot = way.filter((square) => square.tap).at(-1);
+      if (spot?.tap) await page.touchscreen.tap(spot.tap.x, spot.tap.y);
+    } else if (way[0]) {
+      // Close: one step at a time (travel stops whenever a monster moves into view).
+      const me = await playerCell(page);
+      await page.keyboard.press(String(5 + (way[0].x - me.x) - 3 * (way[0].y - me.y)));
     }
     await page.waitForTimeout(500);
   }

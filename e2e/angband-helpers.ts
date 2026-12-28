@@ -171,13 +171,44 @@ export async function createByTaps(page: Page, name: string, race = 'Human', cla
   return dock;
 }
 
-/** The cells of the map that show a character code. */
-export async function mapCells(page: Page, code: number): Promise<{ x: number; y: number }[]> {
-  return page.evaluate((wanted) => {
+/** A square of the map: where to tap it, or null outside the part of the map that is drawn. */
+export interface MapSquare {
+  x: number;
+  y: number;
+  tap: { x: number; y: number } | null;
+}
+
+/** The floor of the map (a middle dot, 0xB7, which screenText leaves out). */
+export async function floorSquares(page: Page): Promise<MapSquare[]> {
+  return page.evaluate(() => {
     const debug = (window as unknown as DebugWindow).__rogueArchive!.adapter.debug;
-    const found: { x: number; y: number }[] = [];
+    const found: { x: number; y: number; tap: { x: number; y: number } | null }[] = [];
     for (let y = 1; y < 23; y++)
-      for (let x = 13; x < 80; x++) if (debug.codeAt(x, y) === wanted) found.push({ x, y });
+      for (let x = 13; x < 80; x++)
+        if (debug.codeAt(x, y) === 0xb7) found.push({ x, y, tap: debug.cellToClient(x, y) });
     return found;
-  }, code);
+  });
+}
+
+/**
+ * The way over the floor to the nearest monster that can be reached: the
+ * squares to walk, the last one next to it (empty when it is next to the
+ * player already). Null if there is none in sight, or no way there.
+ */
+export async function wayToMonster(page: Page): Promise<MapSquare[] | null> {
+  const [text, me, floor] = [await screenText(page), await playerCell(page), await floorSquares(page)];
+  const rows = text.split('\n').slice(0, 23);
+  const free = new Map(floor.map((square) => [`${square.x},${square.y}`, square]));
+  const queue: { x: number; y: number; way: MapSquare[] }[] = [{ ...me, way: [] }];
+  for (let at = queue.shift(); at; at = queue.shift())
+    for (const dy of [-1, 0, 1])
+      for (const dx of [-1, 0, 1]) {
+        const [x, y] = [at.x + dx, at.y + dy];
+        if (x >= 13 && y >= 1 && /[a-z]/i.test(rows[y]?.[x] ?? '')) return at.way;
+        const square = free.get(`${x},${y}`);
+        if (!square) continue;
+        free.delete(`${x},${y}`);
+        queue.push({ x, y, way: [...at.way, square] });
+      }
+  return null;
 }
