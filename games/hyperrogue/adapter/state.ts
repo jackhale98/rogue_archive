@@ -3,6 +3,7 @@
  * HyperRogue's read-only state snapshot (port/rogue-archive-web.cpp
  * ra_state) and what the player is looking at.
  */
+import type { GameExitPrompt } from '@rogue-archive/game-api';
 import type { HyperContext } from './input.ts';
 
 /** Upstream's touch modes (control.cpp `enum class tmode`): what a click on the map does. */
@@ -41,10 +42,35 @@ export interface HyperState {
   safety: number;
   /** What a click on the map does (TOUCH_MODE). */
   touchMode: number;
+  /** Some cell on the screen can be targeted with a ranged orb now. */
+  targets: boolean;
+  /** Leaving now keeps this game (an Orb of Safety, in a mode HyperRogue records). */
+  keeps: boolean;
+  /** Leaving now records this game's score. */
+  records: boolean;
+  /** Casual mode: an Orb of Safety makes a checkpoint. */
+  casual: boolean;
+  /** Casual mode: checkpoints made. */
+  saves: number;
+  /** Turns since the last checkpoint. */
+  sinceSave: number;
+  /** Shoot 'em up mode: real time, keys held down. */
+  shmup: boolean;
+  /** The guided tour is on. */
+  tour: boolean;
+  /** The tour's slide (0: the first). */
+  tourSlide: number;
+  tourLast: boolean;
+  /** The slide has a command of its own (`5`). */
+  tourCommand: boolean;
+  /** Where the slide can be seen besides (tour.cpp LEGAL): `1` sphere, `2` plane. */
+  tourGeometry: number;
+  /** The slide is being seen in that other geometry now. */
+  tourAway: boolean;
 }
 
 /** Mirrors the RA_* order in port/rogue-archive-web.cpp. */
-export const STATE_FIELDS = 19;
+export const STATE_FIELDS = 31;
 
 export function parseState(raw: ArrayLike<number>): HyperState {
   return {
@@ -67,6 +93,19 @@ export function parseState(raw: ArrayLike<number>): HyperState {
     minefield: raw[16] === 1,
     safety: raw[17] ?? 0,
     touchMode: raw[18] ?? TOUCH_MODE.move,
+    targets: raw[19] === 1,
+    keeps: raw[20] === 1,
+    records: raw[21] === 1,
+    casual: raw[22] === 1,
+    saves: raw[23] ?? 0,
+    sinceSave: raw[24] ?? 0,
+    shmup: raw[25] === 1,
+    tour: raw[26] === 1,
+    tourSlide: raw[27] ?? 0,
+    tourLast: raw[28] === 1,
+    tourCommand: raw[29] === 1,
+    tourGeometry: (raw[30] ?? 0) & 7,
+    tourAway: (raw[30] ?? 0) >= 8,
   };
 }
 
@@ -109,6 +148,52 @@ export function hintFor(state: HyperState | null, ui: TouchUi): string[] {
       ui.touching && orb ? `Aim: release to use ${orb}` : 'Aim: tap a cell to use a ranged orb on it',
     );
   else if (ui.touching && orb) lines.push(`Release uses ${orb}`);
-  if (state.safety > 0) lines.push(`Orb of Safety (${state.safety}): leaving now keeps this game`);
+  if (state.keeps) lines.push(`Orb of Safety (${state.safety}): leaving now keeps this game`);
+  if (state.shmup) lines.push("Shoot 'em up: real time, for a keyboard (WASD to move, F to fire)");
   return lines;
+}
+
+const turns = (count: number): string => `${count} turn${count === 1 ? '' : 's'}`;
+
+/** What leaving now does to the game in progress, as HyperRogue itself does on quitting. */
+export function leaving(state: HyperState): GameExitPrompt | null {
+  // Over (the score is recorded), or nothing done yet.
+  if (!state.canMove || state.turns === 0) return null;
+  if (state.keeps)
+    return {
+      message: `An Orb of Safety is powered (${turns(state.safety)}): leaving now keeps this game, to continue next time.`,
+      options: [{ id: 'leave', label: 'Leave and keep this game', primary: true }],
+      saved: true,
+    };
+  const end = { id: 'leave', label: 'End this game and leave', destructive: true };
+  if (state.tour)
+    return {
+      message: 'Leaving ends the guided tour. Its list of slides goes back to any of them.',
+      options: [{ id: 'leave', label: 'Leave the tour', primary: true }],
+    };
+  if (state.casual)
+    return state.saves > 0
+      ? {
+          message:
+            state.sinceSave > 0
+              ? `Casual mode: next time the game goes on from your last checkpoint (the last Orb of Safety), ${turns(state.sinceSave)} ago. What happened since is lost.`
+              : 'Casual mode: next time the game goes on from the checkpoint you just made.',
+          options: [
+            {
+              id: 'leave',
+              label: 'Leave',
+              ...(state.sinceSave > 0 ? { destructive: true } : { primary: true }),
+            },
+          ],
+          ...(state.sinceSave > 0 ? {} : { saved: true }),
+        }
+      : {
+          message:
+            'Casual mode keeps a game from the last Orb of Safety you picked up. There has been none yet: leaving ends this game, and casual games are not in the high scores.',
+          options: [end],
+        };
+  return {
+    message: `As in HyperRogue, leaving ends this game${state.records ? ' and records its score' : ' (it is not recorded in the high scores)'}. To keep a game for later, leave while an Orb of Safety is powered.`,
+    options: [end],
+  };
 }

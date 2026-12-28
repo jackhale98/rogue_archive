@@ -108,7 +108,9 @@ static string ra_items() {
     if(i) out += ",";
     out += "{\"t\":\"" + string(type) + "\"";
     if(it.body != "") out += ra_field("body", it.body);
-    if(it.key) out += ra_field("key", it.key) + ra_field("name", ra_keyname(it.key));
+    // (Upstream leaves the key of lines that have none unset.)
+    if(it.key && among(it.type, diItem, diBigItem, diColorItem, diMatrixItem))
+      out += ra_field("key", it.key) + ra_field("name", ra_keyname(it.key));
     if(it.type == diColorItem) out += ra_field("swatch", format("#%06X", it.colorv & 0xFFFFFF));
     else if(it.value != "") out += ra_field("value", it.value);
     if(among(it.type, diTitle, diInfo, diItem, diBigItem) && !among(it.color, dialogcolor, dialogcolor_big, 0u))
@@ -159,9 +161,10 @@ static string ra_overview() {
       ra_field("color", format("#%06X", linf[l].color & 0xFFFFFF)) +
       ra_field("open", landUnlocked(l) ? 1 : 0) + ra_field("here", l == here ? 1 : 0);
     if(it)
-      out += ra_field("treasure", XLAT1(iinf[it].name)) + ra_field("have", items[it]) +
+      out += ra_field("treasure", XLAT1(iinf[it].name)) + ra_field("treasureId", 2000 + it) + ra_field("have", items[it]) +
         ra_field("best", cheater ? 0 : hiitems[modecode()][it]) + ra_field("level", items[it] * landMultiplier(l));
-    if(orb) out += ra_field("orb", orb_name);
+    // (The mirrors that give the mirror's power are a wall: its help is under 3000.)
+    if(orb) out += ra_field("orb", orb_name) + ra_field("orbId", orb == itShard ? 3000 + waMirror : 2000 + orb);
     if(orb && orb != itShard) out += ra_field("orbs", items[orb]);
     out += "}";
   }
@@ -339,8 +342,8 @@ EMSCRIPTEN_KEEPALIVE void ra_choose(int i, int key) {
 
 /**
  * Sends a key to the screen on top: sym is SDL's code, uni the character or
- * upstream's own code for a drawn entry. (Upstream's clicks send both alike;
- * apart, F1 is not taken for the 82nd land in the world overview.)
+ * upstream's own code for a drawn entry. (Upstream's clicks send both alike,
+ * so there a click on the 82nd land is also F1, and F1 is also that land.)
  */
 EMSCRIPTEN_KEEPALIVE void ra_key(int sym, int uni) {
   ra_answers.push_back([sym, uni] { handlekey(sym, uni); });
@@ -406,7 +409,7 @@ enum {
   RA_TOUR_SLIDE, // its slide: 0 is the first
   RA_TOUR_LAST,  // this is the last slide
   RA_TOUR_COMMAND, // the slide has a command of its own ('5'; ra_tour_command())
-  RA_TOUR_GEOMETRY, // the slide can be seen in another geometry ('1' and '2'): its LEGAL flags
+  RA_TOUR_GEOMETRY, // the slide can be seen in another geometry ('1' and '2'): its LEGAL flags; 8 more: it is now
   RA_FIELDS
 };
 
@@ -478,7 +481,7 @@ EMSCRIPTEN_KEEPALIVE int ra_state(int *out, int capacity) {
     s[RA_TOUR_SLIDE] = tour::currentslide;
     s[RA_TOUR_LAST] = (slide.flags & tour::FINALSLIDE) ? 1 : 0;
     s[RA_TOUR_COMMAND] = tour::slidecommand != "" ? 1 : 0;
-    s[RA_TOUR_GEOMETRY] = int(slide.flags & 7);
+    s[RA_TOUR_GEOMETRY] = int(slide.flags & 7) + (gamestack::pushed() ? 8 : 0);
   }
 #endif
   int n = capacity < RA_FIELDS ? capacity : RA_FIELDS;

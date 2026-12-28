@@ -10,19 +10,27 @@
  * and reads a small state snapshot and the game's message log.
  *
  * Saves: HyperRogue keeps its score file (the record of every game, which is
- * also how a game saved with an Orb of Safety or in casual mode is resumed)
- * and its config in /hyperrogue, an IndexedDB mount. When the page is hidden
- * or left, the adapter makes the emergency save upstream's Android app makes
- * when it goes to the background: the game's score is recorded, as when
- * quitting the desktop game.
+ * also how a game left with an Orb of Safety, or a casual game's checkpoint,
+ * is resumed) and its config in /hyperrogue, an IndexedDB mount. When the page
+ * is hidden, the adapter makes the emergency save upstream's Android app makes
+ * when it goes to the background; leaving records what quitting the desktop
+ * game does.
+ *
+ * Menus: the game's own screens (dialog::items and the lists it draws) are
+ * shown as the shell's sheets on phones (adapter/sheets.ts).
  */
 import {
   GAME_API_VERSION,
+  SHELL_COMMAND,
+  SHEET_SETTING,
+  wantsSheets,
   type GameAdapter,
   type GameExitPrompt,
   type GameHost,
   type GameInput,
   type GameModule,
+  type GameSheet,
+  type GameSheetAnswer,
   type InitializeOptions,
   type LogEntry,
   type Presentation,
@@ -37,10 +45,30 @@ import {
   strokeFor,
   strokeForInput,
   type DockState,
+  type DrawnScreen,
   type HyperContext,
   type KeyStroke,
 } from './input.ts';
-import { STATE_FIELDS, TOUCH_MODE, detectContext, hintFor, parseState, type HyperState } from './state.ts';
+import {
+  KEY,
+  answerTo,
+  isQuestion,
+  newUi,
+  sheetFor,
+  sheetKey,
+  type EngineScreen,
+  type SheetAct,
+  type SheetUi,
+} from './sheets.ts';
+import {
+  STATE_FIELDS,
+  TOUCH_MODE,
+  detectContext,
+  hintFor,
+  leaving,
+  parseState,
+  type HyperState,
+} from './state.ts';
 
 const GAME_ID = 'hyperrogue';
 const HOME = '/hyperrogue';
@@ -50,6 +78,10 @@ const POLL_MS = 200;
 const LOG_LINES = 200;
 const LONG_PRESS_MS = 500;
 const TAP_SLOP_PX = 12;
+/** The smallest text the game draws on phones, in CSS px (its own size there is about 8). */
+const PHONE_FONT_PX = 12;
+/** After an answer: how soon to look at the game's next screen. */
+const ANSWERED_MS = 60;
 /** Rendering resolution cap: legacy GL emulation at 3x on a phone is slow. */
 const MAX_PIXEL_RATIO = 2;
 /** CSS px the shell's floating tools take at the top of an upright phone (as the other adapters' bands reserve). */
@@ -74,9 +106,19 @@ interface HyperModule {
   IDBFS: unknown;
   HEAP32: Int32Array;
   UTF8ToString(ptr: number): string;
+  stringToUTF8(text: string, ptr: number, capacity: number): void;
+  lengthBytesUTF8(text: string): number;
   addRunDependency(id: string): void;
   removeRunDependency(id: string): void;
   _ra_save(): void;
+  _ra_leave(): void;
+  _ra_quit_chosen(): number;
+  _ra_screen(): number;
+  _ra_choose(index: number, key: number): void;
+  _ra_key(sym: number, uni: number): void;
+  _ra_set_text(ptr: number): void;
+  _ra_set_min_font(pixels: number): void;
+  _ra_tour_command(): number;
   _ra_state(ptr: number, capacity: number): number;
   _ra_land_name(): number;
   _ra_resize(): void;
@@ -98,6 +140,8 @@ export interface HyperDebugState {
   context: HyperContext | null;
   state: HyperState | null;
   land: string;
+  /** The game's screen on top, as it describes it. */
+  screen: EngineScreen | null;
   /** Taps mark mines (the dock's Mark). */
   markMode: boolean;
   /** The hint shown over the game (tap mode, the orb a tap would use, Orb of Safety). */
@@ -168,22 +212,26 @@ class ListenerTracker {
   readonly #restore: (() => void)[] = [];
 
   start(): void {
-    for (const target of [window, document] as EventTarget[]) {
-      const original = target.addEventListener;
-      const added = this.#added;
-      target.addEventListener = function (
-        this: EventTarget,
-        type: string,
-        listener: EventListenerOrEventListenerObject | null,
-        options?: boolean | AddEventListenerOptions,
-      ) {
-        if (listener) added.push({ target: this, type, listener, options });
-        original.call(this, type, listener, options);
-      };
-      this.#restore.push(() => {
-        target.addEventListener = original;
-      });
-    }
+    this.stop();
+    const orientation = (screen as Partial<Screen>).orientation;
+    for (const target of [window, document, orientation]) if (target) this.#track(target);
+  }
+
+  #track(target: EventTarget): void {
+    const original = target.addEventListener;
+    const added = this.#added;
+    target.addEventListener = function (
+      this: EventTarget,
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      if (listener) added.push({ target: this, type, listener, options });
+      original.call(this, type, listener, options);
+    };
+    this.#restore.push(() => {
+      target.addEventListener = original;
+    });
   }
 
   stop(): void {
@@ -195,6 +243,20 @@ class ListenerTracker {
     for (const { target, type, listener, options } of this.#added.splice(0))
       target.removeEventListener(type, listener, options);
   }
+}
+
+/** Which of the game's screens it is (its lines may change meanwhile). */
+const placeOf = (screen: EngineScreen): string =>
+  `${screen.depth} ${screen.kind} ${(screen.items ?? []).find((line) => line.t === 'title')?.body ?? ''}`;
+
+/** The game's screen as the dock sees it, when it is drawn. */
+function drawnScreen(screen: EngineScreen | null): DrawnScreen {
+  if (!screen) return 'menu';
+  if (screen.number) return 'number';
+  if (screen.text !== undefined) return 'text';
+  if (screen.kind === 'overview' || screen.kind === 'tactics') return 'pages';
+  if (screen.kind === 'scores') return 'scores';
+  return isQuestion(screen) ? 'question' : 'menu';
 }
 
 class HyperRogueAdapter implements GameAdapter {
@@ -211,9 +273,10 @@ class HyperRogueAdapter implements GameAdapter {
   };
   readonly commands = HYPER_COMMANDS;
   readonly touchLayout = HYPER_TOUCH_LAYOUT;
+  readonly settings = [SHEET_SETTING];
   readonly nativeSaveExtensions = ['.log', '.ini'];
   readonly resumeHint =
-    "As in HyperRogue itself, leaving ends the game in progress and records its score. To continue a game later, leave while an Orb of Safety is powered, or play in casual mode (from the game's special modes menu).";
+    'As in HyperRogue itself, a game is kept only with an Orb of Safety: leave while one is powered and the game goes on next time. Otherwise leaving ends the game and records its score. In casual mode (special modes menu), picking up an Orb of Safety makes a checkpoint the next game goes on from.';
   readonly debug: HyperDebugState;
 
   #host: GameHost | null = null;
@@ -222,7 +285,7 @@ class HyperRogueAdapter implements GameAdapter {
   #sizer: HTMLDivElement | null = null;
   #canvas: HTMLCanvasElement | null = null;
   /** SDL listens for keys here (not on the page): the shell decides what reaches the game. */
-  readonly #keyTarget = document.createElement('div');
+  #keyTarget: HTMLElement | null = document.createElement('div');
   readonly #listeners = new ListenerTracker();
   #presentation: Presentation = { compact: false, insets: { top: 0, right: 0, bottom: 0, left: 0 } };
   #resizeObserver: ResizeObserver | null = null;
@@ -240,12 +303,26 @@ class HyperRogueAdapter implements GameAdapter {
   #markMode = false;
   /** The turn Aim was switched on: Aim lasts until a turn passes (an orb used). */
   #aimTurn: number | null = null;
+  #menus: unknown = SHEET_SETTING.default;
+  #screenText = '';
+  #screen: EngineScreen | null = null;
+  #ui: SheetUi = newUi();
+  /** The sheet on show, and what it is a sheet of (a new number for each screen). */
+  #sheet: GameSheet | null = null;
+  #sheetKey = '';
+  #sheetSerial = 0;
+  #sheetSignature = '';
+  #logOpened = false;
+  /** The game was left for good: what leaving records is written once. */
+  #left = false;
+  #leaving: Promise<void> | null = null;
 
   constructor() {
     this.debug = {
       context: null,
       state: null,
       land: '',
+      screen: null,
       markMode: false,
       hint: [],
       hover: () =>
@@ -258,6 +335,7 @@ class HyperRogueAdapter implements GameAdapter {
   async initialize(host: GameHost, options: InitializeOptions): Promise<void> {
     this.#host = host;
     const { runtime, runtimeBaseUrl, signal } = options;
+    this.#menus = options.settings[SHEET_SETTING.key] ?? SHEET_SETTING.default;
     signal.addEventListener('abort', () => void this.shutdown(), { once: true });
 
     const glueFile = findFile(runtime.files, 'hyperrogue.mjs');
@@ -339,7 +417,11 @@ class HyperRogueAdapter implements GameAdapter {
     } finally {
       this.#listeners.stop();
     }
-    if (signal.aborted) return;
+    if (signal.aborted) {
+      // Left while it was starting.
+      this.#release();
+      return;
+    }
     this.#statePtr = this.#module._malloc(STATE_FIELDS * 4);
     this.#scheduleResize();
     this.#poll = setInterval(() => this.#update(), POLL_MS);
@@ -430,13 +512,24 @@ class HyperRogueAdapter implements GameAdapter {
     cancelAnimationFrame(this.#resizeFrame);
     this.#resizeFrame = requestAnimationFrame(() => {
       this.#layout();
-      if (this.#module && !this.#stopped) this.#module._ra_resize();
+      const mod = this.#module;
+      if (!mod || this.#stopped) return;
+      const ratio = Math.min(MAX_PIXEL_RATIO, window.devicePixelRatio || 1);
+      mod._ra_set_min_font(this.#presentation.compact ? Math.round(PHONE_FONT_PX * ratio) : 0);
+      mod._ra_resize();
     });
   }
 
   setPresentation(presentation: Presentation): void {
     this.#presentation = presentation;
     this.#scheduleResize();
+    if (this.#module) this.#update();
+  }
+
+  applySetting(key: string, value: string | number): void {
+    if (key !== SHEET_SETTING.key) return;
+    this.#menus = value;
+    if (this.#module) this.#update();
   }
 
   // -- Input ---------------------------------------------------------------
@@ -455,7 +548,14 @@ class HyperRogueAdapter implements GameAdapter {
       }
       return;
     }
+    if (input.type === 'sheet') {
+      if (input.sheetId === this.#sheet?.id) this.#answer(input.answer);
+      return;
+    }
     if (input.type !== 'command') return;
+    // F9 is a key of the quest screen: from the map, that comes first.
+    if (input.commandId === 'load-checkpoint' && this.#context !== 'dialog')
+      this.#act({ type: 'key', sym: KEY.ESCAPE, uni: KEY.ESCAPE });
     if (TAP_MODES.has(input.commandId)) {
       this.#switchTapMode(input.commandId);
       return;
@@ -489,6 +589,90 @@ class HyperRogueAdapter implements GameAdapter {
     this.debug.markMode = markMode;
   }
 
+  // -- The game's screens ------------------------------------------------------
+
+  /** The player's answer to the sheet on show. */
+  #answer(answer: GameSheetAnswer): void {
+    // Another screen since the last look: this answer is not for it. (Within a
+    // menu, the game checks that the line is still there: ra_choose.)
+    this.#readScreen();
+    if (!this.#screen || placeOf(this.#screen) !== this.#sheetKey) {
+      this.#update();
+      return;
+    }
+    for (const act of answerTo(this.#screen, this.#ui, answer)) this.#act(act);
+    this.#update();
+    setTimeout(() => this.#update(), ANSWERED_MS);
+  }
+
+  #act(act: SheetAct): void {
+    const mod = this.#module;
+    if (!mod || this.#stopped) return;
+    switch (act.type) {
+      case 'ui':
+        this.#ui = { ...this.#ui, ...act.ui };
+        return;
+      case 'choose':
+        mod._ra_choose(act.index, act.key);
+        return;
+      case 'key':
+        mod._ra_key(act.sym, act.uni);
+        return;
+      case 'text': {
+        const size = mod.lengthBytesUTF8(act.text) + 1;
+        const ptr = mod._malloc(size);
+        mod.stringToUTF8(act.text, ptr, size);
+        mod._ra_set_text(ptr);
+        mod._free(ptr);
+      }
+    }
+  }
+
+  /** Reads the screen on top; false: it has not been drawn yet. */
+  #readScreen(): boolean {
+    const mod = this.#module!;
+    const text = mod.UTF8ToString(mod._ra_screen());
+    if (text === this.#screenText) return true;
+    const screen = JSON.parse(text) as EngineScreen;
+    if (screen.kind === 'pending') return false;
+    this.#screenText = text;
+    this.#screen = screen;
+    this.debug.screen = screen;
+    return true;
+  }
+
+  /** Shows the game's screen on top as a sheet, when the player wants that and it can be one. */
+  #updateSheet(state: HyperState): void {
+    if (!this.#readScreen()) return;
+    const screen = this.#screen!;
+    const wanted = wantsSheets(this.#menus, this.#presentation.compact);
+    if (screen.kind !== 'log') this.#logOpened = false;
+    else if (wanted && !this.#logOpened) {
+      // The game's message log is the shell's: open that one, once, and close the game's.
+      this.#logOpened = true;
+      this.#act({ type: 'key', sym: KEY.ESCAPE, uni: KEY.ESCAPE });
+      this.#host?.emit({ type: 'shell-command', command: SHELL_COMMAND.log });
+    }
+    let draft = wanted ? sheetFor(screen, state, this.#ui) : null;
+    if (draft) {
+      // Another screen: its card starts as new.
+      const place = placeOf(screen);
+      if (place !== this.#sheetKey) {
+        this.#sheetKey = place;
+        const { scores, land } = this.#ui;
+        this.#ui = { ...newUi(screen), scores, ...(screen.kind === 'help' && land ? { land } : {}) };
+        draft = sheetFor(screen, state, this.#ui)!;
+      }
+    } else this.#sheetKey = '';
+    const signature = draft ? JSON.stringify(draft) : '';
+    if (signature === this.#sheetSignature) return;
+    const id = draft ? `${sheetKey(screen, this.#ui, draft.title)}` : '';
+    if (draft && (!this.#sheet || !this.#sheet.id.endsWith(` ${id}`))) this.#sheetSerial++;
+    this.#sheetSignature = signature;
+    this.#sheet = draft ? { id: `${this.#sheetSerial} ${id}`, ...draft } : null;
+    this.#host?.emit({ type: 'sheet', sheet: this.#sheet });
+  }
+
   /** One key press as a browser would send it: keydown, keypress (characters), keyup. */
   #press(stroke: KeyStroke): void {
     const fire = (type: string, keyCode: number, key: string, code: string, charCode = 0) => {
@@ -503,7 +687,7 @@ class HyperRogueAdapter implements GameAdapter {
       Object.defineProperty(event, 'keyCode', { value: keyCode });
       Object.defineProperty(event, 'which', { value: keyCode || charCode });
       Object.defineProperty(event, 'charCode', { value: charCode });
-      this.#keyTarget.dispatchEvent(event);
+      this.#keyTarget?.dispatchEvent(event);
     };
     if (stroke.shift) fire('keydown', 16, 'Shift', 'ShiftLeft');
     fire('keydown', stroke.keyCode, stroke.key, stroke.code);
@@ -585,18 +769,29 @@ class HyperRogueAdapter implements GameAdapter {
   #update(): void {
     const mod = this.#module;
     if (!mod || this.#stopped) return;
+    if (mod._ra_quit_chosen()) {
+      this.#quit();
+      return;
+    }
     mod._ra_state(this.#statePtr, STATE_FIELDS);
     const state = parseState(mod.HEAP32.subarray(this.#statePtr >> 2, (this.#statePtr >> 2) + STATE_FIELDS));
     this.debug.state = state;
     this.debug.land = mod.UTF8ToString(mod._ra_land_name());
     const context = detectContext(state);
     this.#settleTapModes(state, context);
+    this.#updateSheet(state);
     if (context !== this.#context) {
       this.#context = context;
       this.debug.context = context;
       this.#host?.emit({ type: 'input-context', context: { textEntry: false, mode: context } });
     }
-    const dock: DockState = { ...state, markMode: this.#markMode };
+    const dock: DockState = {
+      ...state,
+      markMode: this.#markMode,
+      checkpoint: state.casual && state.saves > 0,
+      tourCommand: state.tourCommand ? mod.UTF8ToString(mod._ra_tour_command()) : '',
+      screen: drawnScreen(this.#screen),
+    };
     const layout = controlsFor(context, dock);
     const signature = `${context}|${JSON.stringify(layout.actions)}`;
     if (signature !== this.#layoutSignature) {
@@ -696,27 +891,42 @@ class HyperRogueAdapter implements GameAdapter {
 
   exitPrompt(): GameExitPrompt | null {
     const state = this.debug.state;
-    // Nothing to keep before the game runs, or once it is over (the score is recorded).
-    if (!this.#module || this.#stopped || !state || !state.canMove) return null;
-    if (state.safety > 0)
-      return {
-        message: `An Orb of Safety is powered (${state.safety}): leaving now keeps this game, to continue next time.`,
-        options: [{ id: 'leave', label: 'Leave and keep this game', primary: true }],
-      };
-    return {
-      message:
-        'As in HyperRogue, leaving ends this game and records its score. To keep a game for later, leave while an Orb of Safety is powered, or play in casual mode (special modes menu).',
-      options: [{ id: 'leave', label: 'End this game and leave', destructive: true }],
-    };
+    if (!this.#module || this.#stopped || this.#left || !state) return null;
+    return leaving(state);
   }
 
-  /** Leaving: HyperRogue's own save on leaving (persist) does it all. */
-  async exitWith(): Promise<void> {}
+  async exitWith(): Promise<void> {
+    await this.#leave();
+  }
+
+  /** Leaving for good, as quitting the desktop game: written once, the last thing the game does. */
+  #leave(): Promise<void> {
+    if (!this.#left) {
+      this.#left = true;
+      this.#module?._ra_leave();
+    }
+    return this.#sync();
+  }
+
+  /** The game's own "quit" (or "save", with an Orb of Safety), which has asked its own question. */
+  #quit(): void {
+    this.#leaving ??= this.#leave().then(
+      () => this.#host?.emit({ type: 'exit', reason: 'user' }),
+      (error: unknown) => {
+        this.#leaving = null;
+        this.#host?.emit({
+          type: 'message',
+          severity: 'warning',
+          text: `The game could not be saved on this device (${error instanceof Error ? error.message : String(error)}).`,
+        });
+      },
+    );
+  }
 
   async persist(): Promise<void> {
     const mod = this.#module;
     if (!mod || this.#stopped) return;
-    mod._ra_save();
+    if (!this.#left) mod._ra_save();
     await this.#sync();
   }
 
@@ -756,6 +966,8 @@ class HyperRogueAdapter implements GameAdapter {
   }
 
   #fatal(error: Error & { kind?: string }): void {
+    // Nothing more is written by a game that stopped in the middle of something.
+    this.#left = true;
     const kind = error.kind === 'out-of-memory' ? 'out-of-memory' : 'crash';
     this.#host?.emit({
       type: 'error',
@@ -765,7 +977,7 @@ class HyperRogueAdapter implements GameAdapter {
         action:
           kind === 'out-of-memory'
             ? 'Close other tabs or apps and try again.'
-            : 'Return to the library and launch the game again. Your game was saved when you last left it.',
+            : 'Return to the library and launch the game again. Earlier scores are kept, and so is a game saved with an Orb of Safety.',
       },
     });
   }
@@ -778,11 +990,24 @@ class HyperRogueAdapter implements GameAdapter {
 
   async #shutdown(): Promise<void> {
     if (this.#stopped) return;
-    this.#stopped = true;
     clearInterval(this.#poll);
+    // The shell only shuts the game down when its page is left another way.
+    try {
+      if (this.#statePtr) await this.#leave();
+    } catch (error) {
+      this.#host?.logger.warn('save on leaving failed', error);
+    }
+    this.#stopped = true;
+    this.#release();
+  }
+
+  /** Lets go of everything that holds on to the engine and its memory. */
+  #release(): void {
     cancelAnimationFrame(this.#resizeFrame);
     if (this.#touch) clearTimeout(this.#touch.timer);
+    this.#touch = null;
     this.#resizeObserver?.disconnect();
+    this.#resizeObserver = null;
     try {
       this.#module?._emscripten_cancel_main_loop();
     } catch {
@@ -792,8 +1017,10 @@ class HyperRogueAdapter implements GameAdapter {
     const gl = this.#canvas?.getContext('webgl2') ?? this.#canvas?.getContext('webgl');
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
     this.#root?.remove();
-    this.#root = this.#sizer = this.#canvas = this.#hint = null;
+    this.#root = this.#sizer = this.#canvas = this.#keyTarget = this.#hint = null;
     this.#module = null;
+    this.#statePtr = 0;
+    this.#host = null;
   }
 }
 

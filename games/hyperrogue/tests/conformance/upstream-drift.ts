@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Upstream drift check: the port relies on a few functions of upstream's web
-// main file (hyperweb.cpp) and on the emergency save hyperroid makes when it
-// goes to the background. If upstream changes any of them, this names what to
+// main file (hyperweb.cpp), on the emergency save hyperroid makes when it
+// goes to the background, and on how the screens it describes to the page are
+// put together (ra_screen). If upstream changes any of them, this names what to
 // re-review (adapter/index.ts, port/rogue-archive-web.cpp, scripts/build.sh)
 // before the fingerprints below are updated.
 // Usage: node --experimental-strip-types upstream-drift.ts <upstream-checkout> [--print]
@@ -49,6 +50,48 @@ const WATCHED: { file: string; signature: string; why: string; sha256: string }[
     signature: 'Java_com_roguetemple_hyperroid_HyperRogue_keepinmemory',
     why: 'ra_save() makes the same emergency save (port/rogue-archive-web.cpp)',
     sha256: '1d5ca2aa1c71f280ff8da1d175681ae72fb1983cedfb39ade936232b4b988c5e',
+  },
+  {
+    file: 'system.cpp',
+    signature: 'EX void saveStats(bool emergency IS(false))',
+    why: 'which games are recorded or kept (port ra_unrecorded, RA_KEEPS, RA_RECORDS)',
+    sha256: 'b2529fc4b7692a36ab8a48c32dcf675935c571611e904f72eedeabc98a1867d3',
+  },
+  {
+    file: 'system.cpp',
+    signature: 'EX void save_if_needed()',
+    why: 'what quitting records in casual mode (port ra_leave)',
+    sha256: '50a289d5fdd40dd79d74ac378a44ca76af86174667611f9c04baa86832bb23fb',
+  },
+  {
+    file: 'dialogs.cpp',
+    signature: 'EX void display() {',
+    why: "the menus' lines and keys (port ra_items, ra_choose; adapter/sheets.ts)",
+    sha256: '31d7fffce0052482ff214b2d974e76dd810c23d90ecf5dbcdf989c67e57af99f',
+  },
+  {
+    file: 'menus.cpp',
+    signature: 'EX void showOverview()',
+    why: 'the world overview as a sheet (port ra_overview)',
+    sha256: 'f145180701e24ef2585542e3628a1f8bef3293b673f6513b25bf9fb663b5a05c',
+  },
+  {
+    file: 'scores.cpp',
+    signature: 'void show() {',
+    why: 'the high scores as a sheet (port ra_scores)',
+    sha256: '11b3fa0cc06fe748f31c8bcc221dbd969df46849f977af27e1459cdd8d6fd8d7',
+  },
+  {
+    file: 'inventory.cpp',
+    signature: 'EX void show() {',
+    why: "Orb Strategy mode's orbs as a sheet (port ra_orbs)",
+    sha256: '6e83192f90f5d9ba23ac672de420f03c1f6c2f4fa84a0a4b8ae6e998bd6cac80',
+  },
+  {
+    file: 'quit.cpp',
+    signature: 'EX void handleKeyQuit(int sym, int uni)',
+    why: "the quest screen's keys: F9, F5 and F10 (quitmainloop, port ra_quit_chosen)",
+    sha256: '516f2a487fa84e945c2b41c69b84a2a2eac965cce1542280f1ecd4b8ba234580',
   },
 ];
 

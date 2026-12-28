@@ -264,7 +264,105 @@ export const HYPER_COMMANDS: readonly HyperCommand[] = [
     category: 'Game',
   },
 
+  // The guided tour (tour.cpp handleKeyTour), while it is on.
+  {
+    id: 'tour-next',
+    label: 'Guided tour: next slide',
+    shortLabel: 'Next slide',
+    shortcut: 'PgDn',
+    keys: [k('PageDown')],
+    category: 'Guided tour',
+  },
+  {
+    id: 'tour-previous',
+    label: 'Guided tour: previous slide',
+    shortLabel: 'Previous slide',
+    shortcut: 'Backspace',
+    keys: [k('Backspace')],
+    category: 'Guided tour',
+  },
+  {
+    id: 'tour-command',
+    label: "Guided tour: the slide's own command",
+    shortLabel: 'Show',
+    shortcut: '5',
+    keys: [k('5')],
+    category: 'Guided tour',
+  },
+  {
+    id: 'tour-sphere',
+    label: 'Guided tour: this slide in spherical geometry, and back',
+    shortLabel: 'On a sphere',
+    shortcut: '1',
+    keys: [k('1')],
+    category: 'Guided tour',
+  },
+  {
+    id: 'tour-plane',
+    label: 'Guided tour: this slide in Euclidean geometry, and back',
+    shortLabel: 'On a plane',
+    shortcut: '2',
+    keys: [k('2')],
+    category: 'Guided tour',
+  },
+  {
+    id: 'tour-teleport',
+    label: 'Guided tour: teleport away, also when caught',
+    shortLabel: 'Teleport away',
+    shortcut: '4',
+    keys: [k('4')],
+    category: 'Guided tour',
+  },
+  {
+    id: 'load-checkpoint',
+    label: 'Casual mode: go back to the last checkpoint (Orb of Safety)',
+    shortLabel: 'Load checkpoint',
+    shortcut: 'F9',
+    // F9 is a key of the quest screen.
+    keys: [k('F9')],
+    category: 'Game',
+  },
+
   // Keys for dialogs.
+  { id: 'yes', label: 'Yes', shortLabel: 'Yes', shortcut: 'y', keys: [k('y')], category: 'Keys' },
+  { id: 'no', label: 'No', shortLabel: 'No', shortcut: 'n', keys: [k('n')], category: 'Keys' },
+  {
+    id: 'page-previous',
+    label: 'Previous page',
+    shortLabel: 'Page ▲',
+    shortcut: '1',
+    keys: [k('1')],
+    category: 'Keys',
+  },
+  {
+    id: 'page-next',
+    label: 'Next page',
+    shortLabel: 'Page ▼',
+    shortcut: '2',
+    keys: [k('2')],
+    category: 'Keys',
+  },
+  { id: 'scroll-up', label: 'Up', shortLabel: 'Up', shortcut: '↑', keys: [k('ArrowUp')], category: 'Keys' },
+  {
+    id: 'scroll-down',
+    label: 'Down',
+    shortLabel: 'Down',
+    shortcut: '↓',
+    keys: [k('ArrowDown')],
+    category: 'Keys',
+  },
+  { id: 'scores-sort', label: 'Sort', shortLabel: 'Sort', shortcut: 's', keys: [k('s')], category: 'Keys' },
+  { id: 'scores-zoom', label: 'Zoom', shortLabel: 'Zoom', shortcut: 'z', keys: [k('z')], category: 'Keys' },
+  { id: 'scores-by', label: 'Sort by…', shortLabel: 'By…', shortcut: 't', keys: [k('t')], category: 'Keys' },
+  { id: 'less', label: 'Less', shortLabel: 'Less', shortcut: '←', keys: [k('ArrowLeft')], category: 'Keys' },
+  {
+    id: 'more',
+    label: 'More',
+    shortLabel: 'More',
+    shortcut: '→',
+    keys: [k('ArrowRight')],
+    category: 'Keys',
+  },
   {
     id: 'back',
     label: 'Back (Esc)',
@@ -301,10 +399,19 @@ export const PAD = {
   se: 'move-se',
 } as const;
 
-/** The palette: every key command (the tap modes are offered by the dock, where they apply). */
+/** Categories offered only where they apply (the dock, the tour), not in the palette. */
+const ELSEWHERE = new Set(['Keys', 'Touch', 'Guided tour']);
+/** The palette: every key command that works on the map. */
 export const PALETTE = HYPER_COMMANDS.filter(
-  (command) => !command.id.startsWith('move-') && command.category !== 'Keys' && command.category !== 'Touch',
+  (command) =>
+    !command.id.startsWith('move-') &&
+    command.id !== 'load-checkpoint' &&
+    !ELSEWHERE.has(command.category ?? ''),
 ).map((command) => command.id);
+const TOUR_PALETTE = [
+  ...HYPER_COMMANDS.filter((command) => command.category === 'Guided tour').map((command) => command.id),
+  ...PALETTE,
+];
 
 export const HYPER_TOUCH_LAYOUT: TouchControlLayout = {
   directionPad: PAD,
@@ -318,9 +425,13 @@ export type HyperContext = 'loading' | 'map' | 'dialog' | 'over';
 const INSPECT = 1;
 const AIM = 4;
 
+/** The game's own screen on top, while it is drawn (no sheet): what the dock offers for it. */
+export type DrawnScreen = 'menu' | 'question' | 'number' | 'text' | 'pages' | 'scores';
+
 /** What the map dock depends on: the state snapshot, and the adapter's own Mark mode. */
 export interface DockState {
-  ranged: boolean;
+  /** Some cell on the screen can be targeted with a ranged orb. */
+  targets: boolean;
   wind: boolean;
   crossbow: boolean;
   fireMode: boolean;
@@ -333,10 +444,23 @@ export interface DockState {
   markMode: boolean;
   /** The player can still move (false: caught, the game is over). */
   canMove?: boolean;
+  /** Casual mode with a checkpoint to go back to. */
+  checkpoint?: boolean;
+  /** The guided tour is on: its slide, and what the slide offers. */
+  tour?: boolean;
+  tourSlide?: number;
+  tourLast?: boolean;
+  /** The slide's own command, as the tour calls it. */
+  tourCommand?: string;
+  /** Where the slide can be seen besides (tour.cpp LEGAL). */
+  tourGeometry?: number;
+  tourAway?: boolean;
+  /** Which of the game's screens is drawn on top. */
+  screen?: DrawnScreen;
 }
 
 const QUIET: DockState = {
-  ranged: false,
+  targets: false,
   wind: false,
   crossbow: false,
   fireMode: false,
@@ -355,7 +479,7 @@ function mapActions(dock: DockState): TouchAction[] {
   const actions: TouchAction[] = [];
   const inspecting = dock.touchMode === INSPECT;
   if (inspecting) actions.push(a('inspect-mode', { active: true }));
-  if (dock.ranged) actions.push(a('aim-mode', { active: dock.touchMode === AIM }));
+  if (dock.targets || dock.touchMode === AIM) actions.push(a('aim-mode', { active: dock.touchMode === AIM }));
   if (dock.crossbow)
     actions.push(
       a('fire-mode', { active: dock.fireMode, label: dock.reload > 0 ? `Fire (${dock.reload})` : 'Fire' }),
@@ -379,6 +503,82 @@ function mapActions(dock: DockState): TouchAction[] {
   return actions;
 }
 
+/** tour.cpp LEGAL: slides that work on a sphere, and on a plane. */
+const SPHERE = new Set([3, 4, 5]);
+const PLANE = new Set([1, 3, 5]);
+
+/** The guided tour: its slides lead; the game is played as usual meanwhile. */
+function tourActions(dock: DockState): TouchAction[] {
+  const geometry = dock.tourGeometry ?? 0;
+  // The same key goes there and comes back; the other geometry is one long press away.
+  const geometries = [
+    ...(SPHERE.has(geometry) ? ['tour-sphere'] : []),
+    ...(PLANE.has(geometry) ? ['tour-plane'] : []),
+  ];
+  const other = geometries[0]
+    ? a(geometries[0], {
+        ...(dock.tourAway ? { label: 'Back to the slide', emphasis: 'primary' as const } : {}),
+        ...(geometries[1] && !dock.tourAway ? { alternates: [geometries[1]] } : {}),
+      })
+    : null;
+  const actions: TouchAction[] = [];
+  if (dock.tourAway && other) actions.push(other);
+  else if (!dock.tourLast)
+    actions.push(
+      a('tour-next', {
+        emphasis: 'primary',
+        ...((dock.tourSlide ?? 0) > 0 ? { alternates: ['tour-previous'] } : {}),
+      }),
+    );
+  else actions.push(a('tour-previous'));
+  if (dock.tourCommand) actions.push(a('tour-command', { label: dock.tourCommand }));
+  if (!dock.tourAway && other) actions.push(other);
+  actions.push(
+    a('recenter', { alternates: ['rotate-left', 'rotate-right'] }),
+    a('mission', { label: 'Tour menu', alternates: ['help'] }),
+    a(SHELL_COMMAND.palette, { label: 'More' }),
+  );
+  return actions;
+}
+
+/** Caught: going on leads, from the checkpoint in casual mode; the tour teleports out of it. */
+function overActions(dock: DockState, rest: TouchAction[]): TouchAction[] {
+  // (tour.cpp: "you can simply press '4' to teleport away from a bad situation".)
+  if (dock.tour) return [a('tour-teleport', { emphasis: 'primary', wide: true }), a('tour-next'), ...rest];
+  return dock.checkpoint
+    ? [a('load-checkpoint', { emphasis: 'primary', wide: true }), a('new-game'), ...rest]
+    : [a('new-game', { emphasis: 'primary', wide: true }), ...rest];
+}
+
+/** One of the game's screens, drawn: tap its lines; the dock has the way back and what a tap cannot do. */
+function drawnActions(screen: DrawnScreen): TouchAction[] {
+  const back = a('back', { emphasis: 'primary' });
+  switch (screen) {
+    case 'question':
+      return [a('yes'), a('no', { emphasis: 'primary' })];
+    case 'number':
+      return [
+        a('confirm', { label: 'Done', emphasis: 'primary' }),
+        a('more'),
+        a('less'),
+        a(SHELL_COMMAND.keyboard, { label: 'Keyboard' }),
+      ];
+    case 'text':
+      return [
+        a('confirm', { label: 'Done', emphasis: 'primary' }),
+        a(SHELL_COMMAND.keyboard, { label: 'Keyboard' }),
+      ];
+    case 'pages':
+      return [back, a('page-next'), a('page-previous')];
+    case 'scores':
+      return [back, a('scroll-down'), a('scroll-up'), a('scores-sort'), a('scores-by'), a('scores-zoom')];
+    case 'menu':
+      return [back];
+  }
+}
+
+const paletteFor = (dock: DockState): string[] => (dock.tour ? TOUR_PALETTE : PALETTE);
+
 /** The dock for each situation. Waiting is the pad's centre. */
 export function controlsFor(context: HyperContext, dock: DockState = QUIET): TouchControlLayout {
   switch (context) {
@@ -387,20 +587,17 @@ export function controlsFor(context: HyperContext, dock: DockState = QUIET): Tou
     case 'dialog':
       // Caught, the game shows its quest screen (checkmove.cpp showMissionScreen):
       // a new game leads; Back looks at the scene.
-      if (dock.canMove === false)
-        return {
-          actions: [a('new-game', { emphasis: 'primary', wide: true }), a('back'), a('confirm')],
-          palette: PALETTE,
-        };
-      // Menus and help are drawn by the game; tap their lines, or go back.
-      return { actions: [a('back', { emphasis: 'primary' }), a('confirm')], palette: PALETTE };
+      if (dock.canMove === false && (dock.screen ?? 'menu') === 'menu')
+        return { actions: overActions(dock, [a('back')]), palette: paletteFor(dock) };
+      return { actions: drawnActions(dock.screen ?? 'menu'), palette: PALETTE };
     case 'over':
       // Caught, looking at the scene: a new game, or the quest screen again (the score).
-      return {
-        actions: [a('new-game', { emphasis: 'primary', wide: true }), a('mission'), a('menu')],
-        palette: PALETTE,
-      };
+      return { actions: overActions(dock, [a('mission'), a('menu')]), palette: paletteFor(dock) };
     case 'map':
-      return { directionPad: PAD, actions: mapActions(dock), palette: PALETTE };
+      return {
+        directionPad: PAD,
+        actions: dock.tour ? tourActions(dock) : mapActions(dock),
+        palette: paletteFor(dock),
+      };
   }
 }

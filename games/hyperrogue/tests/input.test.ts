@@ -9,10 +9,17 @@ import {
   strokeFor,
   type DockState,
 } from '../adapter/input.ts';
-import { TOUCH_MODE, detectContext, hintFor, parseState, type HyperState } from '../adapter/state.ts';
+import {
+  TOUCH_MODE,
+  detectContext,
+  hintFor,
+  leaving,
+  parseState,
+  type HyperState,
+} from '../adapter/state.ts';
 
 const QUIET: DockState = {
-  ranged: false,
+  targets: false,
   wind: false,
   crossbow: false,
   fireMode: false,
@@ -60,12 +67,16 @@ describe('HyperRogue keys', () => {
     expect(PALETTE).not.toContain('aim-mode');
     expect(PALETTE).toContain('inventory');
     expect(PALETTE).toContain('mark');
+    // Keys of the game's own screens and of the guided tour neither.
+    expect(PALETTE).not.toContain('tour-next');
+    expect(PALETTE).not.toContain('load-checkpoint');
+    expect(PALETTE).not.toContain('scores-sort');
   });
 
   it('offers a dock for each situation', () => {
     const ids = new Set(HYPER_COMMANDS.map((command) => command.id));
     const everything = mapDock({
-      ranged: true,
+      targets: true,
       wind: true,
       crossbow: true,
       deadOrbs: 1,
@@ -94,9 +105,11 @@ describe('HyperRogue keys', () => {
   });
 
   it('leads with what the situation offers', () => {
-    expect(commandsOf(mapDock({ ranged: true }))[0]).toBe('aim-mode');
-    expect(find(mapDock({ ranged: true }), 'aim-mode')?.active).toBe(false);
-    expect(find(mapDock({ ranged: true, touchMode: TOUCH_MODE.ranged }), 'aim-mode')?.active).toBe(true);
+    // Aim: while something on the screen can be targeted (or to switch it off).
+    expect(commandsOf(mapDock())).not.toContain('aim-mode');
+    expect(commandsOf(mapDock({ targets: true }))[0]).toBe('aim-mode');
+    expect(find(mapDock({ targets: true }), 'aim-mode')?.active).toBe(false);
+    expect(find(mapDock({ touchMode: TOUCH_MODE.ranged }), 'aim-mode')?.active).toBe(true);
     // Inspect on: a lit button switches it off (and the Overview fan drops it).
     const inspecting = mapDock({ touchMode: TOUCH_MODE.info });
     expect(inspecting[0]).toEqual({ command: 'inspect-mode', active: true });
@@ -162,10 +175,13 @@ describe('HyperRogue keys', () => {
     expect(hintFor({ ...STATE, touchMode: TOUCH_MODE.info }, ui)[0]).toMatch(/^Inspect:/);
     expect(hintFor(STATE, { ...ui, markMode: true })[0]).toMatch(/^Mark:/);
     expect(hintFor({ ...STATE, fireMode: true, reload: 1 }, ui)).toEqual(['Crossbow reloading: 1 turn']);
-    expect(hintFor({ ...STATE, safety: 12 }, ui)).toEqual([
+    expect(hintFor({ ...STATE, safety: 12, keeps: true }, ui)).toEqual([
       'Orb of Safety (12): leaving now keeps this game',
     ]);
-    expect(hintFor({ ...STATE, safety: 12, inMap: false }, ui)).toEqual([]);
+    // In a mode HyperRogue does not record, the orb keeps nothing.
+    expect(hintFor({ ...STATE, safety: 12 }, ui)).toEqual([]);
+    expect(hintFor({ ...STATE, safety: 12, keeps: true, inMap: false }, ui)).toEqual([]);
+    expect(hintFor({ ...STATE, shmup: true }, ui)[0]).toMatch(/keyboard/);
     expect(hintFor(null, ui)).toEqual([]);
   });
 });
@@ -174,8 +190,85 @@ describe('the end of a game', () => {
   const ids = (layout: { actions: (string | TouchAction)[] }) =>
     layout.actions.map((action) => (typeof action === 'string' ? action : action.command));
   it('leads with a new game once caught, on the quest screen and on the map', () => {
-    expect(ids(controlsFor('dialog', { ...QUIET, canMove: false }))).toEqual(['new-game', 'back', 'confirm']);
-    expect(ids(controlsFor('dialog', QUIET))).toEqual(['back', 'confirm']);
+    expect(ids(controlsFor('dialog', { ...QUIET, canMove: false }))).toEqual(['new-game', 'back']);
+    expect(ids(controlsFor('dialog', QUIET))).toEqual(['back']);
     expect(ids(controlsFor('over', QUIET))).toEqual(['new-game', 'mission', 'menu']);
+  });
+
+  it('leads with the checkpoint in casual mode', () => {
+    const caught = { ...QUIET, canMove: false, checkpoint: true };
+    expect(ids(controlsFor('dialog', caught))).toEqual(['load-checkpoint', 'new-game', 'back']);
+    expect(ids(controlsFor('over', caught))).toEqual(['load-checkpoint', 'new-game', 'mission', 'menu']);
+  });
+
+  it('says what leaving does, as HyperRogue does it', () => {
+    const game = { ...STATE, records: true };
+    expect(leaving({ ...game, canMove: false })).toBeNull();
+    expect(leaving({ ...game, turns: 0 })).toBeNull();
+    expect(leaving(game)).toMatchObject({ options: [{ destructive: true }] });
+    expect(leaving(game)?.message).toContain('records its score');
+    expect(leaving({ ...game, records: false })?.message).toContain('not recorded');
+    // The Orb of Safety keeps the game: the only case persist() does too.
+    expect(leaving({ ...game, safety: 7, keeps: true })).toMatchObject({
+      saved: true,
+      options: [{ primary: true }],
+    });
+    // Casual mode keeps checkpoints, not the game being left.
+    const casual = { ...game, casual: true, records: false };
+    expect(leaving(casual)?.saved).toBeUndefined();
+    expect(leaving(casual)?.message).toContain('There has been none yet');
+    expect(leaving({ ...casual, saves: 1, sinceSave: 9 })?.message).toContain('9 turns ago');
+    expect(leaving({ ...casual, saves: 1, sinceSave: 9 })?.saved).toBeUndefined();
+    expect(leaving({ ...casual, saves: 1, sinceSave: 0 })?.saved).toBe(true);
+    expect(leaving({ ...game, tour: true })?.message).toContain('guided tour');
+  });
+});
+
+describe("the game's screens, drawn", () => {
+  const ids = (dock: Partial<DockState>) =>
+    controlsFor('dialog', { ...QUIET, canMove: true, ...dock }).actions.map((action) =>
+      typeof action === 'string' ? action : action.command,
+    );
+  it('offers what a tap on the drawing cannot do', () => {
+    expect(ids({ screen: 'menu' })).toEqual(['back']);
+    expect(ids({ screen: 'question' })).toEqual(['yes', 'no']);
+    // A question once caught is still a question.
+    expect(ids({ screen: 'question', canMove: false })).toEqual(['yes', 'no']);
+    expect(ids({ screen: 'number' })).toEqual(['confirm', 'more', 'less', 'shell:keyboard']);
+    expect(ids({ screen: 'text' })).toEqual(['confirm', 'shell:keyboard']);
+    expect(ids({ screen: 'pages' })).toEqual(['back', 'page-next', 'page-previous']);
+    expect(ids({ screen: 'scores' })).toContain('scores-sort');
+  });
+});
+
+describe('the guided tour', () => {
+  const tour = (dock: Partial<DockState>) => mapDock({ tour: true, ...dock });
+  it('leads with the next slide, and offers what the slide does', () => {
+    expect(tour({})[0]).toEqual({ command: 'tour-next', emphasis: 'primary' });
+    expect(tour({ tourSlide: 3 })[0]?.alternates).toEqual(['tour-previous']);
+    expect(find(tour({ tourCommand: 'show the ruler' }), 'tour-command')?.label).toBe('show the ruler');
+    expect(commandsOf(tour({ tourLast: true }))[0]).toBe('tour-previous');
+    // tour.cpp LEGAL: 1 not in bounded geometries, 2 hyperbolic only, 3 any, 4 not Euclidean.
+    const geometries = (legal: number) => {
+      const action = tour({ tourGeometry: legal }).find((entry) => /sphere|plane/.test(entry.command));
+      return action ? [action.command, ...(action.alternates ?? [])] : [];
+    };
+    expect(geometries(0)).toEqual([]);
+    expect(geometries(1)).toEqual(['tour-plane']);
+    expect(geometries(2)).toEqual([]);
+    expect(geometries(3)).toEqual(['tour-sphere', 'tour-plane']);
+    expect(geometries(4)).toEqual(['tour-sphere']);
+    // There, coming back leads.
+    expect(tour({ tourGeometry: 3, tourAway: true })[0]).toMatchObject({
+      command: 'tour-sphere',
+      label: 'Back to the slide',
+      emphasis: 'primary',
+    });
+  });
+
+  it('teleports away when caught', () => {
+    const caught = { ...QUIET, tour: true, canMove: false };
+    for (const context of ['dialog', 'over'] as const)
+      expect(controlsFor(context, caught).actions[0]).toMatchObject({ command: 'tour-teleport' });
   });
 });
