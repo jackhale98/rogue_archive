@@ -16,7 +16,7 @@ import {
   waitForSheet,
   waitForText,
 } from './drl-helpers.ts';
-import { engineMemories } from './memory.ts';
+import { expectNoEngineLeft } from './memory.ts';
 
 test.describe.configure({ timeout: 240_000 });
 // A tap that cannot happen fails at that step instead of at the test timeout.
@@ -292,7 +292,7 @@ test('DRL phone, Tiles display: a game by taps, taps on its own menus, band, pad
   await page.evaluate(() => {
     (window as unknown as { __rogueArchive?: unknown }).__rogueArchive = undefined;
   });
-  await expect.poll(() => engineMemories(page)).toEqual([]);
+  await expectNoEngineLeft(page);
   await openDrl(page);
   await readOn(page, async () => (await sheetTitle(page)) === 'DRL');
   await expect(sheet(page).getByRole('button', { name: /^Continue game/ })).toBeVisible();

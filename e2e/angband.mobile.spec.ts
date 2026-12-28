@@ -402,7 +402,8 @@ test('Angband phone: a new character and its end by touch alone, then a new game
   // The history: the game's, or one written by the player.
   await tapSheet(page, 'Accept character history?', /^Edit/);
   const history = sheet(page, 'Your history').getByRole('textbox');
-  await expect(history).toHaveValue(/^You are .*\.$/);
+  // (Each race has its own: "You are the only child…", "Your father was a Stone-Troll Warrior."…)
+  await expect(history).toHaveValue(/^You.* .*\.$/);
   await history.fill('Raised by wolves, and proud of it.');
   await tapSheet(page, 'Your history', 'OK');
   await expect(sheet(page, 'Accept character history?')).toContainText('Raised by wolves, and proud of it.');
