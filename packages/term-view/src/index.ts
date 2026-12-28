@@ -429,7 +429,7 @@ export function attachGestures(element: HTMLElement, handlers: GestureHandlers):
       // Synthetic events cannot be captured.
     }
     if (pointers.size === 1) {
-      start = { x: event.clientX, y: event.clientY, time: performance.now() };
+      start = { x: event.clientX, y: event.clientY, time: event.timeStamp };
       moved = false;
       longPressed = false;
       clearTimeout(timer);
@@ -467,7 +467,12 @@ export function attachGestures(element: HTMLElement, handlers: GestureHandlers):
     const wasSingle = pointers.size === 1;
     pointers.delete(event.pointerId);
     clearTimeout(timer);
-    if (wasSingle && start && !moved && !longPressed) handlers.tap?.(event.clientX, event.clientY, event);
+    if (wasSingle && start && !moved && !longPressed) {
+      // On a busy page the lift can be handled before the timer: go by how long the finger was down.
+      const held = event.timeStamp - start.time >= LONG_PRESS_MS;
+      if (held && handlers.longPress && event.pointerType !== 'mouse') handlers.longPress(start.x, start.y);
+      else handlers.tap?.(event.clientX, event.clientY, event);
+    }
     if (pointers.size === 0) start = null;
   };
   const cancel = (event: PointerEvent) => {
