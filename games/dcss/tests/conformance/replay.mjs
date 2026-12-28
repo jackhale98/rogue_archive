@@ -32,7 +32,9 @@ function keyCodes(keys) {
  * design: which variant of a tile is shown (rng::UI, tilepick.cc ui_random),
  * and the placeholder player shown before a character exists (made before the
  * seed is applied). Those are ignored; everything else must match, including
- * every map cell's feature, glyph, colour and position.
+ * every map cell's feature, glyph, colour and position. So is the time played
+ * on the character page ("Time: 00:00:01"), which is read from the clock: a
+ * second passes at another moment on a busy machine.
  */
 const PRESENTATION_ONLY = new Set(['t', 'doll', 'tile', 'mcache']);
 function strip(value) {
@@ -41,7 +43,8 @@ function strip(value) {
   const out = {};
   for (const [key, item] of Object.entries(value)) {
     if (PRESENTATION_ONLY.has(key)) continue;
-    out[key] = strip(item);
+    out[key] =
+      typeof item === 'string' ? item.replace(/\bTime: \d\d:\d\d:\d\d/, 'Time: (real)') : strip(item);
   }
   return out;
 }
