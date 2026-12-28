@@ -51,8 +51,10 @@ function OfflineControl({ game, runtime }: { game: CatalogGame; runtime: LoadedR
       ) : (
         <>
           <p>
-            {status.kind === 'partial' ? 'Partly downloaded. ' : ''}Download {size} to play without a
-            connection. Saved games are unaffected.
+            {status.kind === 'outdated'
+              ? `The copy on this device is from before the last update. Download the new version (${size}) to play it without a connection.`
+              : `${status.kind === 'partial' ? 'Partly downloaded. ' : ''}Download ${size} to play without a connection.`}{' '}
+            Saved games are unaffected.
           </p>
           <button
             type="button"
@@ -61,10 +63,12 @@ function OfflineControl({ game, runtime }: { game: CatalogGame; runtime: LoadedR
             onClick={() => void downloadOffline(game)}
           >
             {status.kind === 'downloading'
-              ? `Downloading… ${status.done} of ${status.total} files`
+              ? `Downloading… ${formatBytes(status.done)} of ${formatBytes(status.total)}`
               : status.kind === 'queued'
                 ? 'Waiting to download…'
-                : 'Download for offline play'}
+                : status.kind === 'outdated'
+                  ? 'Update the offline copy'
+                  : 'Download for offline play'}
           </button>
         </>
       )}
@@ -84,13 +88,17 @@ function GameSettings({ game }: { game: CatalogGame }) {
   useEffect(() => {
     if (!game.adapter) return;
     let cancelled = false;
-    void Promise.all([loadAdapterModule(game.adapter), getStore()]).then(async ([module, store]) => {
-      const adapter = module.createAdapter();
-      const saved = (await store?.getSettings(gameSettingsScope(game.id))) ?? {};
-      if (cancelled) return;
-      setDescriptors(adapter.settings ?? []);
-      setValues(saved);
-    });
+    void Promise.all([loadAdapterModule(game.adapter), getStore()]).then(
+      async ([module, store]) => {
+        const adapter = module.createAdapter();
+        const saved = (await store?.getSettings(gameSettingsScope(game.id))) ?? {};
+        if (cancelled) return;
+        setDescriptors(adapter.settings ?? []);
+        setValues(saved);
+      },
+      // Offline, or the site was updated: the page works without them, and Play says what to do.
+      () => undefined,
+    );
     return () => {
       cancelled = true;
     };
@@ -143,7 +151,6 @@ export function GameDetailPage({ gameId }: { gameId: string }) {
   const launchable = game ? isLaunchable(game) : false;
 
   useEffect(() => {
-    if (game) document.title = `${game.title} · Rogue Archive`;
     if (!game || !launchable) return;
     const controller = new AbortController();
     loadRuntime(game, controller.signal).then(setRuntime, (error: unknown) => {
@@ -156,7 +163,6 @@ export function GameDetailPage({ gameId }: { gameId: string }) {
 
   return (
     <article className="page detail">
-      {/* The browser's back button may lead into the last game played; this always leads to the library. */}
       <nav className="detail__nav" aria-label="Breadcrumb">
         <a className="back-link" href={href('/')}>
           <span aria-hidden="true">←</span> Library

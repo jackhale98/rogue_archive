@@ -17,10 +17,17 @@ const ADAPTERS: Record<string, () => Promise<GameModule>> = {
   'cataclysm-dda': () => import('@rogue-archive/game-cataclysm-dda').then((m) => m.default),
 };
 
+/** The adapter's script could not be loaded: offline, or the site was updated since this page opened. */
+export class AdapterLoadError extends Error {
+  override name = 'AdapterLoadError';
+}
+
 export function loadAdapterModule(adapterId: string): Promise<GameModule> {
   const load = ADAPTERS[adapterId];
   if (!load) return Promise.reject(new Error(`No adapter is registered for "${adapterId}".`));
-  return load();
+  return load().catch((error: unknown) => {
+    throw new AdapterLoadError(error instanceof Error ? error.message : String(error));
+  });
 }
 
 export function hasAdapter(adapterId: string | undefined): boolean {

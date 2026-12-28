@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { withDefaults } from '@rogue-archive/catalog';
 import { parseRoute } from '../../app/router.ts';
-import { EMPTY_FILTERS, isFiltering, librarySections, type LibraryFilters } from './filter.ts';
+import { EMPTY_FILTERS, filtersFrom, isFiltering, librarySections, type LibraryFilters } from './filter.ts';
 
 const catalog = withDefaults(
   JSON.parse(readFileSync(new URL('../../../../../games/catalog.json', import.meta.url), 'utf8')),
@@ -81,6 +81,15 @@ describe('library order', () => {
     expect(isFiltering(EMPTY_FILTERS)).toBe(false);
     expect(isFiltering({ ...EMPTY_FILTERS, sort: 'title' })).toBe(false);
     expect(isFiltering({ ...EMPTY_FILTERS, query: ' nethack ' })).toBe(true);
+  });
+});
+
+describe('filtersFrom', () => {
+  it('reads kept filters, and falls back on what it does not know', () => {
+    const kept: LibraryFilters = { query: 'moria', interfaceStyle: 'tiles', touchOnly: true, sort: 'newest' };
+    expect(filtersFrom(JSON.parse(JSON.stringify(kept)))).toEqual(kept);
+    expect(filtersFrom(null)).toEqual(EMPTY_FILTERS);
+    expect(filtersFrom({ query: 3, interfaceStyle: 'vector', sort: 'random' })).toEqual(EMPTY_FILTERS);
   });
 });
 
