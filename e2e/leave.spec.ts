@@ -19,8 +19,7 @@ async function leaveDialog(page: Page) {
 test('Leaving asks first: Keep playing stays, Save and leave saves (Rogue)', async ({ page }) => {
   await startRogue(page, 'Leaver');
   const dialog = await leaveDialog(page);
-  await expect(dialog).toContainText('keeps no save while you play');
-  await expect(dialog.getByRole('button', { name: 'Leave without saving' })).toBeVisible();
+  await expect(dialog).toContainText('Your game is kept');
   await dialog.getByRole('button', { name: 'Keep playing' }).click();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(/#\/play\/rogue/);
@@ -82,7 +81,7 @@ test('Save and leave (Sil-Q): "Saving game... done." before leaving', async ({ p
   }
   await waitSil(page, 'map');
   const dialog = await leaveDialog(page);
-  await expect(dialog).toContainText('saves when you take the stairs');
+  await expect(dialog).toContainText('Save and leave keeps everything up to now');
   await dialog.getByRole('button', { name: 'Save and leave' }).click();
   await expect(page).toHaveURL(/#\/games\/sil-q$/, { timeout: 30_000 });
   // The saved character opens from Sil's title menu.
@@ -104,7 +103,7 @@ test('Save and leave (Angband): "Saving game... done.", then the character is in
 }) => {
   await newAngband(page, 'Leaver');
   const dialog = await leaveDialog(page);
-  await expect(dialog).toContainText('saves when you take the stairs');
+  await expect(dialog).toContainText('Save and leave keeps everything up to now');
   await expect(dialog.getByRole('button', { name: 'Leave without saving' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Save and leave' }).click();
   await expect(page).toHaveURL(/#\/games\/angband$/, { timeout: 30_000 });

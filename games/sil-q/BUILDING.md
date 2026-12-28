@@ -12,7 +12,7 @@ pnpm dev                   # or: pnpm build && pnpm preview
 1. Installs/activates the **pinned** Emscripten SDK (`tools/toolchain.env`) in `~/.cache/rogue-archive/emsdk`.
 2. Shallow-clones upstream at the tag in `upstream.env` and **fails if the tag does not resolve to the pinned commit**.
 3. Resets the checkout to pristine and applies `patches/*.patch` (none today).
-4. Reads the source list from upstream's `src/Makefile.std` (`SRCS`), leaves out its display modules (`main-*.c`, `maid-*.c`) and compiles the rest with `port/main-web.c`. The flags select our module through upstream's `main.c` (`-DUSE_GCU -Dinit_gcu=init_web -Dhelp_gcu=help_web`) and place the game data at `/sil/lib/` (`-DDEFAULT_PATH`).
+4. Reads the source list from upstream's `src/Makefile.std` (`SRCS`), leaves out its display modules (`main-*.c`, `maid-*.c`) and compiles the rest with `port/main-web.c` and `port/ask.c`; `ask-hooks.sh` gives each source the flags that put `ask.c` in front of the functions that ask something (`port/ask-hooks.h`). The flags select our module through upstream's `main.c` (`-DUSE_GCU -Dinit_gcu=init_web -Dhelp_gcu=help_web`) and place the game data at `/sil/lib/` (`-DDEFAULT_PATH`).
 5. Packs `lib/` (`apex data edit pref save user` and `xtra/tutorial`; not the PDF manuals, sounds, bitmap fonts or tile sheets, which a text display doesn't use) and links a Web Worker module (Asyncify, 64 MiB initial memory with growth, IDBFS). Copies the licence and writes `dist/runtime-manifest.json`.
 6. Links the same game objects once more for Node with the C replay host (the conformance harness, not deployed; skip with `ROGUE_ARCHIVE_HARNESS=0`).
 

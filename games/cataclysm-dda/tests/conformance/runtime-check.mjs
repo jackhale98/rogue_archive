@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: CC-BY-SA-3.0
 // Checks the built runtime (games/cataclysm-dda/dist): the WebAssembly module
-// exports the page's interface (port/rogue-archive-web.cpp), and the data
+// exports the page's interface (port/*.cpp), and the data
 // package holds what upstream's web bundle holds (build-scripts/
 // prepare-web.sh) with only the shipped tilesets (LICENSES.md).
 // Usage: node runtime-check.mjs <dist>
@@ -20,11 +20,33 @@ const wasm = await WebAssembly.compile(readFileSync(join(dist, 'cataclysm-tiles.
 const exports = new Set(WebAssembly.Module.exports(wasm).map((entry) => entry.name));
 if (!exports.has('main') && !exports.has('__main_argc_argv'))
   problems.push('the module does not export main');
-for (const name of ['ra_state', 'ra_screen_text', 'ra_messages', 'ra_message_count', 'ra_stop'])
+for (const name of [
+  'ra_state',
+  'ra_screen_text',
+  'ra_messages',
+  'ra_message_count',
+  'ra_heap_used',
+  'ra_stop',
+  'ra_save',
+  'ra_saving',
+  'ra_ui',
+  'ra_hud',
+  'ra_answer_action',
+  'ra_answer_choice',
+  'ra_answer_count',
+  'ra_answer_text',
+])
   if (!exports.has(name)) problems.push(`the module does not export ${name}`);
+// Asyncify would triple the module (BUILDING.md): it must not come back.
+if (exports.has('asyncify_start_unwind')) problems.push('the module was built with Asyncify, not JSPI');
 
 // The file packager's metadata is in the glue (--pre-js): every packaged path.
 const glue = readFileSync(join(dist, 'cataclysm-tiles.mjs'), 'utf8');
+if (!glue.includes('WebAssembly.Suspending')) problems.push('the glue does not use JSPI');
+// Once the page has stopped the game, a pending wait must not resume it, and
+// the page's hooks are there (port/library-page.js).
+for (const hook of ['raWake', 'raHurry', 'raRelease', 'raResizer', 'raWaiting'])
+  if (!glue.includes(hook)) problems.push(`the glue lacks ${hook} (port/library-page.js)`);
 const files = [...glue.matchAll(/"filename":\s*"([^"]+)"/g)].map((match) => match[1]);
 const has = (prefix) => files.some((file) => file.startsWith(prefix));
 for (const prefix of [

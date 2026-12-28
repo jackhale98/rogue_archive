@@ -56,6 +56,8 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] Phone title screen: large buttons for new game, loading saves (a list with dates), recordings, scores, variant and mode
 - [x] Touch controls audit (docs/design/controls-audit.md): palette no longer offers `y`/`n` (they move diagonally); five-turn search (Ctrl+S) and Look (Tab) by touch; "Go ↓/↑" once the stairs route is shown, Stairs after exploring; a danger dock (Fight, Throw again in one tap; never Rest/Search as the lead); Eat leads when Hungry; search progress; Rest until better vs Rest 100 named by what `Z` will do; Throw/Zap/Go on the targeting dock; a recording-playback dock; every touch command checked against upstream's key handlers
 - [x] Played on a real iPhone (iOS Safari), November 2026: all five games playable
+- [x] Losing the page never damages a save: the recording is only cut at the end of a turn, and written every ten turns and when idle; saves damaged by earlier versions load again; Rapid and Bullet Brogue saves load from any title screen
+- [x] Dialogs from the engine's own data on phones (pack, items, questions, typing, help, discoveries, feats, scores, statistics, saves, the end of a game), Continue on the title screen, status effects beside the health bar, and a dock that follows the situation (captives, keys, harmful potions, known stairs, the Amulet)
 - [x] Starting and ending a game by touch, every game (docs/design/mobile-play.md, "Starting and ending a game"): a random name ready on the start screens; typed confirmations as buttons (DCSS "quit", Sil-Q and Angband "@"); death menus led by Back to title / New game; NetHack's tombstone, "Goodbye" and scores restored (the window port now marks its windows up); Rogue's and NetHack's scores on the start screen; dead savefiles labelled as such; e2e plays each game's start and end by touch alone (emulated phone)
 - [ ] Tune default map size, dock contents and fan timing from real-phone feedback (continuing)
 - [ ] iPhone: one-time "Add to Home Screen" hint for full screen
@@ -103,6 +105,9 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] Context docks: title and creation choices as buttons, saved characters as Continue buttons, item prompts (letters, then named items), -more-, yes/no, direction, look/target, text, menus
 - [x] Message log (Sil's repeated messages merged, not duplicated)
 - [x] Touch controls from the controls audit: docks per situation (exploring, monsters in view, adjacent, low health) and context leads (stairs, forge, object or Iron Crown underfoot, fleeing with a Silmaril, an affordable ability) from new read-only snapshot fields; song prompt as song buttons; a target offered only at aim prompts; long-press looks at the pressed cell; status band shows stealth, song, hunger and conditions; buttons keep their meaning under the hjkl/Angband keysets (Sil's keymap bypass)
+- [x] Menus, questions and texts as sheets, from the engine's own description of what it asks (`port/ask.c`, no patch): item prompts, the pack and gear with each item's actions, songs, abilities, points, options, knowledge, smithing as a readable page, amounts, typed answers, texts
+- [x] Hiding the page saves the game with Sil's own save (not in the tutorial); a page closed in the background is continued where it was
+- [x] Second controls audit (December 2026): waits told by the engine, not by text; buttons only when they can do something; chests, bones, hunger, skill points, pages of Sil's own
 - [x] Engine conformance: key coverage against `process_command` and the keymaps; native vs WebAssembly replay of seeded games (screens, messages and savefiles identical)
 - [x] e2e: desktop (new character, item prompt, log, save, reload, continue) and phone (title buttons, tap creation, item dock, palette, continue; tutorial: leads, song buttons, status band, direction dock, long-press look)
 - [x] CI build, deploy, weekly canary
@@ -119,6 +124,8 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] Phone layout: status band, map around the hero with pinch zoom, lists as tappable sheets, long-press to identify a symbol
 - [x] Context docks: --More--, scores, yes/no, direction, item prompts, lists, text
 - [x] Map leads from new read-only fields (stairs, Amulet, hunger, object underfoot, armour, hallucination) and the screen: one-tap "Fight ↖B", Throw at a floating eye, Take off near an aquator; Search/Rest ×10 and the careful run in the Search fan; item lists shown at once from the dock
+- [x] The engine says what it is waiting for (functions wrapped at link time, no patches): questions, the pack, options, Discoveries, help and the end of a game as dialogs
+- [x] The game in progress is kept when the page is hidden, closed or dropped (Rogue's own save on a dropped line), and gone when the game ends
 - [x] Engine conformance: key coverage against `command.c`; native vs WebAssembly replay (screens, scoreboard and savefiles identical)
 - [x] e2e: desktop (moves, inventory, item prompt, log, save, reload, continue) and phone (band, pad, dock, sheet, direction prompt)
 - [x] CI build, deploy, weekly canary
@@ -183,26 +190,30 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] Engine conformance: key coverage against `ui-game.c`'s command tables and `pref.prf`'s keymaps in both keysets; native (Clang) vs WebAssembly replay of seeded games (screens, tiles, RNG state, messages and savefiles identical: creation, the town and a store, the dungeon, travel and look by mouse, tiles, save and quit, continue)
 - [x] e2e: desktop (creation, item prompt, inventory, travel by click, log, save and quit, reload and continue, tiles) and phone (creation by taps, band, dock, item buttons, travel by tap, long-press look, tiles, save and continue; one-tap attack; landscape rails); the leave dialog
 - [x] CI build, deploy, weekly canary (latest release and `master`)
+- [x] Menus, questions and texts as sheets, from the engine's own description of what it asks (`port/ask.c`, no patch): creation, the pack with each item's menu, shops and the home, spells, options, knowledge, amounts, typed answers, texts
+- [x] Hiding the page saves the game with Angband's own save; a page closed in the background is continued where it was
+- [x] Second controls audit (December 2026): waits told by the engine, not by text; buttons only when they can do something; hunger, study, chests, traps, veins, stealing; Angband's own auto-explore and auto-more as settings, off
 - [ ] David Gervais' 32x32 tiles, once the terms of the artists whose tiles the sheet adds are confirmed
-- [ ] A readable phone view of stores and full-screen pages (they are shown whole, with their choices as buttons)
+- [x] A readable phone view of stores (a sheet); other full-screen pages are shown whole, with their choices as buttons, and zoom with a pinch
 - [ ] Test on physical phones, Firefox and Safari
 - [ ] Promote to `playable` once the above pass
 
-## Phase 6f — Cataclysm: DDA 0.I-1 ⚪ planned (phase 1 of the port done)
+## Phase 6f — Cataclysm: DDA 0.I-1 ⚪ planned (ported; opens only by its address until it has run on a phone)
 
 - [x] Feasibility report: docs/games/cataclysm-dda-feasibility.md (upstream's own Emscripten build)
 - [x] License/provenance report (CC BY-SA 3.0 code and data; fonts OFL/Apache; third-party code and Emscripten ports permissive, notices shipped; the two default tilesets shipped under CC BY-SA 3.0, the others left out for size; no sound or translations)
-- [x] WASM build of 0.I-1 with upstream's Makefile (`make NATIVE=emscripten`) and data packing (as `prepare-web.sh`), no patches; Emscripten ports from git where archive downloads are blocked
-- [x] Runs on the page (SDL2/WebGL, Asyncify); keys from the shell on a private element; upstream's mouse
+- [x] WASM build of 0.I-1 with upstream's Makefile (`make NATIVE=emscripten`) and data packing (as `prepare-web.sh`); Emscripten ports from git where archive downloads are blocked
+- [x] Runs on the page (SDL2/WebGL, JSPI); keys from the shell on a private element; upstream's mouse
 - [x] Read-only view through link-time wrappers: keybinding context, in game / main menu, player position, screen text (curses and ImGui), message log
-- [x] Saves in upstream's IndexedDB mount; sync on hide and leave; Save and leave (the game's Save and quit); export/import of the user directory
+- [x] Saves in upstream's IndexedDB mount; saved when the page is hidden, as upstream's Android build; Save and leave; export/import of the user directory
 - [x] Engine conformance: key coverage against keybindings.json, upstream drift, runtime contents
-- [x] e2e: desktop (Play Now!, move, inventory, log, save, reload, continue) and phone (loads; placeholder dock and pad)
+- [x] e2e: desktop (Play Now!, move, inventory, log, save, reload, continue) and phone (a game by touch from the main menu to Save and leave and Load; saved when hidden; Text display)
 - [x] CI build, deploy, weekly canary (latest release and `master`)
 - [x] UI inventory for the phone design: games/cataclysm-dda/UI-INVENTORY.md
-- [ ] Phone design (next phase, with the project owner), then the dock, sheets and layout
+- [x] Phone controls driven by the game: its menus, questions, prompts and item lists as sheets, its main menu's tabs and each screen's own commands as buttons, commands for the moment, the map across the width with a status strip, tap, long press, drag and pinch
 - [ ] Native vs WebAssembly equivalence (upstream's test suite under Node; see PORTING.md)
 - [x] Memory, measured phase by phase (tests/memory-profile.mjs) and cut: start-up peak 3.3 GB → 0.56 GB, WebAssembly heap 1.09 GB → 0.58 GB (constructors out of line, no kept download copies, WebGL renderer by default, smaller memory settings; BUILDING.md, PORTING.md)
+- [x] Memory for phones: 2.1 → 1.1 GB at the peak in WebKit with tiles, 1.9 → 1.1 GB in text (JSPI and WebAssembly exceptions, map generators and tile textures made when needed, no JSON cache); needs iOS 27, Chrome 137 or Firefox 153
 - [ ] Memory and load time on real phones (iOS Safari first)
 - [ ] Move to `experimental` once the definition of done is met
 

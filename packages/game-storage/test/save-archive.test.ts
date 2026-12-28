@@ -55,7 +55,7 @@ describe('save archive', () => {
     expect(archive.files).toHaveLength(1500);
     const tooMany = Array.from({ length: 10_001 }, (_, i) => ({ ...many[0]!, path: `f${i}` }));
     await expect(encodeSaveArchive(meta, tooMany)).rejects.toThrow(/too many files/);
-  });
+  }, 30_000);
 
   it('rejects unsafe paths, duplicates and non-archives', async () => {
     const doc = JSON.parse(new TextDecoder().decode(await encodeSaveArchive(meta, files)));

@@ -35,6 +35,8 @@ export interface CddaState {
     dead: boolean;
   };
   turn?: number;
+  /** Columns the sidebar takes left and right of the map. */
+  sidebar?: [number, number];
   /** game::uquit (0 playing, 2 saved and quit, 4 died...). */
   quit?: number;
   /** Titles of the ImGui windows open (menus, popups). */
@@ -60,5 +62,6 @@ export function detectContext(state: CddaState | null): CddaContext {
   if (state.inGame && state.context === 'DEFAULTMODE')
     return (state.registers ?? []).includes('inventory') ? 'map' : 'direction';
   if (state.mainMenu && state.context === 'MAIN_MENU') return 'title';
-  return 'menu';
+  // "Press any key": a wait outside any keybinding context.
+  return state.rawWait ? 'key' : 'menu';
 }

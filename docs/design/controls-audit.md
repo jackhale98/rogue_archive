@@ -1,4 +1,4 @@
-# Touch controls audit (November 2026)
+# Touch controls audit (November and December 2026)
 
 An audit of every port's phone controls against the game's full command set and what matters over a whole run (not just the first levels), from the pinned upstream source and community guides. It complements [mobile-play.md](mobile-play.md), which describes what is implemented. "New field" means a new **read-only** value the port's platform layer would add to its state snapshot (never game state written).
 
@@ -25,6 +25,8 @@ Done in the follow-up (new read-only fields `ST_ON_STAIRS`, `ST_AMULET`, `ST_HUN
 
 Done later: per-item actions in the inventory. A tapped line offers the item's actions; one sends Space (Rogue's lists take only Space), the command, and answers the item prompt with the letter when it comes.
 
+Done in the December 2026 audit: the engine now says what it is waiting for (`port/rogue-archive.c`), so contexts no longer depend on the text on the screen, and its questions, lists and options are dialogs. An item's actions come from its class (a slime-mold is food, whatever it is called). Rest, Run and a throw down a line of sight have buttons; Eat needs food in the pack; the game is kept when the page goes away. The table of docks is in [mobile-play.md](mobile-play.md).
+
 ## Brogue CE
 
 Done (November 2026): all of the list below. Read-only `ST_*` fields for danger, rethrow, food letter and playback; danger and quiet docks; Long search; Go ↓/↑; playback dock; touch commands in the key coverage.
@@ -36,6 +38,12 @@ Done (November 2026): all of the list below. Read-only `ST_*` fields for danger,
 - **Recording playback** (`ST_PLAYBACK` already parsed, unused): Pause, slower/faster, seek, levels, omniscience.
 - Labels from prompt text: "Throw" vs "Zap" on the targeting dock.
 - Add touch commands to the key-coverage check, as the other ports do.
+
+Added December 2026, all from the engine's own state (`port/rogue-archive-screens.c`):
+
+- Every wait has its own controls: help, discoveries, feats and the message archive no longer show the map buttons; a scroll that insists on an item has no Back; questions name their answers and highlight the safe one.
+- Menus, questions, pages and the end of a game are dialogs on phones (Menus: *Large on phones*).
+- On the map: status effects beside the health bar; the stairs only when known, up with the Amulet; Search or Rest instead of Explore when Brogue would refuse (dark, confused, trapped) or has nothing to explore; Long search when no way on is known; Free ⟨captive⟩; Use key; Throw a harmful potion; Swap back to the last weapon by name.
 
 ## Dungeon Crawl Stone Soup
 
@@ -60,6 +68,21 @@ Done (November 2026): the list below. The keysets are followed by sending map co
 - **Docks:** exploring (context lead · Stealth toggle · Rest · Pack · Look · More; a door adjacent turns Rest into Door `/`); monster in view (Fire with quiver, else Throw · Sing showing the song · Stealth · Look with Recall `r`); adjacent (Hold · Sing · Throw · Exchange); low health (Quaff · Eat herbs · Stairs if on them).
 - Flasks of oil have no THROWING flag, so "throw at nearest" never throws them: Throw `t` then the flask.
 
+Second audit (December 2026), done. The site took a prompt or a screen from its text, and packs of monster letters could look like a menu; now the engine says when it waits for a map command and what it asks (`port/ask.c`), and its menus, questions and texts open as sheets.
+
+- **Buttons that did nothing useful:** Exchange places, Sing, Quaff and Eat are there only when they can do something; Door ran Sil's alternate action, which bashes: it opens now; a tap on a row of the pack ran whatever command its letter is.
+- **Buttons that were missing:** Eat when hungry; Raise skills (`@` then `i`) when a point can be bought; Open chest, Disarm chest and Search bones (`/` then 5); Throw at the nearest with a throwing weapon; the keys of the character sheet, the monster and object lists, the knowledge browsers, looking around the level and help; Options during creation, the only time Sil's challenge options can be changed.
+- **Said too little:** Accept during creation now says how many points would be left unspent.
+- **Left to the keyboard and the drawn screen on purpose:** the squelch menus and the colour, macro and visual editors.
+
+## Angband
+
+Second audit (December 2026), done: the engine says when it waits for a map command and what it asks (`port/ask.c`), so its menus, questions and texts open as sheets, with whole lists.
+
+- **Buttons that did nothing useful:** Cast while blind, confused or in the dark; Quaff and Read with nothing to drink or read; Throw with nothing made for throwing.
+- **Buttons that were missing:** Eat when hungry; Study with a spell to learn; Open chest; Disarm and Tunnel for what is next to the player; Steal; travel from look mode (Go there, the stairs); All in amounts; the letters a question names; the monsters in view where a symbol is asked for (identify, banish), then Details, Next and Previous for that symbol; pages to close.
+- **Settings:** Angband's own auto-explore and auto-more options, off as Angband has them.
+
 ## HyperRogue
 
 Done (November 2026): the list below (Aim and Inspect through upstream's touch modes, crossbow Fire toggle, Drop, Orbs, Mark, the Orb of Safety hint).
@@ -76,7 +99,7 @@ Done (December 2026): the moments where the site itself lacked a button. Back mi
 
 ## Where the engines don't give enough context
 
-- **Brogue:** the targeting cursor and the pending item verb are local to their functions; only on-screen prompt text tells them apart. No "level explored" flag (message text only). No "last applied item" for "zap again".
+- **Brogue:** the pending verb while aiming (throw or zap) is local to its function; only the prompt text tells them apart. No "last applied item" for "zap again". Since December 2026 the port reports the rest itself through wrappers around Brogue's functions (`rogue-archive-screens.c`): the open menu, question or page, and whether anything is left to explore.
 - **DCSS:** background not sent; why travel or rest stopped (message text only); rune count only on the `}` screen.
 - **Sil-Q:** whether an unidentified potion or herb heals; whether a monster is worth fighting; whether an adjacent door is locked (known to the game, maybe not to the player).
 - **Rogue:** secret doors, unseen monsters, wand charges and item identities are hidden by design.

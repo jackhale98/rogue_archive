@@ -1,0 +1,198 @@
+diff --git a/src/mapgen.cpp b/src/mapgen.cpp
+index eb5b3fd..90ea342 100644
+--- a/src/mapgen.cpp
++++ b/src/mapgen.cpp
+@@ -1103,8 +1103,6 @@ class mapgen_basic_container
+                 } else {
+                     mapgens_to_recalc_.push_back( ptr );
+                 }
+-
+-                ptr->setup();
+             }
+             // Not needed anymore, pointers are now stored in weights_ (or not used at all)
+             mapgens_.clear();
+@@ -1282,13 +1280,9 @@ void calculate_mapgen_weights()   // TODO: rename as it runs jsonfunction setup
+     for( auto &pr : nested_mapgens ) {
+         for( const weighted_object<int, std::shared_ptr<mapgen_function_json_nested>> &ptr :
+              pr.second.funcs() ) {
++            // For its own parameters, which other mapgens' finalizing reads.
+             ptr.obj->setup();
+-            inp_mngr.pump_events();
+-        }
+-    }
+-    for( auto &pr : update_mapgens ) {
+-        for( const auto &ptr : pr.second.funcs() ) {
+-            ptr->setup();
++            ptr.obj->release();
+             inp_mngr.pump_events();
+         }
+     }
+@@ -1552,11 +1546,44 @@ mapgen_function_json_base::mapgen_function_json_base(
+ {
+ }
+ 
++// Mapgens set up for use, oldest first (see mapgen_function_json_base::use).
++static std::list<mapgen_function_json_base *> mapgens_in_memory;
++static int mapgen_use_depth = 0;
++static constexpr size_t mapgens_kept = 64;
++
+ mapgen_function_json_base::~mapgen_function_json_base()
+ {
++    mapgens_in_memory.remove( this );
+     jsobj.allow_omitted_members();
+ }
+ 
++void mapgen_function_json_base::release_setup()
++{
++    objects.clear();
++    std::vector<jmapgen_setmap>().swap( setmap_points );
++    is_ready = false;
++}
++
++mapgen_function_json_base::use::use( const mapgen_function_json_base &f )
++{
++    mapgen_use_depth++;
++    if( !f.is_ready ) {
++        mapgen_function_json_base &self = const_cast<mapgen_function_json_base &>( f );
++        self.setup_common();
++        mapgens_in_memory.push_back( &self );
++    }
++}
++
++mapgen_function_json_base::use::~use()
++{
++    if( --mapgen_use_depth == 0 ) {
++        while( mapgens_in_memory.size() > mapgens_kept ) {
++            mapgens_in_memory.front()->release_setup();
++            mapgens_in_memory.pop_front();
++        }
++    }
++}
++
+ mapgen_function_json::mapgen_function_json( JsonObject &&jsobj,
+         dbl_or_var w, const std::string &context, const point_rel_omt &grid_offset,
+         const point_rel_omt &grid_total )
+@@ -1772,7 +1799,10 @@ void mapgen_function_json_base::setup_setmap( const JsonArray &parray )
+ 
+ void mapgen_function_json_base::finalize_parameters_common()
+ {
++    setup_common();
+     objects.merge_parameters_into( parameters, context_ );
++    parameters_final = true;
++    release_setup();
+ }
+ 
+ mapgen_arguments mapgen_function_json_base::get_args(
+@@ -5218,6 +5248,11 @@ void mapgen_function_json_nested::setup()
+     setup_common();
+ }
+ 
++void mapgen_function_json_nested::release()
++{
++    release_setup();
++}
++
+ void update_mapgen_function_json::setup()
+ {
+     setup_common();
+@@ -5319,7 +5354,9 @@ bool mapgen_function_json_base::setup_common( const JsonObject &jo )
+         return false;
+     }
+ 
+-    parameters = palette.get_parameters();
++    if( !parameters_final ) {
++        parameters = palette.get_parameters();
++    }
+ 
+     for( int c = m_offset.y(); c < expected_dim.y(); c++ ) {
+         const std::string row = default_rows ? default_row : parray.get_string( c );
+@@ -5511,6 +5548,7 @@ void mapgen_function_json_base::check_common() const
+ void mapgen_function_json_base::add_placement_coords_to( std::unordered_set<point_rel_ms> &result )
+ const
+ {
++    const use using_this( *this );
+     objects.add_placement_coords_to( result );
+ }
+ 
+@@ -5972,6 +6010,7 @@ ret_val<void> jmapgen_setmap::has_vehicle_collision( const mapgendata &dat,
+ ret_val<void> mapgen_function_json_base::has_vehicle_collision(
+     const mapgendata &dat, const tripoint_rel_ms &offset ) const
+ {
++    const use using_this( *this );
+     for( const jmapgen_setmap &elem : setmap_points ) {
+         const ret_val<void> has_vehicle_collision = elem.has_vehicle_collision( dat, offset );
+         if( !has_vehicle_collision.success() ) {
+@@ -6027,6 +6066,7 @@ static ret_val<void> apply_mapgen_in_phases(
+  */
+ void mapgen_function_json::generate( mapgendata &md )
+ {
++    const use using_this( *this );
+     map *const m = &md.m;
+     const oter_t &ter = *md.terrain_type();
+ 
+@@ -6111,6 +6151,7 @@ mapgen_parameters mapgen_function_json::get_mapgen_params( mapgen_parameter_scop
+ void mapgen_function_json_nested::nest( const mapgendata &md, const tripoint_rel_ms &offset,
+                                         const std::string &outer_context ) const
+ {
++    const use using_this( *this );
+     // TODO: Make rotation work for submaps, then pass this value into elem & objects apply.
+     //int chosen_rotation = rotation.get() % 4;
+ 
+@@ -8695,6 +8736,7 @@ ret_val<void> update_mapgen_function_json::update_map( const mapgendata &md,
+         const tripoint_rel_ms &offset,
+         const bool verify ) const
+ {
++    const use using_this( *this );
+     mapgendata md_with_params( md, get_args( md, mapgen_parameter_scope::omt ), flags_ );
+ 
+     rotation_guard rot( md_with_params );
+diff --git a/src/mapgen.h b/src/mapgen.h
+index 11203f9..ed01c38 100644
+--- a/src/mapgen.h
++++ b/src/mapgen.h
+@@ -398,6 +398,9 @@ struct jmapgen_objects {
+         void load_objects( const JsonObject &jsi, const std::string &member_name,
+                            const std::string &context );
+ 
++        void clear() {
++            std::vector<jmapgen_obj>().swap( objects );
++        }
+         void finalize();
+         void check( const std::string &context, const mapgen_parameters & ) const;
+ 
+@@ -450,6 +453,19 @@ class mapgen_function_json_base
+ 
+         void setup_common();
+         bool setup_common( const JsonObject &jo );
++        // Drops what setup_common() built (it is built again from the JSON when
++        // the mapgen is next used), keeping the finalized parameters.
++        void release_setup();
++        // While one exists, the mapgens it (and those nested in it) used stay
++        // set up; when the outermost ends, all but the latest few are released.
++        class use
++        {
++            public:
++                explicit use( const mapgen_function_json_base &f );
++                ~use();
++                use( const use & ) = delete;
++                use &operator=( const use & ) = delete;
++        };
+         void setup_setmap( const JsonArray &parray );
+         // Returns true if the mapgen qualifies at this point already
+         virtual bool setup_internal( const JsonObject &jo ) = 0;
+@@ -463,6 +479,7 @@ class mapgen_function_json_base
+         std::string context_;
+         enum_bitset<jmapgen_flags> flags_;
+         bool is_ready;
++        bool parameters_final = false;
+ 
+         point_rel_ms mapgensize;
+         tripoint_rel_ms m_offset;
+@@ -529,6 +546,7 @@ class mapgen_function_json_nested : public mapgen_function_json_base
+ {
+     public:
+         void setup();
++        void release();
+         void finalize_parameters();
+         void check() const;
+         mapgen_function_json_nested( JsonObject &&jsobj, const std::string &context );

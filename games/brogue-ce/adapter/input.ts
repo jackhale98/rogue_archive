@@ -6,7 +6,7 @@
  * commands are just named shortcuts for those same keys.
  */
 import type { GameCommandDescriptor, GameInput, TouchControlLayout } from '@rogue-archive/game-api';
-import { EventType, Key } from './constants.ts';
+import { EventType, Key, MAP_ORIGIN_X, MAP_ORIGIN_Y } from './constants.ts';
 import type { BrogueEventTuple } from './protocol.ts';
 
 const SPECIAL_KEYS: Record<string, number> = {
@@ -25,6 +25,17 @@ const SPECIAL_KEYS: Record<string, number> = {
 
 function keystroke(code: number, ctrl: boolean, shift: boolean): BrogueEventTuple {
   return [EventType.KEYSTROKE, code, 0, ctrl ? 1 : 0, shift ? 1 : 0];
+}
+
+/** The pointer moving to a cell of the screen and clicking it. */
+export function click(x: number, y: number): BrogueEventTuple[] {
+  return [EventType.MOUSE_ENTERED_CELL, EventType.MOUSE_DOWN, EventType.MOUSE_UP].map((type) => [
+    type,
+    x,
+    y,
+    0,
+    0,
+  ]);
 }
 
 /** Converts a normalized key input to a Brogue keystroke, or null if Brogue has no use for it. */
@@ -164,6 +175,25 @@ export const BROGUE_COMMANDS: readonly BrogueCommand[] = [
     keyCode: k('a'),
     category: 'Items',
     description: 'Apply (a) the first food in your pack.',
+  },
+  {
+    // Adapter command: Throw, then the potion's letter (from the map's situation).
+    id: 'throw-harmful',
+    label: 'Throw harmful potion',
+    shortLabel: 'Throw potion',
+    shortcut: 't',
+    keyCode: k('t'),
+    category: 'Items',
+    description: 'Throw (t) the first potion known to be harmful.',
+  },
+  {
+    // Adapter command: a click on the place the key is for, which walks there (from the map's situation).
+    id: 'use-key',
+    label: 'Take the key to its lock',
+    shortLabel: 'Use key',
+    keyCode: -1,
+    category: 'Travel',
+    description: 'Walk to the door or cage the key you carry opens.',
   },
   { id: 'relabel', label: 'Relabel item', shortcut: 'R', keyCode: k('R'), category: 'Items' },
   { id: 'call', label: 'Call (name) item', shortcut: 'c', keyCode: k('c'), category: 'Items' },
@@ -330,7 +360,7 @@ export const BROGUE_COMMANDS: readonly BrogueCommand[] = [
 const COMMANDS_BY_ID = new Map(BROGUE_COMMANDS.map((command) => [command.id, command]));
 
 /** Commands handled by the adapter itself rather than sent as one key. */
-export const ADAPTER_COMMANDS = new Set(['shift', 'eat']);
+export const ADAPTER_COMMANDS = new Set(['shift', 'eat', 'throw-harmful', 'use-key']);
 
 export function commandToBrogue(commandId: string, shift = false): BrogueEventTuple | null {
   const command = COMMANDS_BY_ID.get(commandId);
@@ -340,16 +370,20 @@ export function commandToBrogue(commandId: string, shift = false): BrogueEventTu
 
 /**
  * The keystrokes a command sends. Eat is Apply (a) followed by the food's
- * inventory letter, exactly what a player types; without a known letter it
- * opens Brogue's "Apply what?" menu.
+ * inventory letter, exactly what a player types, and throwing a harmful potion
+ * is Throw (t) with its letter; without a known letter Brogue's own question
+ * ("Apply what?") opens. Using a key is a click on its lock, which walks there.
  */
-export function commandEvents(commandId: string, foodLetter: string | null = null): BrogueEventTuple[] {
-  if (commandId === 'eat') {
-    const apply = keystroke(k('a'), false, false);
-    return foodLetter ? [apply, keystroke(k(foodLetter), false, false)] : [apply];
-  }
+export function commandEvents(
+  commandId: string,
+  now: { food?: string | null; harmful?: string | null; lock?: { x: number; y: number } | null } = {},
+): BrogueEventTuple[] {
+  if (commandId === 'use-key')
+    return now.lock ? click(now.lock.x + MAP_ORIGIN_X, now.lock.y + MAP_ORIGIN_Y) : [];
   const event = commandToBrogue(commandId);
-  return event ? [event] : [];
+  if (!event) return [];
+  const letter = commandId === 'eat' ? now.food : commandId === 'throw-harmful' ? now.harmful : undefined;
+  return letter ? [event, keystroke(k(letter), false, false)] : [event];
 }
 
 /** Commands not offered in the palette while playing: playback keys move the hero on the map. */
@@ -369,7 +403,10 @@ export const BROGUE_TOUCH_LAYOUT: TouchControlLayout = {
   },
   actions: ['explore', 'search', 'inventory', 'descend', 'auto-rest', 'acknowledge', 'cancel', 'confirm'],
   palette: BROGUE_COMMANDS.filter(
-    (command) => !PALETTE_EXCLUDED.has(command.category ?? '') && command.id !== 'rest-100',
+    (command) =>
+      !PALETTE_EXCLUDED.has(command.category ?? '') &&
+      command.id !== 'rest-100' &&
+      !['throw-harmful', 'use-key'].includes(command.id),
   ).map((command) => command.id),
 };
 

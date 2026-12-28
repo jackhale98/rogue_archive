@@ -3,19 +3,23 @@
  * Rogue Archive adapter for Cataclysm: Dark Days Ahead.
  *
  * Upstream's own web build (make NATIVE=emscripten) runs on the page: SDL 2
- * draws into a canvas with WebGL, and the game's blocking loop yields to the
- * browser through Asyncify. The adapter downloads and verifies the runtime
- * and the game data, gives the game a canvas sized to the area the shell
- * leaves free, feeds it keys (synthetic key events on a private element SDL
- * listens to, so the shell decides what reaches the game), and reads a
- * read-only snapshot (port/rogue-archive-web.cpp): the keybinding context the
- * game waits in, the player's position, the screen as text, the messages.
+ * draws into a canvas with WebGL, and the browser suspends the game's blocking
+ * loop while it waits (JSPI, JavaScript Promise Integration). The adapter
+ * downloads and verifies the runtime and the game data, gives the game a
+ * canvas, feeds it keys (synthetic key events on a private element SDL
+ * listens to, so the shell decides what reaches the game), and reads what the
+ * port reports: the state of the game (port/rogue-archive-web.cpp) and what it
+ * asks the player for (port/rogue-archive-ui.cpp). From the latter come the
+ * sheets that show the game's menus and questions on a phone (ui.ts), and
+ * the buttons there (input.ts). view.ts places the canvas on a phone's screen,
+ * hud.ts shows what is then off it.
  *
  * Saves: upstream's web build mounts the game's user directory
  * (/home/web_user/.cataclysm-dda: config, worlds, saves) on IndexedDB itself
- * and writes it back after the game writes files. The adapter also syncs it
- * when the page is hidden or left. A game continues from where it was last
- * saved (Save and quit, S), as on the desktop.
+ * and writes it back after the game writes files. When the page is hidden the
+ * game saves, as upstream's Android build does in the background, and the
+ * adapter stores the files at once: a phone may close a hidden page. A game
+ * continues from where it was last saved.
  */
 import {
   GAME_API_VERSION,
@@ -30,8 +34,14 @@ import {
   type Presentation,
   type RuntimeFile,
   type SaveFile,
+  type GameSheet,
+  type GameSheetAnswer,
+  SHEET_SETTING,
+  wantsSheets,
 } from '@rogue-archive/game-api';
+import { Hud } from './hud.ts';
 import {
+  ALSO,
   CDDA_COMMANDS,
   CDDA_TOUCH_LAYOUT,
   controlsFor,
@@ -42,6 +52,24 @@ import {
   type KeyStroke,
 } from './input.ts';
 import { detectContext, parseState, type CddaState } from './state.ts';
+import {
+  ALL_COMMANDS,
+  CHOOSE,
+  commandsSheet,
+  DO,
+  engineAnswer,
+  parseUi,
+  runsOf,
+  sheetFor,
+  TAB,
+  tabSheet,
+  stripTags,
+  type CddaUi,
+} from './ui.ts';
+import { canvasSize, DESCRIBED, describedText, place, shownFor, type Area, type Shown } from './view.ts';
+import { attachGestures } from '@rogue-archive/term-view';
+
+export { stripTags };
 
 const GAME_ID = 'cataclysm-dda';
 /** Upstream's user directory on the web (USE_HOME_DIR; main.cpp mount_idbfs). */
@@ -50,11 +78,19 @@ const HOME = '/home/web_user/.cataclysm-dda';
 const KEY_ELEMENT_ID = 'ra-cdda-keys';
 const POLL_MS = 200;
 const LOG_LINES = 200;
-/** The game's smallest terminal (80x24 cells of 8x16 px, game_constants.h): smaller areas show part of it. */
-const MIN_WIDTH = 640;
-const MIN_HEIGHT = 384;
+/** Messages shown over the map on a phone. */
+const HUD_MESSAGES = 3;
+/** At most one look at the game this often while it waits again and again. */
+const LOOK_MS = 40;
+/** The game counts as busy after this long without waiting for the player. */
+const BUSY_MS = 700;
+const OWN_SHEET = 'cdda:own';
+/** Height of the shell's tools over the game on a phone, with their margins (CSS px). */
+const TOOLS = 52;
 
 interface CddaModule {
+  /** Runs main(); resolves only when the game exits. */
+  callMain(args: string[]): Promise<unknown>;
   FS: {
     readdir(path: string): string[];
     stat(path: string): { mode: number; mtime: Date | number };
@@ -68,10 +104,27 @@ interface CddaModule {
   ENV: Record<string, string>;
   UTF8ToString(ptr: number): string;
   _ra_state(): number;
+  _ra_heap_used(): number;
   _ra_screen_text(): number;
   _ra_messages(count: number): number;
   _ra_message_count(): number;
   _ra_stop(): void;
+  _ra_ui(): number;
+  _ra_hud(): number;
+  _ra_save(): number;
+  _ra_saving(): number;
+  _ra_answer_choice(screen: number, index: number): number;
+  _ra_answer_count(screen: number, index: number, count: number): number;
+  ccall(name: string, returns: string, types: string[], args: unknown[]): unknown;
+  // port/library-page.js
+  /** Ends the game's sleep between two looks for input. */
+  raWake(): void;
+  /** No sleep at all, while the page is being hidden. */
+  raHurry?: boolean;
+  /** Removes SDL's listeners from the window and document. */
+  raRelease(): void;
+  /** Takes SDL's resize listener off the window. */
+  raResizer(): ((event: Event) => void) | null;
 }
 
 type ModuleFactory = (options: Record<string, unknown>) => Promise<CddaModule>;
@@ -85,6 +138,10 @@ export interface CddaDebugState {
   waiting: boolean;
   player: CddaState['player'] | null;
   state: CddaState | null;
+  /** What the game asks the player for (ui.ts). */
+  ui: CddaUi | null;
+  /** The part of the screen a phone shows. */
+  shown: Shown;
   /** The screen as text (curses windows, with ImGui windows' text over them). */
   screenText(): string;
   rowText(y: number): string;
@@ -92,6 +149,8 @@ export interface CddaDebugState {
   cellToClient(x: number, y: number): { x: number; y: number };
   messages(): string[];
   files(): string[];
+  /** Bytes the game has allocated in it now. */
+  heapBytes(): number;
   /** The module's linear memory in bytes (it never shrinks: its high-water mark). */
   memoryBytes(): number;
 }
@@ -171,17 +230,9 @@ async function gunzip(bytes: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer> {
   return out.buffer;
 }
 
-/** Text without the game's colour tags (<color_red>…</color>). */
-export function stripTags(text: string): string {
-  return text
-    .replace(/<\/?color[^>]*>/g, '')
-    .replace(/<\/?(?:good|bad|info|neutral|warning|stat|header)>/g, '');
-}
-
 /**
- * Records the listeners the game adds to window and document while it starts
- * (SDL's focus, resize, mouse-up, visibility, unload), so leaving the game
- * can remove them.
+ * Records the listeners the glue adds to window and document while it loads,
+ * so leaving the game can remove them (SDL's own: raRelease).
  */
 class ListenerTracker {
   readonly #added: {
@@ -254,11 +305,14 @@ class CataclysmAdapter implements GameAdapter {
       ],
       default: 'tiles',
       appliesOn: 'next-launch',
+      lowMemory: 'text',
     },
+    SHEET_SETTING,
   ];
   #display = 'tiles';
+  #menus: string | number = SHEET_SETTING.default ?? 'auto';
   readonly resumeHint =
-    'As in Cataclysm itself, a game continues from its last save: save and quit (S, or Save and leave here) before you go. Worlds, characters and options stay in this browser.';
+    'A game continues from its last save. Cataclysm saves now and then as you play, when you leave with Save and leave, and when you switch to another app or tab. Worlds, characters and options stay in this browser.';
   readonly debug: CddaDebugState;
 
   #host: GameHost | null = null;
@@ -270,11 +324,35 @@ class CataclysmAdapter implements GameAdapter {
   /** SDL listens for keys here (not on the page): the shell decides what reaches the game. */
   readonly #keyTarget = document.createElement('div');
   readonly #listeners = new ListenerTracker();
+  #sdlResize: ((event: Event) => void) | null = null;
+  #hud: Hud | null = null;
+  #gestures: HTMLDivElement | null = null;
+  #detachGestures: (() => void) | null = null;
+  /** The canvas's own size and where it is on the page. */
+  #size: { width: number; height: number } | undefined;
+  #shown: Shown = 'all';
+  #zoom = 1;
+  #pan = { x: 0, y: 0 };
+  /** A phone: the player asked for the sidebar. */
+  #sidebar = false;
+  #wheel = 0;
+  #ui: CddaUi | null = null;
+  #uiJson = '';
+  #sheetJson = 'null';
+  /** The page's own sheet: the commands of this screen, or a tab of the main menu (its number). */
+  #own: 'commands' | number | null = null;
+  #looked = 0;
+  #look: ReturnType<typeof setTimeout> | undefined;
+  /** Since when the game has not waited for the player. */
+  #busySince = 0;
+  #saved: (() => void) | null = null;
   #presentation: Presentation = { compact: false, insets: { top: 0, right: 0, bottom: 0, left: 0 } };
   #resizeObserver: ResizeObserver | null = null;
   #resizeFrame = 0;
   /** The canvas size SDL was last told about. */
   #sizeSent = '';
+  /** SDL measures its canvas as it makes the window: scaled only after that. */
+  #started = false;
   #poll: ReturnType<typeof setInterval> | undefined;
   #context: CddaContext | null = null;
   #layoutSignature = '';
@@ -291,11 +369,14 @@ class CataclysmAdapter implements GameAdapter {
       waiting: false,
       player: null,
       state: null,
+      ui: null,
+      shown: 'all',
       screenText: () => this.#screenText(),
       rowText: (y: number) => this.#screenText().split('\n')[y] ?? '',
       cellToClient: (x: number, y: number) => this.#cellToClient(x, y),
       messages: () => this.#readLog().map((entry) => entry.runs.map((run) => run.text).join('')),
       files: () => this.#listFiles().map((file) => file.path),
+      heapBytes: () => this.#module?._ra_heap_used() ?? 0,
       memoryBytes: () => this.#memory?.buffer.byteLength ?? 0,
     };
   }
@@ -303,7 +384,16 @@ class CataclysmAdapter implements GameAdapter {
   async initialize(host: GameHost, options: InitializeOptions): Promise<void> {
     this.#host = host;
     const { runtime, runtimeBaseUrl, signal } = options;
+    // Before downloading 54 MB: without JSPI the module cannot even start.
+    if (typeof WebAssembly === 'undefined' || !('Suspending' in WebAssembly))
+      throw Object.assign(
+        new Error(
+          'Cataclysm needs a newer browser: Safari 27 (iOS 27, iPadOS 27 or macOS), Chrome or Edge 137, or Firefox 153.',
+        ),
+        { kind: 'unsupported', action: 'Update your browser or your device, then try again.' },
+      );
     this.#display = options.settings.display === 'text' ? 'text' : 'tiles';
+    this.#menus = String(options.settings[SHEET_SETTING.key] ?? SHEET_SETTING.default ?? 'auto');
     signal.addEventListener('abort', () => void this.shutdown(), { once: true });
 
     const files = [
@@ -394,6 +484,7 @@ class CataclysmAdapter implements GameAdapter {
           },
           print: (text: string) => host.logger.debug(text),
           printErr: (text: string) => host.logger.debug(text),
+          raWaiting: () => this.#waiting(),
           onAbort: (what: unknown) => {
             if (this.#stopped) return;
             const error = Object.assign(new Error(`Cataclysm stopped unexpectedly: ${String(what)}`), {
@@ -419,6 +510,17 @@ class CataclysmAdapter implements GameAdapter {
       this.#listeners.stop();
     }
     if (signal.aborted) return;
+    // main() runs for the whole session: it suspends while it waits for input
+    // and never returns, so nothing waits for it here except a failure.
+    this.#module.callMain([]).catch((error: unknown) => {
+      if (this.#stopped) return;
+      const fatal = Object.assign(new Error(`Cataclysm stopped unexpectedly: ${String(error)}`), {
+        kind: /memory/i.test(String(error)) ? 'out-of-memory' : 'crash',
+      });
+      this.#aborted = true;
+      failed(fatal);
+      this.#fatal(fatal);
+    });
     // The game loads its data before showing the main menu (tens of seconds).
     const ticker = setInterval(
       () =>
@@ -447,6 +549,10 @@ class CataclysmAdapter implements GameAdapter {
     }
     if (signal.aborted || this.#stopped) return;
     host.logger.info(`Cataclysm: DDA ready after ${elapsed()} s`);
+    // From here on the page alone tells SDL about its canvas's size.
+    this.#sdlResize = this.#module.raResizer();
+    this.#started = true;
+    this.#scheduleResize();
     host.emit({ type: 'status', status: { stage: 'ready' } });
   }
 
@@ -460,13 +566,14 @@ class CataclysmAdapter implements GameAdapter {
     root.className = 'cdda-root';
     root.style.cssText =
       'position:absolute;inset:0;overflow:hidden;background:#000;touch-action:none;user-select:none;-webkit-user-select:none';
-    // SDL sets the canvas's size from its CSS size when the window resizes;
-    // the page decides the CSS size.
+    // SDL sets the canvas's size from its CSS size when it is told of a
+    // resize; the page decides the CSS size, and on a phone scales it.
     const style = document.createElement('style');
     style.textContent =
-      '.cdda-root>canvas.cdda-canvas{position:absolute;display:block;outline:none;left:0;' +
-      'top:var(--cdda-top,0px);width:var(--cdda-width,100%)!important;height:var(--cdda-height,100%)!important;' +
+      '.cdda-root>canvas.cdda-canvas{position:absolute;display:block;outline:none;left:0;top:0;' +
+      'transform-origin:0 0;width:var(--cdda-width,100%)!important;height:var(--cdda-height,100%)!important;' +
       'image-rendering:pixelated}' +
+      '.cdda-gestures{position:absolute;inset:0;touch-action:none}.cdda-gestures[hidden]{display:none}' +
       `#${KEY_ELEMENT_ID}{position:absolute;width:0;height:0;overflow:hidden}`;
     const canvas = document.createElement('canvas');
     canvas.id = 'canvas';
@@ -476,49 +583,161 @@ class CataclysmAdapter implements GameAdapter {
     canvas.setAttribute('aria-label', 'Cataclysm: Dark Days Ahead game screen');
     canvas.addEventListener('contextmenu', (event) => event.preventDefault());
     this.#keyTarget.id = KEY_ELEMENT_ID;
-    root.append(style, canvas, this.#keyTarget);
+    // Fingers: over the canvas, so SDL does not see them as well.
+    const gestures = document.createElement('div');
+    gestures.className = 'cdda-gestures';
+    gestures.hidden = true;
+    this.#detachGestures = attachGestures(gestures, {
+      tap: (x, y) => this.#click(x, y, 0),
+      longPress: (x, y) => this.#click(x, y, 2),
+      pan: (dx, dy) => this.#drag(dx, dy),
+      pinch: (scale) => {
+        this.#zoom = Math.min(4, Math.max(1, this.#zoom * scale));
+        this.#place();
+      },
+    });
+    const hud = new Hud({
+      toggle: () => {
+        this.#sidebar = !this.#sidebar;
+        this.#resetView();
+        this.#update();
+      },
+    });
+    root.append(style, hud.style, canvas, gestures, hud.status, hud.messages, this.#keyTarget);
     mount.append(root);
     this.#root = root;
     this.#canvas = canvas;
+    this.#gestures = gestures;
+    this.#hud = hud;
     this.#resizeObserver = new ResizeObserver(() => this.#scheduleResize());
     this.#resizeObserver.observe(root);
   }
 
-  /** Places the canvas in the area the shell leaves free (at least the game's smallest terminal). */
+  /** The part of the page the shell leaves free; a whole screen also starts below the shell's tools. */
+  #area(shown: Shown): Area {
+    const root = this.#root!;
+    const { insets, compact, topRightReserve } = this.#presentation;
+    const { right, bottom, left } = compact ? insets : { right: 0, bottom: 0, left: 0 };
+    const top = (compact ? insets.top : 0) + (compact && topRightReserve && shown === 'all' ? TOOLS : 0);
+    return {
+      x: left,
+      y: top,
+      width: Math.max(1, root.clientWidth - left - right),
+      height: Math.max(1, root.clientHeight - top - bottom),
+    };
+  }
+
+  /** Sizes the canvas for that area (at least the game's smallest terminal). */
   #layout(): void {
     const root = this.#root;
     if (!root) return;
-    const { insets, compact } = this.#presentation;
-    const top = compact ? insets.top : 0;
-    const bottom = compact ? insets.bottom : 0;
-    const width = Math.max(MIN_WIDTH, root.clientWidth);
-    const height = Math.max(MIN_HEIGHT, root.clientHeight - top - bottom);
-    root.style.setProperty('--cdda-top', `${top}px`);
-    root.style.setProperty('--cdda-width', `${width}px`);
-    root.style.setProperty('--cdda-height', `${height}px`);
+    this.#size = canvasSize(this.#area('all'), this.#size);
+    root.style.setProperty('--cdda-width', `${this.#size.width}px`);
+    root.style.setProperty('--cdda-height', `${this.#size.height}px`);
+    if (this.#gestures) this.#gestures.hidden = !this.#presentation.compact;
+    this.#place();
+  }
+
+  /** Puts it on the page: the map, the sidebar or all of it, as the fingers left it. */
+  #place(): void {
+    const canvas = this.#canvas;
+    const size = this.#size;
+    if (!canvas || !size || !this.#root) return;
+    const { sidebar, cellW } = this.debug.state ?? {};
+    const shown = this.#started ? this.#shown : 'all';
+    const area = this.#area(shown);
+    const at = place(
+      area,
+      size,
+      shown,
+      sidebar && cellW ? { left: sidebar[0], right: sidebar[1], cell: cellW } : null,
+      this.#zoom,
+      this.#pan,
+    );
+    this.#pan = at.pan;
+    canvas.style.transform = this.#started
+      ? `translate(${at.x}px, ${at.y}px) scale(${at.scale})`
+      : `translate(${area.x}px, ${area.y}px)`;
+    const { compact, topRightReserve = 0 } = this.#presentation;
+    if (this.#hud && compact) {
+      const { status, messages } = this.#hud;
+      status.style.left = messages.style.left = `${area.x + 8}px`;
+      status.style.top = `${area.y + 8}px`;
+      status.style.maxWidth = `${Math.max(140, area.width - topRightReserve - 24)}px`;
+      messages.style.width = `${area.width - 16}px`;
+      messages.style.bottom = `${this.#root.clientHeight - area.y - area.height + 4}px`;
+    }
+  }
+
+  #resetView(): void {
+    this.#zoom = 1;
+    this.#pan = { x: 0, y: 0 };
+    this.#wheel = 0;
+  }
+
+  /** A finger drags the canvas; where all of it is in view, it scrolls the game's list. */
+  #drag(dx: number, dy: number): void {
+    const dpr = window.devicePixelRatio || 1;
+    const before = this.#pan.y;
+    this.#pan = { x: this.#pan.x + dx / dpr, y: this.#pan.y + dy / dpr };
+    this.#place();
+    if (this.#shown !== 'all' || this.#pan.y !== before) return;
+    this.#wheel += dy / dpr;
+    const canvas = this.#canvas;
+    for (; canvas && Math.abs(this.#wheel) >= 24; this.#wheel -= Math.sign(this.#wheel) * 24)
+      canvas.dispatchEvent(
+        new WheelEvent('wheel', { deltaY: -Math.sign(this.#wheel) * 100, cancelable: true }),
+      );
+    this.#module?.raWake();
+  }
+
+  /** A click at a point of the page: tapping (left) and pressing long (right). */
+  #click(clientX: number, clientY: number, button: 0 | 2): void {
+    const canvas = this.#canvas;
+    if (!canvas || !this.#module || this.#stopped) return;
+    const fire = (type: string, buttons: number) =>
+      // SDL listens for the button's release on the document.
+      canvas.dispatchEvent(
+        new MouseEvent(type, { clientX, clientY, button, buttons, bubbles: true, cancelable: true }),
+      );
+    fire('mousemove', 0);
+    fire('mousedown', button ? 2 : 1);
+    fire('mouseup', 0);
+    this.#module.raWake();
   }
 
   #scheduleResize(): void {
     cancelAnimationFrame(this.#resizeFrame);
     this.#resizeFrame = requestAnimationFrame(() => {
       this.#layout();
-      // SDL resizes the game's window (and terminal) on the page's resize
-      // event: only when the size changed, since SDL also sets the canvas's
-      // size then, which clears it even when unchanged, and the game redraws
-      // only when its window size changes.
+      // SDL resizes the game's window (and terminal) when it is told: only
+      // when the size changed, since SDL also sets the canvas's size then,
+      // which clears it even when unchanged, and the game redraws only when
+      // its window size changes. It measures the canvas, so unscaled.
       const canvas = this.#canvas;
-      if (!this.#module || this.#stopped || !canvas) return;
-      const rect = canvas.getBoundingClientRect();
-      const size = `${Math.round(rect.width)}x${Math.round(rect.height)}`;
-      if (size === this.#sizeSent) return;
-      this.#sizeSent = size;
-      window.dispatchEvent(new Event('resize'));
+      const size = this.#size;
+      if (!this.#module || this.#stopped || !this.#started || !canvas || !size) return;
+      const sent = `${size.width}x${size.height}`;
+      if (sent === this.#sizeSent) return;
+      this.#sizeSent = sent;
+      const transform = canvas.style.transform;
+      canvas.style.transform = 'none';
+      this.#sdlResize?.(new Event('resize'));
+      canvas.style.transform = transform;
+      this.#module.raWake();
     });
   }
 
   setPresentation(presentation: Presentation): void {
     this.#presentation = presentation;
     this.#scheduleResize();
+    this.#update();
+  }
+
+  applySetting(key: string, value: string | number): void {
+    if (key !== SHEET_SETTING.key) return;
+    this.#menus = value;
+    this.#update();
   }
 
   // -- Input ---------------------------------------------------------------
@@ -528,6 +747,11 @@ class CataclysmAdapter implements GameAdapter {
     if (input.type === 'key') {
       const stroke = strokeForInput(input);
       if (stroke) this.#press(stroke);
+      this.#module.raWake();
+      return;
+    }
+    if (input.type === 'sheet') {
+      this.#answer(input.sheetId, input.answer);
       return;
     }
     if (input.type === 'text') {
@@ -535,11 +759,91 @@ class CataclysmAdapter implements GameAdapter {
         const stroke = strokeFor(char === '\n' ? 'Enter' : char);
         if (stroke) this.#press(stroke);
       }
+      this.#module.raWake();
       return;
     }
     if (input.type !== 'command') return;
+    if (input.commandId === ALL_COMMANDS) {
+      this.#own = 'commands';
+      this.#showSheet();
+      return;
+    }
+    if (input.commandId.startsWith(TAB)) {
+      this.#own = Number(input.commandId.slice(TAB.length));
+      this.#showSheet();
+      return;
+    }
+    if (input.commandId.startsWith(CHOOSE)) {
+      this.#choose(Number(input.commandId.slice(CHOOSE.length)));
+      return;
+    }
+    if (input.commandId.startsWith(DO)) {
+      this.#act(input.commandId.slice(DO.length));
+      return;
+    }
     const command = findCommand(input.commandId);
-    if (command) for (const stroke of command.keys) this.#press(stroke);
+    if (!command) return;
+    // By the action's name where the game waits for it: the player may have
+    // changed its key. Otherwise its usual key, which a screen may take too.
+    const names = ALSO[command.id] ?? (command.id.startsWith('ra:') ? [] : [command.action]);
+    if (names.some((action) => this.#act(action))) return;
+    for (const stroke of command.keys) this.#press(stroke);
+    this.#module.raWake();
+  }
+
+  /** Has the game take one of its actions, as if its key were pressed. False: not now. */
+  #act(action: string): boolean {
+    const mod = this.#module;
+    if (!mod || this.#stopped || this.#aborted) return false;
+    const taken = !!mod.ccall('ra_answer_action', 'number', ['string'], [action]);
+    if (taken) mod.raWake();
+    return taken;
+  }
+
+  /** Has the game take an entry of the screen it shows. */
+  #choose(index: number): void {
+    const mod = this.#module;
+    const screen = this.#ui?.screen;
+    if (!mod || !screen || this.#stopped || this.#aborted) return;
+    if (mod._ra_answer_choice(screen.id, index)) mod.raWake();
+  }
+
+  #answer(sheetId: string, answer: GameSheetAnswer): void {
+    const mod = this.#module;
+    if (!mod || this.#stopped || this.#aborted) return;
+    if (sheetId === OWN_SHEET) {
+      this.#own = null;
+      if (answer.type === 'item') {
+        if (answer.id.startsWith(CHOOSE)) this.#choose(Number(answer.id.slice(CHOOSE.length)));
+        else this.#act(answer.id);
+      }
+      this.#showSheet();
+      return;
+    }
+    // Meant for a sheet the game has closed since.
+    if (sheetId !== `cdda:${this.#ui?.screen?.id}`) return;
+    if (answer.type === 'action' && answer.id === ALL_COMMANDS) {
+      this.#own = 'commands';
+      this.#showSheet();
+      return;
+    }
+    const call = engineAnswer(this.#ui, answer);
+    if (!call) return;
+    switch (call.call) {
+      case 'action':
+        this.#act(call.action);
+        return;
+      case 'choice':
+        this.#choose(call.index);
+        return;
+      case 'count':
+        mod._ra_answer_count(call.screen, call.index, call.count);
+        break;
+      case 'text':
+        mod.ccall('ra_answer_text', 'number', ['number', 'string'], [call.screen, call.text]);
+        break;
+    }
+    mod.raWake();
   }
 
   /** One key press as a browser would send it: keydown, keypress (characters), keyup. */
@@ -578,16 +882,55 @@ class CataclysmAdapter implements GameAdapter {
     return parseState(mod.UTF8ToString(mod._ra_state()));
   }
 
+  /** The game waits for the player again (called on its own stack: look later). */
+  #waiting(): void {
+    if (this.#saved && !this.#module?._ra_saving()) {
+      if (this.#module) this.#module.raHurry = false;
+      this.#saved();
+    }
+    if (this.#look !== undefined) return;
+    const since = performance.now() - this.#looked;
+    this.#look = setTimeout(
+      () => {
+        this.#look = undefined;
+        this.#update();
+      },
+      Math.max(0, LOOK_MS - since),
+    );
+  }
+
   #update(): void {
     const state = this.#readState();
     if (!state) return;
+    this.#looked = performance.now();
     this.debug.state = state;
     this.debug.inputContext = state.context;
     this.debug.inGame = state.inGame;
     this.debug.mainMenu = state.mainMenu;
     this.debug.waiting = state.waiting;
     this.debug.player = state.player ?? null;
-    const context = detectContext(state);
+    const mod = this.#module!;
+    let context = detectContext(state);
+    if (context === 'busy') {
+      // Between two waits: what was there stays, unless it takes long.
+      this.#busySince ||= performance.now();
+      if (this.#context && performance.now() - this.#busySince < BUSY_MS) context = this.#context;
+    } else this.#busySince = 0;
+    const settled = state.waiting && !state.rawWait;
+    if (settled || context === 'busy') {
+      const json = settled ? mod.UTF8ToString(mod._ra_ui()) : '';
+      if (json !== this.#uiJson) {
+        this.#uiJson = json;
+        this.#ui = this.debug.ui = parseUi(json);
+        this.#own = null;
+        this.#showSheet();
+      }
+    } else if (state.rawWait && this.#ui) {
+      this.#uiJson = '';
+      this.#ui = this.debug.ui = null;
+      this.#showSheet();
+    }
+    this.#updateView(state, context);
     if (context !== this.#context) {
       this.#context = context;
       this.debug.context = context;
@@ -596,13 +939,70 @@ class CataclysmAdapter implements GameAdapter {
         context: { textEntry: context === 'text', mode: context },
       });
     }
-    const layout = controlsFor(context, state.context);
-    const signature = `${context}|${state.context}|${JSON.stringify(layout.actions)}`;
+    const layout = controlsFor(context, state.context, this.#ui);
+    const signature = `${context}|${state.context}|${JSON.stringify([layout.actions, layout.directionPad])}`;
     if (signature !== this.#layoutSignature) {
       this.#layoutSignature = signature;
       this.#host?.emit({ type: 'touch-layout', layout, context });
     }
     this.#updateLog();
+  }
+
+  /** On a phone: what is on the screen for this context, and the status over the map. */
+  #updateView(state: CddaState, context: CddaContext): void {
+    const { compact } = this.#presentation;
+    const hud = this.#hud;
+    if (!hud) return;
+    let shown = this.#shown;
+    if (state.waiting) shown = state.rawWait ? 'all' : shownFor(state.inGame, state.context);
+    if (shown === 'map' && this.#sidebar) shown = 'status';
+    if (shown !== this.#shown) {
+      if (shown === 'all') this.#sidebar = false;
+      this.#shown = this.debug.shown = shown;
+      this.#resetView();
+    }
+    this.#place();
+    // The status and the messages: only where the game's own are off the screen.
+    if (!compact || shown === 'all' || (this.#size && this.#area(shown).width >= this.#size.width)) {
+      hud.hide();
+      return;
+    }
+    const mod = this.#module!;
+    if (context === 'busy') return;
+    hud.setStatus(mod.UTF8ToString(mod._ra_hud()), shown === 'status');
+    hud.setMessages(
+      shown === 'status'
+        ? []
+        : DESCRIBED.has(state.context)
+          ? this.#sidebarText(state)
+          : this.#recentMessages(HUD_MESSAGES).map(([, text]) => text),
+    );
+  }
+
+  /** What the game writes in the sidebar's place (what the cursor is on). */
+  #sidebarText(state: CddaState): string[] {
+    const [left, right] = state.sidebar ?? [0, 0];
+    return describedText(
+      this.#screenText()
+        .split('\n')
+        .map((line) => {
+          const cells = [...line];
+          return (left > right ? cells.slice(0, left) : cells.slice(cells.length - right)).join('');
+        }),
+      state.context === 'TARGET',
+    );
+  }
+
+  #showSheet(): void {
+    let sheet: GameSheet | null = null;
+    const tab = this.#ui?.screen?.tabs?.find(({ i }) => i === this.#own);
+    if (this.#own === 'commands' && this.#ui) sheet = commandsSheet(this.#ui, OWN_SHEET);
+    else if (tab) sheet = tabSheet(tab, OWN_SHEET);
+    else if (wantsSheets(this.#menus, this.#presentation.compact)) sheet = sheetFor(this.#ui);
+    const json = JSON.stringify(sheet);
+    if (json === this.#sheetJson) return;
+    this.#sheetJson = json;
+    this.#host?.emit({ type: 'sheet', sheet });
   }
 
   #screenText(): string {
@@ -624,20 +1024,25 @@ class CataclysmAdapter implements GameAdapter {
     };
   }
 
-  #readLog(): LogEntry[] {
+  #recentMessages(count: number): [string, string][] {
     const mod = this.#module;
     if (!mod || this.#stopped || this.#aborted) return [];
-    let recent: [string, string][];
     try {
-      recent = JSON.parse(mod.UTF8ToString(mod._ra_messages(LOG_LINES))) as [string, string][];
+      return JSON.parse(mod.UTF8ToString(mod._ra_messages(count))) as [string, string][];
     } catch {
       return [];
     }
+  }
+
+  #readLog(): LogEntry[] {
+    const mod = this.#module;
+    const recent = this.#recentMessages(LOG_LINES);
+    if (!mod || !recent.length) return [];
     const base = Math.max(0, mod._ra_message_count() - recent.length);
     return recent.map(([time, text], i) => ({
       id: base + i,
       group: time,
-      runs: [{ text: stripTags(text) }],
+      runs: runsOf(text),
     }));
   }
 
@@ -678,30 +1083,39 @@ class CataclysmAdapter implements GameAdapter {
     };
   }
 
-  /** Save and leave: the game's own Save and quit (S, then yes), back to its main menu. */
+  /**
+   * Save and leave: the game saves where it is, as its own quicksave and
+   * autosave do (every save of Cataclysm's is the whole game, and Save and
+   * quit writes the same one).
+   */
   async exitWith(optionId: string): Promise<void> {
     if (optionId !== 'save') return;
-    const until = async (check: () => boolean, ms: number) => {
-      const end = performance.now() + ms;
-      while (!check()) {
-        if (this.#stopped || this.#aborted) throw new Error('Cataclysm is not running.');
-        if (performance.now() > end) throw new Error('Cataclysm did not save in time.');
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        this.#update();
-      }
-    };
-    // Back out of any menu to the map first.
-    for (let i = 0; i < 6 && this.debug.inputContext !== 'DEFAULTMODE'; i++) {
-      this.#press(strokeFor('Escape')!);
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      this.#update();
-    }
-    if (this.debug.inputContext !== 'DEFAULTMODE') throw new Error('Could not reach the map to save.');
-    this.#press(strokeFor('S')!);
-    await until(() => this.debug.inputContext === 'YESNO', 10_000);
-    this.#press(strokeFor('Y')!);
-    await until(() => this.debug.mainMenu && this.debug.waiting, 120_000);
+    if (!(await this.#save(120_000)))
+      throw new Error('Cataclysm cannot save here. Go back to the map first.');
+    if ((window as unknown as UpstreamWindow).game_unsaved)
+      throw new Error('Cataclysm could not write its save.');
+  }
+
+  /** Has the game save now, and stores the files. False if it cannot at this moment. */
+  async #save(limit: number): Promise<boolean> {
+    const mod = this.#module;
+    if (!mod || this.#stopped || this.#aborted || !mod._ra_save()) return false;
+    await new Promise<void>((resolve, reject) => {
+      const late = setTimeout(() => {
+        mod.raHurry = false;
+        this.#saved = null;
+        reject(new Error('Cataclysm did not save in time.'));
+      }, limit);
+      this.#saved = () => {
+        clearTimeout(late);
+        this.#saved = null;
+        resolve();
+      };
+      mod.raHurry = true;
+      mod.raWake();
+    });
     await this.#sync();
+    return true;
   }
 
   async persist(): Promise<void> {
@@ -709,9 +1123,15 @@ class CataclysmAdapter implements GameAdapter {
     await this.#sync();
   }
 
+  /** Hidden, a phone may close the page: the game saves, as it does on Android. */
   setVisible(visible: boolean): void {
-    if (!visible)
-      void this.persist().catch((error: unknown) => this.#host?.logger.warn('persist failed', error));
+    if (visible) {
+      this.#module?.raWake();
+      return;
+    }
+    void this.#save(20_000)
+      .then((saved) => (saved ? undefined : this.persist()))
+      .catch((error: unknown) => this.#host?.logger.warn('saving failed', error));
   }
 
   #listFiles(): SaveFile[] {
@@ -767,7 +1187,7 @@ class CataclysmAdapter implements GameAdapter {
         action:
           kind === 'out-of-memory'
             ? 'Close other tabs or apps and try again.'
-            : 'Return to the library and launch the game again. Your game continues from its last save.',
+            : 'Go back to the library and start the game again. It continues from its last save.',
       },
     });
   }
@@ -786,8 +1206,9 @@ class CataclysmAdapter implements GameAdapter {
       // Best effort: the game syncs after each write.
     }
     this.#stopped = true;
-    // The game's loop never returns: abort the runtime so its pending
-    // wake-up is ignored (port/rogue-archive-web.cpp ra_stop).
+    // The game's loop never returns: abort the runtime, so that its pending
+    // wake-up is ignored (port/rogue-archive-web.cpp ra_stop); raRelease below
+    // then ends its suspended stack, or its memory would never be freed.
     if (this.#module && !this.#aborted)
       try {
         this.#module._ra_stop();
@@ -795,18 +1216,29 @@ class CataclysmAdapter implements GameAdapter {
         // abort() throws, as intended.
       }
     clearInterval(this.#poll);
+    clearTimeout(this.#look);
+    this.#detachGestures?.();
+    this.#detachGestures = null;
+    this.#module?.raRelease();
     cancelAnimationFrame(this.#resizeFrame);
     this.#resizeObserver?.disconnect();
     this.#listeners.removeAll();
     const gl = this.#canvas?.getContext('webgl2') ?? this.#canvas?.getContext('webgl');
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    this.#root?.replaceChildren();
     this.#root?.remove();
+    // (Emscripten puts a getContext of the module's own on its canvas.)
+    if (this.#canvas) delete (this.#canvas as Partial<HTMLCanvasElement>).getContext;
     const upstream = window as unknown as UpstreamWindow;
     delete upstream.setFsNeedsSync;
     delete upstream.game_unsaved;
-    this.#root = this.#canvas = null;
+    this.#root = this.#canvas = this.#gestures = null;
+    this.#hud = null;
     this.#module = null;
     this.#memory = null;
+    // Anything of the module's kept here would keep all of its memory.
+    this.#sdlResize = null;
+    this.#saved = null;
   }
 }
 

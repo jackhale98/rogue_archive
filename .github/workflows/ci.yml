@@ -60,7 +60,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: games/brogue-ce/dist
-          key: runtime-brogue-ce-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/brogue-ce/upstream.env', 'games/brogue-ce/scripts/**', 'games/brogue-ce/port/**', 'games/brogue-ce/patches/**', 'games/brogue-ce/tests/conformance/**', 'games/brogue-ce/adapter/constants.ts', 'games/brogue-ce/adapter/input.ts', 'games/brogue-ce/adapter/protocol.ts', '!games/brogue-ce/**/*.md') }}
+          key: runtime-brogue-ce-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/brogue-ce/upstream.env', 'games/brogue-ce/scripts/**', 'games/brogue-ce/port/**', 'games/brogue-ce/patches/**', 'games/brogue-ce/tests/conformance/**', 'games/brogue-ce/adapter/constants.ts', 'games/brogue-ce/adapter/input.ts', 'games/brogue-ce/adapter/protocol.ts', 'games/brogue-ce/adapter/screens.ts', '!games/brogue-ce/**/*.md') }}
       - name: Restore DCSS runtime
         id: dcss
         uses: actions/cache/restore@v4
@@ -72,13 +72,13 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: games/sil-q/dist
-          key: runtime-sil-q-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/sil-q/upstream.env', 'games/sil-q/scripts/**', 'games/sil-q/port/**', 'games/sil-q/patches/**', 'games/sil-q/tests/conformance/**', 'games/sil-q/adapter/input.ts', 'games/sil-q/adapter/state.ts', '!games/sil-q/**/*.md') }}
+          key: runtime-sil-q-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/sil-q/upstream.env', 'games/sil-q/scripts/**', 'games/sil-q/port/**', 'games/sil-q/patches/**', 'games/sil-q/tests/conformance/**', 'games/sil-q/adapter/ask.ts', 'games/sil-q/adapter/input.ts', 'games/sil-q/adapter/state.ts', '!games/sil-q/**/*.md') }}
       - name: Restore Rogue runtime
         id: rogue
         uses: actions/cache/restore@v4
         with:
           path: games/rogue/dist
-          key: runtime-rogue-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/rogue/upstream.env', 'games/rogue/scripts/**', 'games/rogue/port/**', 'games/rogue/patches/**', 'games/rogue/tiles/**', 'games/rogue/tests/conformance/**', 'games/rogue/adapter/input.ts', '!games/rogue/**/*.md') }}
+          key: runtime-rogue-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/rogue/upstream.env', 'games/rogue/scripts/**', 'games/rogue/port/**', 'games/rogue/patches/**', 'games/rogue/tiles/**', 'games/rogue/tests/conformance/**', 'games/rogue/adapter/input.ts', 'games/rogue/adapter/screens.ts', '!games/rogue/**/*.md') }}
       - name: Restore HyperRogue runtime
         id: hyperrogue
         uses: actions/cache/restore@v4
@@ -108,7 +108,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: games/cataclysm-dda/dist
-          key: runtime-cataclysm-dda-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/cataclysm-dda/upstream.env', 'games/cataclysm-dda/scripts/**', 'games/cataclysm-dda/port/**', 'games/cataclysm-dda/patches/**', 'games/cataclysm-dda/tests/conformance/**', 'games/cataclysm-dda/adapter/input.ts', '!games/cataclysm-dda/**/*.md') }}
+          key: runtime-cataclysm-dda-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/cataclysm-dda/upstream.env', 'games/cataclysm-dda/scripts/**', 'games/cataclysm-dda/port/**', 'games/cataclysm-dda/patches/**', 'games/cataclysm-dda/tests/conformance/**', 'games/cataclysm-dda/adapter/input.ts', 'games/cataclysm-dda/adapter/ui.ts', '!games/cataclysm-dda/**/*.md') }}
       - name: Cache Emscripten SDK
         if: steps.brogue.outputs.cache-hit != 'true' || steps.dcss.outputs.cache-hit != 'true' || steps.sil.outputs.cache-hit != 'true' || steps.rogue.outputs.cache-hit != 'true' || steps.hyperrogue.outputs.cache-hit != 'true' || steps.nethack.outputs.cache-hit != 'true' || steps.angband.outputs.cache-hit != 'true' || steps.cdda.outputs.cache-hit != 'true' || steps.drl.outputs.cache-hit != 'true'
         uses: actions/cache@v4
@@ -245,7 +245,7 @@ jobs:
           path: |
             ~/.cache/rogue-archive/cataclysm-dda
             !~/.cache/rogue-archive/cataclysm-dda/stage-*
-          key: cataclysm-dda-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'games/cataclysm-dda/upstream.env', 'games/cataclysm-dda/scripts/build.sh', 'games/cataclysm-dda/scripts/ports.sh', 'games/cataclysm-dda/scripts/emcc-*.sh', 'games/cataclysm-dda/port/**') }}
+          key: cataclysm-dda-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'games/cataclysm-dda/upstream.env', 'games/cataclysm-dda/scripts/build.sh', 'games/cataclysm-dda/scripts/ports.sh', 'games/cataclysm-dda/scripts/emcc-*.sh', 'games/cataclysm-dda/patches/**', 'games/cataclysm-dda/port/**') }}
           # Upstream's Makefile rebuilds whatever a changed flag or source affects.
           restore-keys: cataclysm-dda-${{ runner.os }}-
       - name: Build Cataclysm DDA runtime

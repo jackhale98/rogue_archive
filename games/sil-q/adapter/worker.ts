@@ -9,11 +9,18 @@
  * Saves: lib/save (savefiles), lib/apex (high scores) and lib/user (character
  * dumps) are IDBFS mounts with autoPersist, so each file the game closes is in
  * IndexedDB at once. The rest of lib/ is the game data, preloaded read-only.
+ * When the page is hidden, and every minute or so, Sil saves the game itself,
+ * if it waits for a map command (port/main-web.c save_if_asked).
  */
 import type { RuntimeFile, SaveFile } from '@rogue-archive/game-api';
 import type { FromWorker, ToWorker, VerifiedFile } from './protocol.ts';
 
 const LIB = '/sil/lib';
+/**
+ * How much play a page that is closed inside a menu or a prompt (where Sil
+ * can't save) may lose: at a map command, a save older than this is renewed.
+ */
+const AUTOSAVE_MS = 60_000;
 /** Writable directories under lib/, kept in IndexedDB. */
 const PERSISTENT = ['save', 'apex', 'user'];
 
@@ -55,6 +62,15 @@ let pendingFlushes: number[] = [];
 /** Tiles mode: the terrain layer for the next frame (ra_terrain, just before ra_present). */
 let terrain: Uint8Array | undefined;
 let syncChain: Promise<void> = Promise.resolve();
+/** What the game asks on the next screen (port/ask.c). */
+let ask = '';
+/** auto_more to set at the next map command (1 off, 2 on; port/main-web.c ra_option_request). */
+let optionRequest = 0;
+/** The page asked for a save: made at the next map command. */
+let saveWanted = false;
+/** Something was done since the last save, and when that was. */
+let unsaved = false;
+let savedAt = Date.now();
 
 let lastSaves = '';
 
@@ -147,7 +163,8 @@ function reportFatal(error: unknown): void {
     integrity: 'Reload the page to fetch a fresh copy of the game.',
     'out-of-memory': 'Close other tabs or apps and try again.',
     storage: 'Check that site storage is allowed for this page (private browsing can block it).',
-    crash: 'Return to the library and launch the game again. Sil saves when you change level or save.',
+    crash:
+      'Return to the library and launch the game again. Sil saves when you change level, and here at least once a minute.',
   };
   post({
     type: 'error',
@@ -218,18 +235,43 @@ async function init(message: Extract<ToWorker, { type: 'init' }>): Promise<void>
           cells,
           cursor: { x: cx, y: cy, visible: cursor !== 0 },
           state,
+          ask,
           ...(layer ? { terrain: layer } : {}),
         },
         [cells.buffer, state.buffer, ...(layer ? [layer.buffer] : [])],
       );
+      ask = '';
     },
     raTerrain(layer: Uint8Array) {
       terrain = layer;
     },
+    raAsk(json: string) {
+      ask = json;
+    },
+    raSaveRequest(): boolean {
+      const due = unsaved && Date.now() - savedAt > AUTOSAVE_MS;
+      const wanted = (saveWanted && unsaved) || due;
+      saveWanted = false;
+      return wanted;
+    },
+    raSaved(ok: boolean) {
+      // A failed save is tried again after a while, not at every step.
+      savedAt = Date.now();
+      if (ok) unsaved = false;
+      else post({ type: 'log', level: 'warn', text: 'Sil-Q could not save by itself.' });
+    },
+    raOptionRequest(): number {
+      const request = optionRequest;
+      optionRequest = 0;
+      return request;
+    },
     raPollKey(): number {
-      return keys.shift() ?? 0;
+      const key = keys.shift() ?? 0;
+      if (key) unsaved = true;
+      return key;
     },
     raWaitForKey(): Promise<void> {
+      // Not for an option: in a prompt it stays until the next map command.
       if (keys.length > 0 || pendingFlushes.length > 0) return Promise.resolve();
       return new Promise<void>((resolve) => {
         wake = resolve;
@@ -342,7 +384,12 @@ scope.onmessage = (event: MessageEvent<ToWorker>) => {
       keys.push(...message.keys);
       wakeGame();
       break;
+    case 'option':
+      optionRequest = message.value ? 2 : 1;
+      wakeGame();
+      break;
     case 'flush':
+      if (message.save) saveWanted = true;
       if (running) {
         pendingFlushes.push(message.id);
         wakeGame();

@@ -23,6 +23,12 @@ const USER = '/angband/user';
 const HOME = `${USER}/Angband`;
 /** Subdirectories of HOME that saves can be imported into. */
 const DIRS = ['save', 'scores', 'panic', 'archive'];
+/**
+ * How much play a page that is closed inside a menu or a prompt (where
+ * Angband can't save) may lose: at a map command, a save older than this is
+ * renewed.
+ */
+const AUTOSAVE_MS = 60_000;
 
 interface EmscriptenFS {
   mkdir(path: string): void;
@@ -66,6 +72,15 @@ const events: number[] = [];
 let wake: (() => void) | null = null;
 let pendingFlushes: number[] = [];
 let graphicsRequest = -1;
+/** Options to set at the next map command (port/main-web.c ra_option_request). */
+let optionRequests: number[] = [];
+/** The page asked for a save: made at the next map command. */
+let saveWanted = false;
+/** Something was done since the last save, and when that was. */
+let unsaved = false;
+let savedAt = 0;
+/** What the game asks on the next screen (port/ask.c). */
+let ask = '';
 let syncChain: Promise<void> = Promise.resolve();
 let lastSaves = '';
 
@@ -158,7 +173,7 @@ function reportFatal(error: unknown): void {
     'out-of-memory': 'Close other tabs or apps and try again.',
     storage: 'Check that site storage is allowed for this page (private browsing can block it).',
     crash:
-      'Return to the library and launch the game again. Angband saves when you change level and with Ctrl-S.',
+      'Return to the library and launch the game again. Angband saves when you change level, with Ctrl-S, and at least once a minute here.',
   };
   post({
     type: 'error',
@@ -170,6 +185,11 @@ function reportFatal(error: unknown): void {
 async function instantiate(): Promise<void> {
   if (!factory || !wasmBinary || !dataBuffer) return;
   events.length = 0;
+  optionRequests = [];
+  saveWanted = false;
+  unsaved = false;
+  savedAt = Date.now();
+  ask = '';
   const buffer = dataBuffer;
   mod = await factory({
     wasmBinary,
@@ -193,14 +213,45 @@ async function instantiate(): Promise<void> {
       if (state[31] === 1) played = true;
       if (state[0] !== 1) postSaves();
       post(
-        { type: 'frame', cols, rows, cells, tiles, cursor: { x: cx, y: cy, visible: cursor !== 0 }, state },
+        {
+          type: 'frame',
+          cols,
+          rows,
+          cells,
+          tiles,
+          cursor: { x: cx, y: cy, visible: cursor !== 0 },
+          state,
+          ask,
+        },
         [cells.buffer, tiles.buffer, state.buffer],
       );
+      ask = '';
+    },
+    raAsk(json: string) {
+      ask = json;
+    },
+    raSaveRequest(): boolean {
+      const due = unsaved && Date.now() - savedAt > AUTOSAVE_MS;
+      const wanted = (saveWanted && unsaved) || due;
+      saveWanted = false;
+      return wanted;
+    },
+    raSaved(ok: boolean) {
+      // A failed save is tried again after a while, not at every step.
+      savedAt = Date.now();
+      if (ok) unsaved = false;
+      else post({ type: 'log', level: 'warn', text: 'Angband could not save while the page was hidden.' });
+    },
+    raOptionRequest(): number {
+      return optionRequests.shift() ?? 0;
     },
     raPollEvent(): number {
-      return events.shift() ?? 0;
+      const event = events.shift() ?? 0;
+      if (event) unsaved = true;
+      return event;
     },
     raWaitForEvent(): Promise<void> {
+      // Not for an option: in a prompt it stays queued until the next map command.
       if (events.length > 0 || pendingFlushes.length > 0 || graphicsRequest >= 0) return Promise.resolve();
       return new Promise<void>((resolve) => {
         wake = resolve;
@@ -403,7 +454,12 @@ scope.onmessage = (event: MessageEvent<ToWorker>) => {
       graphicsRequest = message.mode;
       wakeGame();
       break;
+    case 'option':
+      optionRequests.push((message.name === 'auto_more' ? 1 : 2) + (message.value ? 16 : 0));
+      wakeGame();
+      break;
     case 'flush':
+      if (message.save) saveWanted = true;
       if (running) {
         pendingFlushes.push(message.id);
         wakeGame();

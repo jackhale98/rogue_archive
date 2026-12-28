@@ -132,6 +132,9 @@ importers:
       '@rogue-archive/game-api':
         specifier: workspace:*
         version: link:../../packages/game-api
+      '@rogue-archive/term-view':
+        specifier: workspace:*
+        version: link:../../packages/term-view
 
   games/dcss:
     dependencies:

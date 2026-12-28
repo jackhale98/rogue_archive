@@ -17,6 +17,8 @@ set -euo pipefail
 GAME_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=upstream.sh
 source "$GAME_DIR/scripts/upstream.sh"
+# shellcheck source=ask-hooks.sh
+source "$GAME_DIR/scripts/ask-hooks.sh"
 RA_CACHE="${ROGUE_ARCHIVE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/rogue-archive}"
 WORK="$RA_CACHE/angband"
 SRC="$WORK/src-$UPSTREAM_COMMIT"
@@ -64,12 +66,15 @@ for source in "${SOURCES[@]}"; do
   object="$NATIVE/${source%.c}.o"
   mkdir -p "$(dirname "$object")"
   objects+=("$object")
-  "$CC" "${NATIVE_CPPFLAGS[@]}" -O2 -w -std=gnu17 -c "$SRC/src/$source" -o "$object" &
+  mapfile -t hooks < <(ask_hook_flags "$source")
+  "$CC" "${NATIVE_CPPFLAGS[@]}" "${hooks[@]}" -O2 -w -std=gnu17 -c "$SRC/src/$source" -o "$object" &
   while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n; done
 done
 "$CC" "${NATIVE_CPPFLAGS[@]}" -O2 -w -std=gnu17 -DRA_REPLAY -c "$GAME_DIR/port/main-web.c" -o "$NATIVE/main-web-replay.o" &
+"$CC" "${NATIVE_CPPFLAGS[@]}" -O2 -w -std=gnu17 -c "$GAME_DIR/port/ask.c" -o "$NATIVE/ask.o" &
 "$CC" -O2 -w -std=gnu17 -c "$GAME_DIR/tests/conformance/replay-platform.c" -o "$NATIVE/replay-platform.o" &
 wait
+objects+=("$NATIVE/ask.o")
 "$CC" "${objects[@]}" "$NATIVE/main-web-replay.o" "$NATIVE/replay-platform.o" -lm -o "$NATIVE/angband"
 
 echo "== 3. Native vs WebAssembly replays"

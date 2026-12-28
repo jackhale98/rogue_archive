@@ -628,6 +628,10 @@
 .play--rails .action-dock__slot--wide .dock-button__label {
   text-align: center;
 }
+/* No room for the key beside the label's longest word: the word matters more. */
+.play--rails .dock-button__key--crowds {
+  display: none;
+}
 
 @media (orientation: portrait) {
   .play--compact .play__dock {
@@ -1284,6 +1288,10 @@ button.sheet-row__main:not([aria-disabled]):active,
   color: var(--text-muted);
   font-size: 0.86rem;
   overflow-wrap: anywhere;
+}
+.sheet-row__detail {
+  /* A game's second line stays one ("level 1 · 1 mana", then what the spell does). */
+  white-space: pre-line;
 }
 .sheet-row__reason {
   color: var(--danger);

@@ -79,7 +79,10 @@ async function click(name: string, within?: ParentNode) {
 }
 const openDialog = () => container.querySelector('dialog[open]');
 async function back() {
+  // (Going back takes as long as it takes on a busy machine.)
+  const gone = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }));
   window.history.back();
+  await gone;
   await flush();
 }
 const hash = () => window.location.hash;
@@ -224,8 +227,8 @@ describe('the menu', () => {
     await shows('would not be in the export');
     expect(exported).toBeNull();
     await click('Export without it');
-    expect(exported).not.toBeNull();
     await shows('Exported 1 file: old.save');
+    expect(exported).not.toBeNull();
   });
 
   it('asks before an import replaces a save, and says so only when it does', async () => {

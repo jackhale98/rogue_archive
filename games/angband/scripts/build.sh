@@ -8,9 +8,10 @@
 #    applies games/angband/patches/*.patch (currently none).
 # 3. Compiles the sources upstream's makefiles list (src/Makefile.src
 #    BASEOBJS: the game, without any display module) and upstream's main.c,
-#    plus port/main-web.c (the browser display module). main.c is compiled
-#    unchanged: USE_GCU with init_gcu/help_gcu renamed makes its "gcu" entry
-#    start our module.
+#    plus port/main-web.c (the browser display module) and port/ask.c (what
+#    the game asks; scripts/ask-hooks.sh). main.c is compiled unchanged:
+#    USE_GCU with init_gcu/help_gcu renamed makes its "gcu" entry start our
+#    module.
 # 4. Packs the game data (lib/, without fonts, sounds, icons and tile sheets;
 #    only the tilesets whose licences allow it, see LICENSES.md) and writes
 #    games/angband/dist with runtime-manifest.json; links the same objects for
@@ -21,6 +22,8 @@ GAME_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ROOT="$(cd "$GAME_DIR/../.." && pwd)"
 # shellcheck source=upstream.sh
 source "$GAME_DIR/scripts/upstream.sh"
+# shellcheck source=ask-hooks.sh
+source "$GAME_DIR/scripts/ask-hooks.sh"
 # shellcheck source=../../../tools/ensure-emsdk.sh
 source "$ROOT/tools/ensure-emsdk.sh"
 
@@ -78,7 +81,9 @@ CPPFLAGS=(
   -Dinit_gcu=init_web
   -Dhelp_gcu=help_web
 )
-CFLAGS=(-O2 -w -std=gnu17)
+# Assertions name their source file: without the checkout's path, so that the
+# build is the same wherever it is made.
+CFLAGS=(-O2 -w -std=gnu17 "-ffile-prefix-map=$SRC/=")
 
 rm -rf "$OBJ" && mkdir -p "$OBJ"
 objects=()
@@ -86,11 +91,14 @@ for source in "${SOURCES[@]}"; do
   object="$OBJ/${source%.c}.o"
   mkdir -p "$(dirname "$object")"
   objects+=("$object")
-  emcc "${CPPFLAGS[@]}" "${CFLAGS[@]}" -c "$SRC/src/$source" -o "$object" &
+  mapfile -t hooks < <(ask_hook_flags "$source")
+  emcc "${CPPFLAGS[@]}" "${hooks[@]}" "${CFLAGS[@]}" -c "$SRC/src/$source" -o "$object" &
   while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n; done
 done
+emcc "${CPPFLAGS[@]}" "${CFLAGS[@]}" -c "$GAME_DIR/port/ask.c" -o "$OBJ/ask.o" &
 emcc "${CPPFLAGS[@]}" "${CFLAGS[@]}" -c "$GAME_DIR/port/main-web.c" -o "$OBJ/main-web.o" &
 wait
+objects+=("$OBJ/ask.o")
 game_objects=("${objects[@]}")
 objects+=("$OBJ/main-web.o")
 

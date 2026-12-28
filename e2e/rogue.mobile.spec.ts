@@ -12,12 +12,13 @@ test.describe.configure({ timeout: 180_000 });
 // A tap that cannot happen fails at that step instead of at the test timeout.
 test.use({ actionTimeout: 15_000 });
 
-test('Rogue phone: status band, thumb pad, dock, inventory sheet and direction prompt', async ({ page }) => {
+test('Rogue phone: status band, thumb pad, dock, pack and direction prompt', async ({ page }) => {
   await startRogue(page, 'Thumbs');
-  await expect(page.locator('.rogue-band')).toContainText('Hp:');
+  await expect(page.locator('.rogue-band')).toContainText(/Hp \d+\/\d+/);
   const dock = page.getByRole('group', { name: 'Actions' });
-  // The hero can start on the stairs or an item: then the dock leads with them.
-  for (const name of [/^(Search|Pick up)/, /^(Fight|Throw)/, /^Pack/, /^(Stairs|Down >)/, /^Look/])
+  const dialog = page.locator('dialog.game-sheet[open]');
+  // The hero can start on the stairs, an item or beside a monster: then the dock leads with them.
+  for (const name of [/^(Search|Pick up)/, /^(Rest|Fight|Throw)/, /^Pack/, /^(Run|Down >)/, /^Look/])
     await expect(dock.getByRole('button', { name })).toBeVisible();
 
   // The pad moves the hero. The dungeon is random: a monster can interrupt
@@ -48,29 +49,25 @@ test('Rogue phone: status band, thumb pad, dock, inventory sheet and direction p
   await settle();
   await expect.poll(() => screenText(page)).toContain('Level: 1');
 
-  // Pack: the inventory as a sheet (read only: Rogue's lists take no letters), closed from the dock.
+  // Pack: the whole inventory in a dialog, closed from it.
   await settle();
   await dock.getByRole('button', { name: /^Pack/ }).tap();
-  await waitForContext(page, 'menu');
-  await expect.poll(() => screenText(page)).toContain('food');
-  await expect(dock.getByRole('button', { name: /food/ })).toHaveCount(0);
-  await dock.getByRole('button', { name: /^Close/ }).tap();
+  await expect(dialog.getByRole('button', { name: /food/ })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close' }).tap();
   await waitForContext(page, 'map');
 
-  // An item prompt answered by taps alone: Eat, Show items, then the food.
+  // An item question answered by a tap: Eat, then the food.
   await settle();
   await page.keyboard.press('e');
-  await waitForContext(page, 'item');
-  await dock.getByRole('button', { name: /^Show items/ }).tap();
-  await dock.getByRole('button', { name: /food/ }).first().tap();
-  await expect.poll(() => screenText(page)).not.toContain('(* for list)');
+  await dialog.getByRole('button', { name: /food/ }).tap();
+  await expect(dialog).toHaveCount(0);
   await settle();
 
   // Fight asks for a direction: the pad answers it, Cancel backs out. (With a
   // monster next to the hero the button fights it at once, "Fight ↖K"; plain
-  // Fight is then in its fan.)
+  // Fight is in its fan, as it is in Rest's with nobody about.)
   await settle();
-  const fight = dock.getByRole('button', { name: /^(Fight|Throw)/ });
+  const fight = dock.getByRole('button', { name: /^(Rest|Fight|Throw|Zap)/ });
   await expect(fight).toBeVisible();
   await page.waitForTimeout(300);
   const fightLabel = (await fight.getAttribute('aria-label'))!;
@@ -128,12 +125,13 @@ interface LeadsDebug {
   rowText(y: number): string;
 }
 
-test('Rogue phone: counts and the careful run in the Search fan, one-gesture fight, item lists at once', async ({
+test('Rogue phone: counts and the careful run in the Search fan, one-gesture fight, throwing', async ({
   page,
 }) => {
   await startRogue(page, 'Leads');
   const dock = page.getByRole('group', { name: 'Actions' });
   const pad = page.getByRole('group', { name: 'Movement' });
+  const dialog = page.locator('dialog.game-sheet[open]');
   const settle = () => settleMap(page);
   const read = () =>
     page.evaluate(() => {
@@ -157,9 +155,9 @@ test('Rogue phone: counts and the careful run in the Search fan, one-gesture fig
   await expect(dock.getByRole('button', { name: /^Run ⌃/ })).toHaveAttribute('aria-pressed', 'true');
   expect((await read()).run).toBe('run-ctrl');
   await dock.getByRole('button', { name: /^Pack/ }).tap();
-  await waitForContext(page, 'menu');
+  await expect(dialog).toContainText('Pack');
   expect((await read()).run).toBe(false);
-  await dock.getByRole('button', { name: /^Close/ }).tap();
+  await dialog.getByRole('button', { name: 'Close' }).tap();
   await settle();
   await expect(dock.getByRole('button', { name: /^(Search|Pick up)/ })).toBeVisible();
   // Latched, a move runs (a control code, which Rogue reads as a run) and lets go.
@@ -185,32 +183,19 @@ test('Rogue phone: counts and the careful run in the Search fan, one-gesture fig
   }, empty);
   await expect.poll(async () => (await read()).top).toMatch(/no monster there/);
 
-  // An item command from the dock shows the list at once; a tap on an item answers.
+  // Throw asks for a direction first (the pad), then what, arrows first.
   await settle();
   await page.waitForTimeout(300);
   await dock.getByRole('button', { name: 'More', exact: true }).tap();
-  const palette = page.getByRole('dialog');
-  await expect(palette).toBeVisible();
-  await palette.getByRole('button', { name: /^Eat/ }).tap();
-  await expect(dock.getByRole('button', { name: /food/ }).first()).toBeVisible();
-  expect(await rogueContext(page)).toBe('menu');
-  await dock.getByRole('button', { name: /food/ }).first().tap();
-  await expect.poll(() => screenText(page)).not.toContain('(* for list)');
-  await settle();
-
-  // Throw asks for a direction first (the pad), then shows its list at once.
-  await page.waitForTimeout(300);
-  await dock.getByRole('button', { name: 'More', exact: true }).tap();
-  await expect(palette).toBeVisible();
-  await palette.getByRole('button', { name: /^Throw/ }).tap();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^Throw/ })
+    .tap();
   await waitForContext(page, 'direction');
   await pad.getByRole('button', { name: /Move left/ }).tap();
-  await expect(dock.getByRole('button', { name: /arrows/ })).toBeVisible();
-  // Closing the list goes back to the question (no second list), and Cancel leaves it.
-  await dock.getByRole('button', { name: /^Close/ }).tap();
-  await waitForContext(page, 'item');
-  await expect(dock.getByRole('button', { name: /^Show items/ })).toBeVisible();
-  await dock.getByRole('button', { name: /^Cancel/ }).tap();
+  await expect(dialog.getByRole('button', { name: /arrows/ })).toBeVisible();
+  // Cancel leaves the question.
+  await dialog.getByRole('button', { name: /^Cancel/ }).tap();
   await waitForContext(page, 'map');
 });
 
@@ -232,11 +217,11 @@ test('Rogue phone: a new game and its end, by touch alone', async ({ page }) => 
   await page.waitForTimeout(300);
   await dock.getByRole('button', { name: 'More', exact: true }).tap();
   await page.getByRole('dialog').getByRole('button', { name: /^Quit/ }).tap();
-  await waitForContext(page, 'yesno');
-  await dock.getByRole('button', { name: /^Yes/ }).tap();
-  await waitForContext(page, 'enter');
-  await expect.poll(() => screenText(page)).toMatch(/You quit with \d+ gold pieces/);
-  await dock.getByRole('button', { name: /^Continue/ }).tap();
+  const dialog = page.locator('dialog.game-sheet[open]');
+  await expect(dialog).toContainText('Really quit?');
+  await dialog.getByRole('button', { name: /^Quit/ }).tap();
+  await expect(dialog).toContainText(/leaves level \d+ with \d+ gold/);
+  await dialog.getByRole('button', { name: 'Continue' }).tap();
   // Back at the start screen, ready for another game.
   await expect(start).toBeVisible();
   await expect(start.getByRole('status')).toContainText('game is over');

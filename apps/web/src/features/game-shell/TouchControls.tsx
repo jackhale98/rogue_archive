@@ -61,6 +61,14 @@ export function haptic(enabled: boolean, pattern: number | number[] = 8): void {
   if (enabled && typeof navigator.vibrate === 'function') navigator.vibrate(pattern);
 }
 
+/**
+ * Whether a key beside the label would break the label's longest word on the
+ * narrow rails of a phone held sideways (about ten characters in all).
+ */
+function crowds(label: string, key: string): boolean {
+  return Math.max(...label.split(/\s+/).map((word) => word.length)) + key.length >= 10;
+}
+
 function describe(commands: readonly GameCommandDescriptor[], id: string) {
   return commands.find((command) => command.id === id);
 }
@@ -394,7 +402,13 @@ export function ActionDock({
               onTouchEnd={(event) => event.preventDefault()}
             >
               <span className="dock-button__label">{label}</span>
-              {command?.shortcut ? <kbd className="dock-button__key">{command.shortcut}</kbd> : null}
+              {command?.shortcut ? (
+                <kbd
+                  className={`dock-button__key${crowds(label, command.shortcut) ? ' dock-button__key--crowds' : ''}`}
+                >
+                  {command.shortcut}
+                </kbd>
+              ) : null}
               {alternates.length > 0 ? <span className="dock-button__more" aria-hidden="true" /> : null}
             </button>
             {isOpen ? (

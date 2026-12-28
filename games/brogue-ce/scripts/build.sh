@@ -6,7 +6,8 @@
 # 1. Installs/activates the pinned Emscripten SDK (tools/toolchain.env).
 # 2. Fetches the pinned upstream tag and verifies its commit (upstream.env).
 # 3. Applies patches from games/brogue-ce/patches/*.patch (currently none).
-# 4. Compiles upstream sources plus port/rogue-archive-platform.c.
+# 4. Compiles upstream sources plus port/*.c, with a few of Brogue's functions
+#    linked through read-only wrappers in the port (WRAPPED below).
 # 5. Writes runtime artifacts and runtime-manifest.json to games/brogue-ce/dist.
 set -euo pipefail
 
@@ -78,7 +79,20 @@ CFLAGS=(
 )
 SOURCES=()
 for source in "${UPSTREAM_SOURCES[@]}"; do SOURCES+=("$SRC/$source"); done
-SOURCES+=("$GAME_DIR/port/rogue-archive-platform.c")
+SOURCES+=("$GAME_DIR"/port/*.c)
+# Brogue functions the port wraps (port/rogue-archive-port.h): the linker sends their
+# calls to __wrap_f() in the port, which calls Brogue's own as __real_f(). The compiler
+# must not inline them into their callers, or the linker would not see the call.
+WRAPPED=(moveCursor RNGCheck loadSavedGame
+  displayInventory promptForItemOfType printCarriedItemDetails buttonInputLoop printTextBox confirm
+  dialogAlert getInputTextString nextKeyPress dialogChooseFile openFile printHelpScreen
+  printDiscoveriesScreen displayFeatsScreen printHighScores displayMessageArchive loadRunHistory
+  waitForKeystrokeOrMouseClick waitForAcknowledgment displayMoreSign gameOver victory)
+WRAP_LDFLAGS=()
+for function in "${WRAPPED[@]}"; do
+  CFLAGS+=(-mllvm "-force-attribute=$function:noinline")
+  WRAP_LDFLAGS+=("-Wl,--wrap=$function")
+done
 LDFLAGS=(
   -O2
   -sASYNCIFY=1
@@ -98,6 +112,7 @@ LDFLAGS=(
   # The ra* bridge hooks are read directly from the Module object by EM_JS code.
   -sINCOMING_MODULE_JS_API=print,printErr,locateFile,onAbort,wasmBinary
   -lm
+  "${WRAP_LDFLAGS[@]}"
 )
 
 rm -rf "$OBJ" && mkdir -p "$OBJ"
@@ -106,7 +121,7 @@ for src in "${SOURCES[@]}"; do
   # Upstream source basenames are unique across src/brogue, src/variants and src/platform.
   obj="$OBJ/$(basename "${src%.c}").o"
   objects+=("$obj")
-  emcc "${CPPFLAGS[@]}" "${CFLAGS[@]}" -c "$src" -o "$obj" &
+  emcc "${CPPFLAGS[@]}" "${CFLAGS[@]}" -I"$GAME_DIR/port" -c "$src" -o "$obj" &
   # Bound parallelism to the number of CPUs.
   while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n; done
 done
@@ -122,7 +137,7 @@ HARNESS="$WORK/harness-$UPSTREAM_COMMIT"
 rm -rf "$HARNESS" && mkdir -p "$HARNESS"
 emcc "${objects[@]}" -O2 -sASYNCIFY=1 -sASYNCIFY_STACK_SIZE=131072 -sSTACK_SIZE=8388608 \
   -sINITIAL_MEMORY=67108864 -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=node -sNODERAWFS=1 \
-  -sEXIT_RUNTIME=1 -lm -o "$HARNESS/brogue-node.cjs"
+  -sEXIT_RUNTIME=1 -lm "${WRAP_LDFLAGS[@]}" -o "$HARNESS/brogue-node.cjs"
 
 # Runtime data used by the browser renderer (not by the WASM module).
 cp "$SRC/bin/assets/tiles.png" "$OUT/tiles.png"

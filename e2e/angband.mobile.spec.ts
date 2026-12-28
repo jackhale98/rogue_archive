@@ -4,16 +4,23 @@ import {
   angbandContext,
   cellToClient,
   createByTaps,
+  hidePage,
+  floorSquares,
+  openByTaps,
   playerCell,
   screenText,
   sendCommand,
+  sheet,
+  showPage,
+  tapSheet,
   tileAt,
   waitForContext,
+  wayToMonster,
 } from './angband-helpers.ts';
 
 test.describe.configure({ timeout: 240_000 });
 
-test('Angband phone: creation by taps, status band, dock, item prompt, travel and look by touch, tiles, continue', async ({
+test('Angband phone: creation by taps, status band, dock, item prompt, travel, the menu of a square, tiles, continue', async ({
   page,
 }) => {
   const dock = await createByTaps(page, 'Thumbs');
@@ -27,13 +34,14 @@ test('Angband phone: creation by taps, status band, dock, item prompt, travel an
   // Standing on the down staircase: the stairs lead.
   await expect(dock.getByRole('button', { name: /^Down >/ })).toBeVisible();
 
-  // An item prompt: the list as a sheet over the map (its lines tapped; a button per item only for a few).
+  // An item prompt: the game's list as one of the site's, with the other lists and a way out.
   await sendCommand(page, 'drop');
-  await waitForContext(page, 'item');
-  await expect.poll(() => screenText(page)).toMatch(/Rations? of Food/);
-  expect((await angband(page))?.views).toEqual(['map', 'sheet']);
-  await dock.getByRole('button', { name: /^Cancel/ }).tap();
+  const drop = sheet(page, 'Drop which item?');
+  await expect(drop.getByRole('button', { name: /Rations? of Food.* lb/ })).toBeVisible();
+  await expect(drop.getByRole('button', { name: /^Worn/ })).toBeVisible();
+  await tapSheet(page, 'Drop which item?', 'Cancel');
   await waitForContext(page, 'map');
+  await expect(drop).toHaveCount(0);
 
   // A tap on the map travels there (Angband's pathfinding): three cells down.
   const start = await playerCell(page);
@@ -42,7 +50,7 @@ test('Angband phone: creation by taps, status band, dock, item prompt, travel an
   await expect.poll(() => playerCell(page)).not.toEqual(start);
   await waitForContext(page, 'map');
 
-  // Long-press looks at a cell: Angband's look mode, its cursor on the cell pressed.
+  // Long-press opens Angband's own menu for that square; its Look At puts the cursor there.
   const here = await playerCell(page);
   const look = await cellToClient(page, here.x, here.y + 2);
   const cdp = await page.context().newCDPSession(page);
@@ -50,6 +58,7 @@ test('Angband phone: creation by taps, status band, dock, item prompt, travel an
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touch] });
   await page.waitForTimeout(700);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await tapSheet(page, /You see|What to do/, /Look At/);
   await waitForContext(page, 'targeting');
   const cursor = await page.evaluate(() =>
     (
@@ -108,45 +117,29 @@ test('Angband phone: one tap attacks an adjacent monster', async ({ page }) => {
       attacked = true;
       break;
     }
-    // The nearest monster letter on the map (townspeople are lower-case letters).
-    const rows = info.text.split('\n');
-    const me = await playerCell(page);
-    let best: { x: number; y: number } | null = null;
-    for (let y = 1; y < rows.length - 1; y++)
-      for (let x = 13; x < (rows[y] ?? '').length; x++)
-        if (/[a-z]/.test(rows[y]![x]!) && !/[a-z]{2}/.test(rows[y]!.slice(Math.max(0, x - 1), x + 2))) {
-          const d = Math.max(Math.abs(x - me.x), Math.abs(y - me.y));
-          if (!best || d < Math.max(Math.abs(best.x - me.x), Math.abs(best.y - me.y))) best = { x, y };
-        }
-    if (!best) {
+    const way = await wayToMonster(page);
+    if (!way) {
       // Nobody in sight: wait a little (resting stops when a monster appears), then look
       // elsewhere: travel to a random lit floor square. (Long rests alone can last into the
       // night, when the town goes dark and its people can't be seen.)
       await page.keyboard.press('R');
-      await waitForContext(page, 'text');
-      await page.keyboard.press('Backspace');
-      await page.keyboard.type('50');
-      await page.keyboard.press('Enter');
+      const rest = sheet(page, 'Rest how long?');
+      await rest.getByRole('spinbutton').or(rest.getByRole('textbox')).fill('50');
+      await rest.getByRole('button', { name: 'Rest', exact: true }).tap();
       await page.waitForTimeout(800);
-      const floor: { x: number; y: number }[] = [];
-      for (let y = 2; y < rows.length - 2; y++)
-        for (let x = 14; x < (rows[y] ?? '').length; x++) if (rows[y]![x] === '.') floor.push({ x, y });
+      // The phone shows a part of the town: only that can be tapped.
+      const floor = (await floorSquares(page)).filter((square) => square.tap);
       const spot = floor[(i * 7919) % Math.max(1, floor.length)];
-      if (spot && (await angbandContext(page)) === 'map') {
-        const point = await cellToClient(page, spot.x, spot.y);
-        await page.touchscreen.tap(point.x, point.y);
-      }
-    } else {
-      const dx = Math.sign(best.x - me.x);
-      const dy = Math.sign(best.y - me.y);
-      if (Math.max(Math.abs(best.x - me.x), Math.abs(best.y - me.y)) <= 4) {
-        // Close: one step at a time (travel stops whenever a monster moves into view).
-        await page.keyboard.press(String(5 + dx - 3 * dy));
-      } else {
-        // Farther: travel to the cell next to it (a path cannot end on a monster).
-        const point = await cellToClient(page, best.x - dx, best.y - dy);
-        await page.touchscreen.tap(point.x, point.y);
-      }
+      if (spot?.tap && (await angbandContext(page)) === 'map')
+        await page.touchscreen.tap(spot.tap.x, spot.tap.y);
+    } else if (way.length > 4) {
+      // Travel as far along the way as the phone shows.
+      const spot = way.filter((square) => square.tap).at(-1);
+      if (spot?.tap) await page.touchscreen.tap(spot.tap.x, spot.tap.y);
+    } else if (way[0]) {
+      // Close: one step at a time (travel stops whenever a monster moves into view).
+      const me = await playerCell(page);
+      await page.keyboard.press(String(5 + (way[0].x - me.x) - 3 * (way[0].y - me.y)));
     }
     await page.waitForTimeout(500);
   }
@@ -175,43 +168,141 @@ test('Angband phone: full-screen pages fitted with their keys as buttons; item l
     await expect(dock.getByRole('button', { name })).toBeVisible();
   await dock.getByRole('button', { name: /^Close/ }).tap();
   await waitForContext(page, 'map');
-  // The inventory: a sheet over the map; a button per item only for a few items.
-  await page.keyboard.press('i');
+  // The pack, an item's own menu, its description, and back out one at a time.
+  await dock.getByRole('button', { name: /^Pack/ }).tap();
+  await tapSheet(page, 'Pack', /Word of Recall|Wooden Torch/);
+  await tapSheet(page, /Word of Recall|Wooden Torch/, /Inspect/);
+  await expect(sheet(page, /Word of Recall|Wooden Torch/)).toContainText(/When read|light/);
+  await tapSheet(page, /Word of Recall|Wooden Torch/, 'Close');
+  await expect.poll(() => angbandContext(page)).not.toBe('read');
+  for (let i = 0; i < 5 && (await angbandContext(page)) !== 'map'; i++) {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+  }
+  await waitForContext(page, 'map');
+  // The options, with the value of each; a tap changes it and the list stays.
+  await sendCommand(page, 'options');
+  await tapSheet(page, 'Options Menu', /User interface options/i);
+  const options = page.locator('dialog.game-sheet[open]');
+  const sound = options.getByRole('button', { name: /Use sound/ });
+  const before = await sound.innerText();
+  await page.waitForTimeout(250);
+  await sound.tap();
+  await expect.poll(() => sound.innerText()).not.toBe(before);
+  for (let i = 0; i < 5 && (await angbandContext(page)) !== 'map'; i++) {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+  }
+  await waitForContext(page, 'map');
+  // As the game draws them: the list over the map, its rows and keys as buttons.
+  await page.getByRole('button', { name: 'Menu' }).tap();
+  await page.getByLabel(/^Menus/).selectOption('never');
+  await page.keyboard.press('Escape');
+  await sendCommand(page, 'inventory');
   await waitForContext(page, 'item');
   await expect.poll(views).toEqual(['map', 'sheet']);
-  // (Counted from the dock's own list: Angband's starting kit varies a little.)
-  const items = await page.evaluate(() => {
-    const d = (
-      window as unknown as {
-        __rogueArchive: { adapter: { debug: { rowText(y: number): string } } };
-      }
-    ).__rogueArchive.adapter.debug;
-    let n = 0;
-    for (let y = 1; y < 24; y++) if (/^\s*[a-w]\) \S/.test(d.rowText(y).slice(13))) n++;
-    return n;
-  });
-  await expect(dock.getByRole('button', { name: /^a\) / })).toHaveCount(items <= 3 ? 1 : 0);
   await dock.getByRole('button', { name: /^Cancel/ }).tap();
   await waitForContext(page, 'map');
 });
 
+test('Angband phone: a spell is learned and cast by touch', async ({ page }) => {
+  const dock = await createByTaps(page, 'Ariel', 'High-Elf', 'Mage');
+  // Nothing to cast yet: a new mage has a spell to learn first (its button gives way to
+  // Look and the like while a townsperson is in view, so the command is sent here).
+  await expect(dock.getByRole('button', { name: /^Cast/ })).toHaveCount(0);
+  await sendCommand(page, 'study');
+  await tapSheet(page, 'Study which book?', /First Spells/);
+  const study = sheet(page, 'Study which spell?');
+  await expect(study).toContainText('level 1 · 1 mana');
+  await expect(study).toContainText('always hits its target');
+  await expect(study.getByRole('button', { name: /Fire Ball/ })).toBeDisabled();
+  await tapSheet(page, 'Study which spell?', /Magic Missile/);
+  await waitForContext(page, 'map');
+  await dock.getByRole('button', { name: /^Cast/ }).tap();
+  await tapSheet(page, 'Cast which book?', /First Spells/);
+  await tapSheet(page, 'Cast which spell?', /Magic Missile/);
+  // Aiming stays on the map, with the pad.
+  await waitForContext(page, 'aim');
+  await expect(page.getByRole('group', { name: 'Movement' })).toBeVisible();
+  await page
+    .getByRole('group', { name: 'Movement' })
+    .getByRole('button', { name: /^Move up \(/ })
+    .tap();
+  await waitForContext(page, 'map');
+  await expect.poll(() => screenText(page)).toMatch(/failed to concentrate|SP +\d/);
+});
+
+test('Angband phone: hidden pages save the game; a page the browser closed loses nothing', async ({
+  page,
+}) => {
+  await createByTaps(page, 'Keeper');
+  const start = await playerCell(page);
+  const target = await cellToClient(page, start.x, start.y + 3);
+  await page.touchscreen.tap(target.x, target.y);
+  await expect.poll(() => playerCell(page)).not.toEqual(start);
+  await waitForContext(page, 'map');
+  const world = async () => {
+    const state = (await angband(page))!.state!;
+    return { x: state.playerX, y: state.playerY, depth: state.depth, hp: state.hp };
+  };
+  const reopen = async () => {
+    // The browser drops the page (no unload handlers, no goodbye).
+    await page.goto('about:blank');
+    const dock = await openByTaps(page);
+    await dock.getByRole('button', { name: /^Continue Keeper/ }).tap();
+    await waitForContext(page, 'map', 30_000);
+  };
+  // The tap walks there step by step: wait until the character stands still.
+  let moved = await world();
+  await expect
+    .poll(
+      async () => {
+        const before = moved;
+        moved = await world();
+        return JSON.stringify(moved) === JSON.stringify(before);
+      },
+      { intervals: [700] },
+    )
+    .toBe(true);
+  await hidePage(page);
+  await page.waitForTimeout(1500);
+  await reopen();
+  expect(await world()).toEqual(moved);
+
+  // Hidden and shown again: nothing to see, and the game goes on.
+  await hidePage(page);
+  await page.waitForTimeout(500);
+  await showPage(page);
+  expect(await angbandContext(page)).toBe('map');
+  expect(await world()).toEqual(moved);
+
+  // Hidden while the pack is open: Angband can't save there, so it does at the next map command.
+  await page.keyboard.press('i');
+  await waitForContext(page, 'item');
+  await hidePage(page);
+  await page.waitForTimeout(500);
+  await showPage(page);
+  await expect(sheet(page, 'Pack')).toBeVisible();
+  await tapSheet(page, 'Pack', 'Close');
+  await waitForContext(page, 'map');
+  await page.waitForTimeout(1500);
+  await reopen();
+  expect(await world()).toEqual(moved);
+});
+
 test('Angband phone: a new character and its end by touch alone, then a new game', async ({ page }) => {
-  const dock = page.getByRole('group', { name: 'Actions' });
-  await page.goto('?debug=1#/play/angband');
-  await expect.poll(() => angbandContext(page), { timeout: 120_000 }).toMatch(/more|select/);
-  if ((await angbandContext(page)) === 'more') await dock.getByRole('button', { name: /^Continue/ }).tap();
-  await waitForContext(page, 'select');
+  const dock = await openByTaps(page);
   await dock.getByRole('button', { name: 'New character' }).tap();
-  await waitForContext(page, 'birth');
-  for (let i = 0; i < 8 && (await angbandContext(page)) !== 'text'; i++) {
-    await dock.getByRole('button', { name: /^OK/ }).tap();
-    await page.waitForTimeout(400);
-  }
-  // The name: Angband's random name, no keyboard.
-  await waitForContext(page, 'text');
-  await dock.getByRole('button', { name: /^Random name/ }).tap();
-  await expect.poll(async () => (await screenText(page)).split('\n')[0]).toMatch(/random name\): +[A-Z]\w+/);
+  // Any race and class, Angband's random name: no keyboard.
+  await tapSheet(page, 'Choose a race', /^Random \*|^Random$/);
+  await tapSheet(page, 'Choose a class', /^Random \*|^Random$/);
+  await tapSheet(page, 'Choose how to set your stats', /Point-based/);
+  await expect.poll(() => screenText(page)).toContain('left/right to modify');
   await dock.getByRole('button', { name: /^OK/ }).tap();
+  await tapSheet(page, 'Enter a name for your character', /^Random name/);
+  const field = sheet(page, 'Enter a name for your character').getByRole('textbox');
+  await expect(field).toHaveValue(/^[A-Z]\w+/);
+  await tapSheet(page, 'Enter a name for your character', 'OK');
   await waitForContext(page, 'yesno');
   await dock.getByRole('button', { name: /^Yes/ }).tap();
   // The last step: Escape steps back, so it is named for what it does.
@@ -233,7 +324,8 @@ test('Angband phone: a new character and its end by touch alone, then a new game
   await dock.getByRole('button', { name: /^Retire character/ }).tap();
   for (let i = 0; i < 6 && (await angbandContext(page)) !== 'death'; i++) {
     await page.waitForTimeout(500);
-    if ((await angbandContext(page)) === 'more') await dock.getByRole('button', { name: /^Continue/ }).tap();
+    const next = page.getByRole('button', { name: /^Continue/ }).first();
+    if ((await angbandContext(page)) === 'more' && (await next.isVisible())) await next.tap();
   }
   // The tombstone's menu: the scores and back, then a new game.
   await waitForContext(page, 'death');
@@ -242,9 +334,14 @@ test('Angband phone: a new character and its end by touch alone, then a new game
   await expect.poll(() => screenText(page)).toContain('Hall of Fame');
   await dock.getByRole('button', { name: /^Done/ }).tap();
   await waitForContext(page, 'death');
+  // The messages: a page with buttons of its own, not creation's.
+  await dock.getByRole('button', { name: /^Messages/ }).tap();
+  await expect.poll(() => screenText(page)).toContain('Message recall');
+  await expect(dock.getByRole('button', { name: /^OK|^Random/ })).toHaveCount(0);
+  await dock.getByRole('button', { name: /^Close/ }).tap();
+  await waitForContext(page, 'death');
   await dock.getByRole('button', { name: /^New game/ }).tap();
-  await waitForContext(page, 'yesno');
-  await dock.getByRole('button', { name: /^Yes/ }).tap();
+  await tapSheet(page, 'Start a new game?', /^Yes/);
   await waitForContext(page, 'select');
   await expect(dock.getByRole('button', { name: /^New from .* \(dead\)$/ })).toBeVisible();
   await expect(dock.locator('.dock-button--primary')).toHaveAttribute('aria-label', 'New character');

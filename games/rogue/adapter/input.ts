@@ -409,13 +409,14 @@ export function runKeys(mode: RunMode, letter: string): number[] {
  * throw). The direction is one of Rogue's letters hjklyubn.
  */
 export const FIGHT_AT = 'fight-at:';
+/** "throw-at:y:f" also answers what to throw: item f. */
 export const THROW_AT = 'throw-at:';
 
-/** The keys for a fight-at:/throw-at: command id, or null if it is not one. */
-export function directedKeys(commandId: string): number[] | null {
-  const match = /^(fight|throw)-at:([hjklyubn])$/.exec(commandId);
+/** The keys for a fight-at:/throw-at: command id (and the item it answers with), or null if it is not one. */
+export function directedKeys(commandId: string): { keys: number[]; item: string | null } | null {
+  const match = /^(fight|throw)-at:([hjklyubn])(?::([a-z]))?$/.exec(commandId);
   if (!match) return null;
-  return [...findCommand(match[1]!)!.keys, match[2]!.charCodeAt(0)];
+  return { keys: [...findCommand(match[1]!)!.keys, match[2]!.charCodeAt(0)], item: match[3] ?? null };
 }
 
 /** A direction key: Rogue's letters (capitals run), the arrows or the keypad. */
@@ -447,14 +448,40 @@ export const PALETTE = ROGUE_COMMANDS.filter(
 
 export const ROGUE_TOUCH_LAYOUT: TouchControlLayout = {
   directionPad: PAD,
-  actions: ['search', 'fight', 'inventory', 'downstairs', 'identify', SHELL_COMMAND.palette],
+  actions: ['search', 'rest', 'inventory', 'run', 'identify', SHELL_COMMAND.palette],
   palette: PALETTE,
 };
 
 export type RogueContext =
-  'start' | 'map' | 'more' | 'enter' | 'yesno' | 'direction' | 'item' | 'menu' | 'text' | 'busy';
+  | 'start'
+  | 'map'
+  | 'more'
+  | 'enter'
+  | 'yesno'
+  | 'direction'
+  | 'item'
+  /** A list or text to read and close. */
+  | 'menu'
+  | 'text'
+  /** Left or right hand (rings). */
+  | 'hand'
+  /** Rogue's options: this one is on, off, or a letter. */
+  | 'options'
+  /** "What do you want identified?" */
+  | 'symbol'
+  /** "Character you want help for" */
+  | 'help'
+  /** "What type of object do you want a list of?" */
+  | 'discoveries'
+  | 'busy';
 
-/** What the dock leads with on the map (from the state snapshot and the screen). */
+/** An item the dock leads with ("Throw ↑K" throws these). */
+export interface DockItem {
+  key: string;
+  name: string;
+}
+
+/** What the dock leads with on the map (from the state snapshot, Rogue's pack and the screen). */
 export interface DockState {
   hp: number;
   maxHp: number;
@@ -464,39 +491,33 @@ export interface DockState {
   amulet?: boolean;
   /** 0 not hungry, 1 Hungry, 2 Weak, 3 Faint. */
   hunger?: number;
+  /** Something to eat is in the pack. */
+  food?: boolean;
   /** An object lies under the hero. */
   under?: boolean;
   armor?: boolean;
+  /** Floating off the ground: no stairs, nothing to pick up. */
+  floating?: boolean;
   /** Monsters next to the hero, in pad order (letter '' while hallucinating). */
   adjacent?: readonly { key: string; arrow: string; letter: string }[];
+  /** The nearest monster in a straight line, to throw at. */
+  inLine?: { key: string; arrow: string; letter: string } | null;
+  /** What to throw at it: arrows with the bow in hand, darts, a spare dagger... */
+  missile?: DockItem | null;
+  /** A wand or staff is in the pack. */
+  wand?: boolean;
+  /** Any monster is in sight. */
+  monsters?: boolean;
   /** An aquator (A) is in sight (never while hallucinating). */
   aquator?: boolean;
   /** The inventory line tapped in a plain list (not one answering a prompt): its actions. */
-  picked?: { letter: string; text: string } | null;
+  picked?: { letter: string; uses: readonly string[] } | null;
+  /** How the option Rogue asks for is answered. */
+  asking?: string;
 }
 
 /** An item action on a picked inventory line: `use:<command>:<letter>`. */
 export const USE = 'use:';
-
-/**
- * What can be done with an inventory item, from its line in Rogue's list
- * ("Some food", "A blue potion", "A +1 ring mail [protection 4] being worn",
- * "A wand made of oak", "An onyx ring on left hand", "A +1,+1 mace in hand").
- * Command ids, the likely one first.
- */
-export function itemActions(text: string): string[] {
-  const line = text.toLowerCase();
-  if (/\bamulet\b/.test(line)) return ['drop'];
-  if (/\bfood\b|\bmango/.test(line)) return ['eat', 'throw', 'drop'];
-  if (/\bpotions?\b/.test(line)) return ['quaff', 'throw', 'drop', 'call'];
-  if (/\bscrolls?\b/.test(line)) return ['read', 'drop', 'call'];
-  if (/\b(wand|staff)\b/.test(line)) return ['zap', 'drop', 'call'];
-  if (/\bring\b/.test(line) && !/ring mail/.test(line))
-    return [/on (left|right) hand/.test(line) ? 'remove-ring' : 'put-on', 'drop', 'call'];
-  if (/\b(armor|mail)\b|leather/.test(line)) return [/being worn/.test(line) ? 'take-off' : 'wear', 'drop'];
-  // Weapons (and anything else): wield, throw (arrows, darts, daggers...), drop.
-  return /in hand/.test(line) ? ['throw', 'drop'] : ['wield', 'throw', 'drop'];
-}
 
 const SEARCH_FAN = [
   'rest',
@@ -558,13 +579,63 @@ export function controlsFor(
         palette: PALETTE,
       };
     case 'yesno':
+      return { actions: [a('yes'), a('no', { emphasis: 'primary' }), a('cancel')], palette: PALETTE };
+    case 'hand':
       return {
-        actions: [a('yes', { emphasis: 'primary' }), a('no'), a('cancel')],
+        actions: [
+          a(`${CHOOSE}l`, { label: 'Left hand' }),
+          a(`${CHOOSE}r`, { label: 'Right hand' }),
+          a('cancel'),
+        ],
+        palette: PALETTE,
+      };
+    case 'options':
+      // One option at a time: Enter keeps it, - goes back to the one before, Escape stops.
+      return {
+        actions: [
+          ...(state.asking === 'style'
+            ? [
+                a(`${CHOOSE}o`, { label: 'Overwrite' }),
+                a(`${CHOOSE}s`, { label: 'Slow' }),
+                a(`${CHOOSE}c`, { label: 'Clear' }),
+              ]
+            : [a(`${CHOOSE}t`, { label: 'True' }), a(`${CHOOSE}f`, { label: 'False' })]),
+          a('confirm', { label: 'Next', emphasis: 'primary' }),
+          a(`${CHOOSE}-`, { label: 'Back' }),
+          a('cancel', { label: 'Stop' }),
+        ],
+        reading: true,
+        palette: PALETTE,
+      };
+    case 'discoveries':
+      return {
+        actions: [
+          a('list', { label: 'All', emphasis: 'primary' }),
+          a(`${CHOOSE}!`, { label: 'Potions' }),
+          a(`${CHOOSE}?`, { label: 'Scrolls' }),
+          a(`${CHOOSE}=`, { label: 'Rings' }),
+          a(`${CHOOSE}/`, { label: 'Wands' }),
+          a('cancel'),
+        ],
+        palette: PALETTE,
+      };
+    case 'help':
+      return {
+        actions: [
+          a('list', { label: 'All commands', emphasis: 'primary' }),
+          a(SHELL_COMMAND.keyboard, { label: 'Type' }),
+          a('cancel'),
+        ],
+        palette: PALETTE,
+      };
+    case 'symbol':
+      return {
+        actions: [...choiceButtons, a(SHELL_COMMAND.keyboard, { label: 'Type' }), a('cancel')],
         palette: PALETTE,
       };
     case 'direction':
-      // "which direction?": the pad answers it.
-      return { directionPad: PAD, actions: [a('cancel')], palette: PALETTE };
+      // "which direction?": the pad answers it (its centre is no direction).
+      return { directionPad: { ...PAD, center: null }, actions: [a('cancel')], palette: PALETTE };
     case 'item':
       // "which object do you want to read? (* for list)": the pack's letters
       // are only known once the list is shown.
@@ -582,7 +653,7 @@ export function controlsFor(
       // A line tapped in the inventory: what can be done with that item.
       const picked = state.picked;
       if (picked && choices.length === 0) {
-        const uses = itemActions(picked.text).map((id, index) =>
+        const uses = picked.uses.map((id, index) =>
           a(`${USE}${id}:${picked.letter}`, {
             label: `${findCommand(id)?.shortLabel ?? id} ${picked.letter})`,
             ...(index === 0 ? { emphasis: 'primary' as const } : {}),
@@ -608,32 +679,57 @@ export function controlsFor(
     case 'map': {
       const wounded = state.maxHp > 0 && state.hp < state.maxHp * 0.5;
       const primary = { emphasis: 'primary' as const };
-      // Search, or what the hero stands on: something to pick up.
-      const first = state.run
+      const onStairs = Boolean(state.onStairs && !state.floating);
+      const latched = state.run
         ? a(state.run, { label: state.run === 'run' ? 'Run ⇧' : 'Run ⌃', active: true })
-        : state.under
-          ? a('pickup', {
-              ...primary,
-              alternates: ['search', ...SEARCH_FAN.filter((id) => id !== 'pickup')],
-            })
-          : a('search', { ...(wounded ? primary : {}), alternates: SEARCH_FAN });
+        : null;
+      // Search, or what the hero stands on: something to pick up.
+      const first =
+        latched && onStairs
+          ? latched
+          : state.under && !state.floating
+            ? a('pickup', {
+                ...primary,
+                alternates: ['search', ...SEARCH_FAN.filter((id) => id !== 'pickup')],
+              })
+            : a('search', { alternates: SEARCH_FAN });
       // Fight the monster next to the hero in one gesture (`f` + direction).
       // A floating eye (E) paralyses whoever hits it: throw at it instead.
       const adjacent = state.adjacent ?? [];
       const target = adjacent.find((foe) => foe.letter !== 'E') ?? adjacent[0];
-      const fight = !target
-        ? a('fight', { alternates: ['fight-to-death', 'throw', 'zap', 'repeat'] })
-        : target.letter === 'E'
-          ? a(`${THROW_AT}${target.key}`, {
-              label: `Throw ${target.arrow}E`,
-              alternates: ['zap', 'throw', 'fight', 'fight-to-death', 'repeat'],
-            })
+      const missile = state.missile;
+      const throwAt = (foe: { key: string; arrow: string; letter: string }) =>
+        a(`${THROW_AT}${foe.key}${missile ? `:${missile.key}` : ''}`, {
+          label: `Throw ${foe.arrow}${foe.letter}`,
+          alternates: ['zap', 'throw', 'fight', 'fight-to-death', 'repeat'],
+        });
+      const inLine = state.inLine;
+      const ranged = state.wand ? 'zap' : 'throw';
+      const quiet = wounded ? 'rest-10' : 'rest';
+      const fight = target
+        ? target.letter === 'E'
+          ? throwAt(target)
           : a(`${FIGHT_AT}${target.key}`, {
               label: `Fight ${target.arrow}${target.letter}`,
               alternates: ['fight', 'fight-to-death', 'throw', 'zap', 'repeat'],
-            });
-      // An aquator in sight rusts worn armour: take it off. Hungry: eat.
-      const hunger = state.hunger ?? 0;
+            })
+        : inLine && missile
+          ? throwAt(inLine)
+          : state.monsters
+            ? a(ranged, {
+                alternates: ['zap', 'throw', 'fight', 'fight-to-death', 'repeat'].filter(
+                  (id) => id !== ranged,
+                ),
+              })
+            : // Nobody to fight: get the breath back.
+              a(quiet, {
+                ...(wounded ? primary : {}),
+                alternates: ['rest', 'rest-10', 'search-10', 'fight', 'throw', 'zap', 'repeat'].filter(
+                  (id) => id !== quiet,
+                ),
+              });
+      // An aquator in sight rusts worn armour: take it off. Hungry, with food: eat.
+      const hunger = state.food ? (state.hunger ?? 0) : 0;
       const packLead = state.armor && state.aquator ? 'take-off' : hunger > 0 ? 'eat' : null;
       const pack = packLead
         ? a(packLead, {
@@ -641,14 +737,12 @@ export function controlsFor(
             alternates: ['inventory', ...PACK_FAN.filter((id) => id !== packLead)],
           })
         : a('inventory', { alternates: PACK_FAN });
-      // With the Amulet the way is up; on the stairs, take them.
-      const stairs = state.amulet
-        ? a('upstairs', { ...(state.onStairs ? primary : {}), alternates: ['downstairs'] })
-        : a('downstairs', {
-            label: state.onStairs ? 'Down >' : 'Stairs',
-            ...(state.onStairs ? primary : {}),
-            alternates: ['upstairs'],
-          });
+      // On the stairs, take them (up only with the Amulet); elsewhere, run.
+      const stairs = onStairs
+        ? state.amulet
+          ? a('upstairs', { ...primary, alternates: ['downstairs', 'run', 'run-ctrl'] })
+          : a('downstairs', { ...primary, alternates: ['run', 'run-ctrl'] })
+        : (latched ?? a('run', { alternates: ['run-ctrl', 'repeat'] }));
       return {
         directionPad: PAD,
         actions: [

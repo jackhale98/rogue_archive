@@ -8,6 +8,7 @@
  */
 import {
   GAME_API_VERSION,
+  SHEET_SETTING,
   SHELL_COMMAND,
   type GameAdapter,
   type GameExitPrompt,
@@ -20,6 +21,7 @@ import {
   type RuntimeFile,
   type SaveFile,
   waitUntil,
+  wantsSheets,
 } from '@rogue-archive/game-api';
 import { decodeSheet } from './atlas.ts';
 import {
@@ -34,11 +36,22 @@ import {
 } from './constants.ts';
 import { BROGUE_COMMANDS, BROGUE_TOUCH_LAYOUT, commandEvents, keyToBrogue, textToBrogue } from './input.ts';
 import type { BrogueEventTuple, FromWorker, ToWorker } from './protocol.ts';
-import { findItemDetails, findTextOverlay, itemActions } from './camera.ts';
+import { findTextOverlay } from './camera.ts';
 import { readDescription } from './describe.ts';
 import { BrogueHud } from './hud.ts';
 import { BrogueReader } from './reader.ts';
-import { BrogueTitlePanel, readTitleScreen, showsDungeon } from './title.ts';
+import {
+  answerSheet,
+  gameToContinue,
+  readSavedGame,
+  sheetFor,
+  type BrogueScreen,
+  type Effect,
+  type SavedGame,
+  type SheetResult,
+  type SheetView,
+} from './screens.ts';
+import { BrogueTitlePanel, readTitleScreen, showsDungeon, type TitleScreen } from './title.ts';
 import { toLogEntry } from './messages.ts';
 import { BrogueRenderer, DEFAULT_MAP_CELL_CSS, RendererUnsupportedError } from './renderer.ts';
 import type { HitResult, OverlayKind } from './views.ts';
@@ -46,7 +59,7 @@ import {
   controlsFor,
   detectContext,
   parseState,
-  readHints,
+  readAim,
   type BrogueContext,
   type BrogueState,
 } from './state.ts';
@@ -78,7 +91,6 @@ export interface BrogueDebugState {
   playerX: number;
   playerY: number;
   graphicsMode: number;
-  /** Text of one screen row (glyphs < 128 only; others become '?'). */
   /** What Brogue is waiting for (drives context-aware touch controls). */
   context: string | null;
   /**
@@ -86,6 +98,9 @@ export interface BrogueDebugState {
    * Brogue is briefly busy (so the controls don't flicker); this does not.
    */
   waiting: boolean;
+  /** What Brogue asks or shows, as it describes it itself (screens.ts). */
+  screen: BrogueScreen | null;
+  /** Text of one screen row (glyphs < 128 only; others become '?'). */
   rowText(y: number): string;
   screenText(): string;
   /** Names of the views currently drawn (e.g. ["map", "sheet"]), for tests. */
@@ -163,11 +178,12 @@ class BrogueAdapter implements GameAdapter {
       default: 'preview',
       appliesOn: 'immediately',
     },
+    SHEET_SETTING,
   ];
   /** Brogue saves and recordings are plain files that desktop Brogue CE 1.15.1 opens directly. */
   readonly nativeSaveExtensions = ['.broguesave', '.broguerec'] as const;
   readonly resumeHint =
-    'Brogue keeps your unfinished game as “LastGame”. Choose Load Saved Game on the title screen to continue it.';
+    'Brogue keeps your unfinished game as “LastGame”. Continue it from the title screen (in Brogue’s own menu: Play, Load Game).';
 
   #host: GameHost | null = null;
   #worker: Worker | null = null;
@@ -191,6 +207,21 @@ class BrogueAdapter implements GameAdapter {
   #titlePanel: BrogueTitlePanel | null = null;
   /** Brogue is showing its title screen (see the frame handler). */
   #atTitle = false;
+  #titleScreen: TitleScreen = { kind: 'other' };
+  /** What Brogue asks or shows, and the dialog for it. */
+  #screen: BrogueScreen | null = null;
+  #sheets = false;
+  #sheetId: string | null = null;
+  #sheetSignature = '';
+  #view: SheetView | null = null;
+  /** Save and leave answers Brogue's questions itself. */
+  #leaving = false;
+  /** The saves and recordings there are, for the title screen and Brogue's file questions. */
+  #saves: SavedGame[] = [];
+  /** What the player is under the influence of, as of the last command prompt. */
+  #effects: readonly Effect[] = [];
+  /** The page last handled without asking the player (#skipPages). */
+  #skipped = 0;
   /** The description currently drawn by Brogue, and the one the player just read. */
   #descriptionKey = '';
   #readTitle: string | null = null;
@@ -224,6 +255,7 @@ class BrogueAdapter implements GameAdapter {
       graphicsMode: GraphicsMode.TEXT,
       context: null,
       waiting: false,
+      screen: null,
       rowText,
       screenText: () => Array.from({ length: ROWS }, (_, y) => rowText(y)).join('\n'),
       cellToClient: (x: number, y: number) => this.#renderer?.cellToClient(x, y) ?? null,
@@ -306,6 +338,11 @@ class BrogueAdapter implements GameAdapter {
 
   sendInput(input: GameInput): void {
     let events: BrogueEventTuple[] = [];
+    if (input.type === 'sheet') {
+      if (this.#screen && input.sheetId === this.#sheetId)
+        this.#answer(answerSheet(this.#screen, this.#view, input.answer));
+      return;
+    }
     if (input.type === 'command' && input.commandId === 'shift') {
       this.#setStickyShift(!this.#stickyShift);
       return;
@@ -314,14 +351,70 @@ class BrogueAdapter implements GameAdapter {
       this.#setModifiers(input.modifiers.shift, input.modifiers.ctrl);
       const event = keyToBrogue(input);
       if (event) events = [this.#withStickyShift(event)];
+      // "Look at what?" is the page's own question: a letter answers it with Shift.
+      if (event && this.#sheetId && this.#view?.details && /^[a-z]$/.test(input.key)) {
+        this.#view = null;
+        event[4] = 1;
+      }
     } else if (input.type === 'text') {
       events = textToBrogue(input.text);
     } else if (input.type === 'command') {
-      events = commandEvents(input.commandId, this.#state?.foodLetter ?? null);
+      const now = this.#screen?.kind === 'map' ? this.#screen : null;
+      events = commandEvents(input.commandId, {
+        food: this.#state?.foodLetter,
+        harmful: now?.harmful,
+        lock: now?.lock,
+      });
       // A latched Shift applies to the command's first key (e.g. Shift + a move runs).
       if (events[0]) events[0] = this.#withStickyShift(events[0]);
     }
     for (const event of events) this.#post({ type: 'event', event });
+  }
+
+  /** What a dialog's answer means: keys and clicks for Brogue, or another view of the same question. */
+  #answer(result: SheetResult): void {
+    if (!result) return;
+    if ('view' in result) {
+      this.#view = result.view;
+      this.#publishSheet();
+      return;
+    }
+    this.#view = null;
+    if (result.file) this.#post({ type: 'choose-file', path: result.file });
+    for (const event of result.events) this.#post({ type: 'event', event });
+    if (result.command) this.sendInput({ type: 'command', commandId: result.command });
+  }
+
+  /**
+   * Whether Brogue's menus and questions are shown as dialogs: by the Menus
+   * setting and the screen's size, and always around the title screen on
+   * phones, where Brogue's own text is too small to read or tap.
+   */
+  #chooseSheets(): void {
+    const compact = this.#presentation?.compact ?? false;
+    this.#sheets = wantsSheets(this.#settings[SHEET_SETTING.key], compact) || (compact && !this.#inGame);
+  }
+
+  /** Shows, updates or closes the dialog for what Brogue is waiting for. */
+  #publishSheet(): void {
+    const screen = this.#screen;
+    const waiting = this.#started && !this.#exited && !this.#leaving && this.#state?.waiting;
+    const sheet = this.#sheets && waiting && screen ? sheetFor(screen, this.#view, this.#saves) : null;
+    const signature = JSON.stringify(sheet);
+    if (signature === this.#sheetSignature) return;
+    this.#sheetSignature = signature;
+    this.#sheetId = sheet?.id ?? null;
+    this.#host?.emit({ type: 'sheet', sheet });
+  }
+
+  /** With dialogs: the message log is the site's own, and the death's dialog has said what the last page says. */
+  #skipPages(): void {
+    const screen = this.#screen;
+    if (!this.#sheets || !this.#state?.waiting || !screen || !('serial' in screen)) return;
+    if (screen.serial === this.#skipped || (screen.kind !== 'archive' && screen.kind !== 'grave')) return;
+    this.#skipped = screen.serial;
+    this.sendInput({ type: 'command', commandId: 'acknowledge' });
+    if (screen.kind === 'archive') this.#host?.emit({ type: 'shell-command', command: SHELL_COMMAND.log });
   }
 
   /** Latching Shift for touch: the next key, command or tap is sent with Shift, then it releases. */
@@ -342,6 +435,8 @@ class BrogueAdapter implements GameAdapter {
     const context = this.#context;
     if (this.#exited || !this.#inGame || !context || context === 'title' || context === 'playback')
       return null;
+    // The game has ended: Brogue only shows how.
+    if (this.#screen && ['death', 'grave', 'victory'].includes(this.#screen.kind)) return null;
     return {
       message:
         'Brogue keeps the game in progress as “LastGame” (Load Saved Game on the title screen). Save and leave also keeps it as a named save.',
@@ -354,21 +449,36 @@ class BrogueAdapter implements GameAdapter {
     };
   }
 
-  /** Save and leave: Brogue's own save (`S`, confirm, keep the suggested name), back at the title. */
+  /**
+   * Save and leave: Brogue's own save (`S`, confirm, keep the suggested name),
+   * back at the title. Where Brogue won't take a command now (a scroll that
+   * insists on an item), the game stays kept as LastGame, up to the last
+   * finished turn: closing the game writes it.
+   */
   async exitWith(optionId: string): Promise<void> {
     if (optionId !== 'save') return;
-    const command = (commandId: string) => this.sendInput({ type: 'command', commandId });
-    // (Dialogs drawn over the map leave map glyphs in their spaces.)
-    const shows = (text: string) => new RegExp(text.replace(/ /g, '.')).test(this.debug.screenText());
-    for (let i = 0; i < 12 && this.#context !== 'map'; i++) {
-      if (this.debug.waiting) command(this.#context === 'more' ? 'acknowledge' : 'cancel');
-      await new Promise((resolve) => setTimeout(resolve, 250));
+    this.#leaving = true;
+    this.#publishSheet();
+    try {
+      await this.#saveAndQuit();
+    } finally {
+      this.#leaving = false;
     }
-    if (this.#context !== 'map') throw new Error('Brogue is not ready for a command.');
+  }
+
+  async #saveAndQuit(): Promise<void> {
+    const command = (commandId: string) => this.sendInput({ type: 'command', commandId });
+    for (let i = 0; i < 12 && this.#context !== 'map'; i++) {
+      if (this.debug.waiting)
+        command(this.#context === 'more' || this.#context === 'page' ? 'acknowledge' : 'cancel');
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      if (!this.#inGame || this.#exited) return;
+    }
+    if (this.#context !== 'map') return;
     command('save');
-    await waitUntil(() => shows('Save this game'), 8000, "Brogue's save question");
+    await waitUntil(() => this.#screen?.kind === 'confirm', 8000, "Brogue's save question");
     command('confirm');
-    await waitUntil(() => shows('Save game as'), 8000, "Brogue's save name");
+    await waitUntil(() => this.#screen?.kind === 'text', 8000, "Brogue's save name");
     command('confirm');
     await waitUntil(
       () => {
@@ -394,6 +504,8 @@ class BrogueAdapter implements GameAdapter {
 
   setPresentation(presentation: Presentation): void {
     this.#presentation = presentation;
+    this.#chooseSheets();
+    this.#publishSheet();
     this.#applyCompact();
   }
 
@@ -418,7 +530,7 @@ class BrogueAdapter implements GameAdapter {
         onStatus: () => this.#setDrawer(!this.#drawer),
         onMessages: () => this.#host?.emit({ type: 'shell-command', command: SHELL_COMMAND.log }),
       });
-      if (this.#state && this.#lastCells) this.#hud.update(this.#state, this.#lastCells);
+      this.#updateHud();
     }
     const rect = mount.getBoundingClientRect();
     this.#hud.setReserve(
@@ -430,12 +542,12 @@ class BrogueAdapter implements GameAdapter {
     const context = this.#context;
     // Menus and yes/no dialogs need an answer: modal sheets. Descriptions and
     // other boxes go to the reader (offered with a chip, or opened on long-press)
-    // so the map stays fully visible.
+    // so the map stays fully visible, as it does behind the shell's dialogs.
     const overlayKind: OverlayKind =
-      context === 'menu' || context === 'item' || context === 'yesno'
-        ? 'sheet'
-        : context === 'title'
-          ? 'none'
+      context === 'title'
+        ? 'none'
+        : !this.#sheetId && context && ['menu', 'item', 'yesno', 'text', 'page'].includes(context)
+          ? 'sheet'
           : 'hidden';
     if (!this.#reader) {
       this.#reader = new BrogueReader(mount, (description) => {
@@ -459,33 +571,37 @@ class BrogueAdapter implements GameAdapter {
     });
   }
 
-  /** Phones: the title screen's menu and file picker as large buttons (title.ts). */
-  #updateTitlePanel(cells: Uint8Array): void {
+  /** Phones: the title screen's menu as large buttons (title.ts); its lists and questions are dialogs over it. */
+  #updateTitlePanel(): void {
     const mount = this.#mount;
     if (!mount) return;
+    const screen = this.#titleScreen;
     if (!this.#presentation?.compact || this.#inGame) {
       this.#titlePanel?.hide();
       this.#renderer?.setTitleArt(null);
       return;
     }
-    this.#titlePanel ??= new BrogueTitlePanel(mount, (keys) => {
+    if (screen.kind !== 'main' && this.#sheetId) return;
+    this.#titlePanel ??= new BrogueTitlePanel(mount, ({ keys, file }) => {
+      if (file) this.#post({ type: 'choose-file', path: file });
       const none = { shift: false, ctrl: false, alt: false, meta: false };
-      for (const key of keys) {
-        const event = keyToBrogue({ type: 'key', key, code: '', modifiers: none });
-        if (event) this.#post({ type: 'event', event });
-      }
+      for (const key of keys) this.sendInput({ type: 'key', key, code: '', modifiers: none });
     });
-    this.#titlePanel.update(readTitleScreen(cells));
+    this.#titlePanel.update(screen, gameToContinue(this.#saves));
     // Behind the main menu's buttons, Brogue's title art, below the shell's toolbar.
-    this.#renderer?.setTitleArt(this.#titlePanel.showsArt ? TITLE_ART_TOP_CSS : null);
-    if (this.#titlePanel.showsArt && this.#renderer)
+    this.#renderer?.setTitleArt(this.#titlePanel.visible ? TITLE_ART_TOP_CSS : null);
+    if (this.#titlePanel.visible && this.#renderer)
       this.#titlePanel.setArtEnd(this.#renderer.screenBottomCss);
+  }
+
+  #updateHud(): void {
+    if (this.#state && this.#lastCells) this.#hud?.update(this.#state, this.#lastCells, this.#effects);
   }
 
   /** Offers (or, right after a long-press, opens) a description Brogue drew over the map. */
   #updateReader(cells: Uint8Array): void {
     const reader = this.#reader;
-    if (!reader || !this.#hud || this.#renderer?.compact?.overlayKind !== 'hidden') {
+    if (!reader || !this.#hud || this.#sheetId || this.#renderer?.compact?.overlayKind !== 'hidden') {
       reader?.withdraw();
       this.#descriptionKey = '';
       return;
@@ -521,6 +637,10 @@ class BrogueAdapter implements GameAdapter {
 
   applySetting(key: string, value: string | number): void {
     this.#settings = { ...this.#settings, [key]: value };
+    if (key !== SHEET_SETTING.key) return;
+    this.#chooseSheets();
+    this.#publishSheet();
+    this.#applyCompact();
   }
 
   cycleView(): string {
@@ -552,6 +672,7 @@ class BrogueAdapter implements GameAdapter {
       FLUSH_TIMEOUT_MS * 2,
     );
     if (reply.error) throw new Error(reply.error);
+    this.#post({ type: 'list-saves' });
   }
 
   #shutdownPromise: Promise<void> | null = null;
@@ -619,30 +740,64 @@ class BrogueAdapter implements GameAdapter {
         // title menu on screen ends the game for us; the dungeon's depth line
         // starts it again.
         const title = readTitleScreen(message.cells);
+        // Its saves may have changed since it was last shown.
+        if (title.kind === 'main' && this.#titleScreen.kind !== 'main') this.#post({ type: 'list-saves' });
+        this.#titleScreen = title;
         if (title.kind === 'main') this.#atTitle = true;
         else if (this.#atTitle && message.inGame && showsDungeon(message.cells)) this.#atTitle = false;
         const inGame = message.inGame && !this.#atTitle;
         this.#inGame = inGame;
+        this.#state = parseState(message.state);
+        this.#lastCells = message.cells;
+        this.#chooseSheets();
+        this.#skipPages();
+        this.#publishSheet();
+        this.debug.waiting = this.#state.waiting;
         this.debug.cells = message.cells;
         this.debug.inGame = inGame;
         this.debug.playerX = message.playerX;
         this.debug.playerY = message.playerY;
         this.debug.graphicsMode = message.mode;
-        this.#renderer?.setFrame(message.cells, message.playerX, message.playerY, inGame);
-        this.#state = parseState(message.state);
-        this.debug.waiting = this.#state.waiting;
-        this.#lastCells = message.cells;
-        this.#updateTitlePanel(message.cells);
-        this.debug.context = this.#updateContext(inGame, this.#state, message.cells);
+        this.#renderer?.setFrame(
+          message.cells,
+          message.playerX,
+          message.playerY,
+          inGame,
+          this.#sheetId
+            ? 'dialog'
+            : this.#screen?.kind === 'item'
+              ? 'details'
+              : this.#screen?.kind === 'inventory'
+                ? 'list'
+                : this.#screen?.kind === 'text'
+                  ? 'text'
+                  : null,
+        );
+        this.#updateTitlePanel();
+        this.debug.context = this.#updateContext(inGame, this.#state);
         this.#applyCompact();
         if (this.#hud && inGame) {
-          this.#hud.update(this.#state, message.cells);
+          this.#updateHud();
           this.#updateReader(message.cells);
           const covered = this.#renderer?.views.some((view) => view.name !== 'map') ?? false;
           this.#hud.setFlavorVisible(!covered);
         }
         break;
       }
+      case 'screen':
+        this.#screen = message.json ? (JSON.parse(message.json) as BrogueScreen) : null;
+        this.debug.screen = this.#screen;
+        if (this.#screen?.kind === 'map') this.#effects = this.#screen.effects ?? [];
+        // The frame that shows it follows.
+        if (this.#screen?.kind === 'files') this.#post({ type: 'list-saves' });
+        break;
+      case 'saves':
+        this.#saves = message.files.map(({ path, header, modifiedAt }) =>
+          readSavedGame(path, header, modifiedAt),
+        );
+        this.#publishSheet();
+        this.#updateTitlePanel();
+        break;
       case 'status':
         host?.emit({ type: 'status', status: message.status });
         break;
@@ -682,8 +837,8 @@ class BrogueAdapter implements GameAdapter {
    * "Busy" (engine animating or auto-exploring) only shows after a short delay
    * so brief animations don't make the controls flicker.
    */
-  #updateContext(inGame: boolean, state: BrogueState, cells: Uint8Array): BrogueContext {
-    const context = detectContext(inGame, state, cells);
+  #updateContext(inGame: boolean, state: BrogueState): BrogueContext {
+    const context = detectContext(inGame, state, this.#screen);
     clearTimeout(this.#busyTimer);
     if (context === 'busy') {
       this.#busyTimer = setTimeout(() => this.#publishContext('busy', state), BUSY_DELAY_MS);
@@ -694,10 +849,11 @@ class BrogueAdapter implements GameAdapter {
   }
 
   #publishContext(context: BrogueContext, state: BrogueState): void {
-    const details = context === 'item' && this.#lastCells ? findItemDetails(this.#lastCells) : null;
-    const actions = details && this.#lastCells ? itemActions(this.#lastCells, details) : [];
-    const hints = this.#lastCells ? readHints(this.#lastCells) : {};
-    let layout = controlsFor(context, state, BROGUE_TOUCH_LAYOUT.palette, this.#stickyShift, actions, hints);
+    let layout = controlsFor(context, state, BROGUE_TOUCH_LAYOUT.palette, {
+      screen: this.#screen,
+      shift: this.#stickyShift,
+      ...(context === 'targeting' && this.#lastCells ? { aim: readAim(this.#lastCells) } : {}),
+    });
     // The title panel has its own large buttons (and Back where it applies).
     if (context === 'title' && this.#titlePanel?.visible) layout = { ...layout, actions: [] };
     const signature = `${context}:${JSON.stringify(layout.actions)}`;
@@ -709,7 +865,7 @@ class BrogueAdapter implements GameAdapter {
       this.#host?.emit({ type: 'touch-layout', layout, context });
     }
     if (contextChanged) {
-      this.#host?.emit({ type: 'input-context', context: { textEntry: context === 'menu', mode: context } });
+      this.#host?.emit({ type: 'input-context', context: { textEntry: context === 'text', mode: context } });
     }
   }
 

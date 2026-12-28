@@ -1,4 +1,7 @@
 import { expect, type Page } from '@playwright/test';
+import { sheet, tapSheet } from './sheets.ts';
+
+export { hidePage, sheet, showPage, tapSheet } from './sheets.ts';
 
 interface AngbandDebug {
   context: string | null;
@@ -22,6 +25,7 @@ interface AngbandDebug {
   cellToClient(x: number, y: number): { x: number; y: number } | null;
   cursor(): { x: number; y: number } | null;
   tileAt(x: number, y: number): number;
+  codeAt(x: number, y: number): number;
 }
 
 type DebugWindow = { __rogueArchive?: { adapter: { debug: AngbandDebug; sendInput(input: unknown): void } } };
@@ -141,22 +145,23 @@ export async function openByTaps(page: Page) {
   return dock;
 }
 
-/** A new character by taps (Angband's defaults), as far as the town. */
-export async function createByTaps(page: Page, name: string) {
+/** A new character by taps (Angband's defaults, or the race and class named), as far as the town. */
+export async function createByTaps(page: Page, name: string, race = 'Human', className = 'Warrior') {
   const dock = await openByTaps(page);
   await dock.getByRole('button', { name: 'New character' }).tap();
-  await waitForContext(page, 'birth');
-  // Creation's lettered choices are buttons; the pad moves through the menus.
-  await expect(dock.getByRole('button', { name: 'a) Human' })).toBeVisible();
+  // Creation's menus are lists of the site's, each choice with what it brings.
+  await tapSheet(page, 'Choose a race', new RegExp(race));
+  await tapSheet(page, 'Choose a class', new RegExp(className));
+  await tapSheet(page, 'Choose how to set your stats', /Point-based/);
+  // The stats: as Angband draws them, changed with the pad.
+  await expect.poll(() => screenText(page)).toContain('left/right to modify');
+  expect(await screenText(page)).toMatch(new RegExp(`Race +${race}`));
+  expect(await screenText(page)).toMatch(new RegExp(`Class +${className}`));
   await expect(page.getByRole('group', { name: 'Movement' })).toBeVisible();
-  for (let i = 0; i < 8 && (await angbandContext(page)) !== 'text'; i++) {
-    await dock.getByRole('button', { name: /^OK/ }).tap();
-    await page.waitForTimeout(400);
-  }
-  await waitForContext(page, 'text');
-  await expect.poll(() => screenText(page)).toContain('Enter a name for your character');
-  await page.keyboard.type(name);
   await dock.getByRole('button', { name: /^OK/ }).tap();
+  const naming = sheet(page, 'Enter a name for your character');
+  await naming.getByRole('textbox').fill(name);
+  await naming.getByRole('button', { name: 'OK' }).tap();
   await waitForContext(page, 'yesno');
   await dock.getByRole('button', { name: /^Yes/ }).tap();
   // The last step: any key but Escape (a step back) and S (start over) starts.
@@ -164,4 +169,46 @@ export async function createByTaps(page: Page, name: string) {
   await dock.getByRole('button', { name: /^Start playing/ }).tap();
   await waitForContext(page, 'map');
   return dock;
+}
+
+/** A square of the map: where to tap it, or null outside the part of the map that is drawn. */
+export interface MapSquare {
+  x: number;
+  y: number;
+  tap: { x: number; y: number } | null;
+}
+
+/** The floor of the map (a middle dot, 0xB7, which screenText leaves out). */
+export async function floorSquares(page: Page): Promise<MapSquare[]> {
+  return page.evaluate(() => {
+    const debug = (window as unknown as DebugWindow).__rogueArchive!.adapter.debug;
+    const found: { x: number; y: number; tap: { x: number; y: number } | null }[] = [];
+    for (let y = 1; y < 23; y++)
+      for (let x = 13; x < 80; x++)
+        if (debug.codeAt(x, y) === 0xb7) found.push({ x, y, tap: debug.cellToClient(x, y) });
+    return found;
+  });
+}
+
+/**
+ * The way over the floor to the nearest monster that can be reached: the
+ * squares to walk, the last one next to it (empty when it is next to the
+ * player already). Null if there is none in sight, or no way there.
+ */
+export async function wayToMonster(page: Page): Promise<MapSquare[] | null> {
+  const [text, me, floor] = [await screenText(page), await playerCell(page), await floorSquares(page)];
+  const rows = text.split('\n').slice(0, 23);
+  const free = new Map(floor.map((square) => [`${square.x},${square.y}`, square]));
+  const queue: { x: number; y: number; way: MapSquare[] }[] = [{ ...me, way: [] }];
+  for (let at = queue.shift(); at; at = queue.shift())
+    for (const dy of [-1, 0, 1])
+      for (const dx of [-1, 0, 1]) {
+        const [x, y] = [at.x + dx, at.y + dy];
+        if (x >= 13 && y >= 1 && /[a-z]/i.test(rows[y]?.[x] ?? '')) return at.way;
+        const square = free.get(`${x},${y}`);
+        if (!square) continue;
+        free.delete(`${x},${y}`);
+        queue.push({ x, y, way: [...at.way, square] });
+      }
+  return null;
 }

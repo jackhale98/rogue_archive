@@ -27,7 +27,11 @@ export type ToWorker =
   | { type: 'modifiers'; shift: boolean; ctrl: boolean }
   | { type: 'flush'; id: number }
   | { type: 'export'; id: number }
-  | { type: 'import'; id: number; files: SaveFile[] };
+  | { type: 'import'; id: number; files: SaveFile[] }
+  /** The file for Brogue's next question which one to open. */
+  | { type: 'choose-file'; path: string }
+  /** Asks for the saves and recordings there are (answered with `saves`). */
+  | { type: 'list-saves' };
 
 export type FromWorker =
   | { type: 'status'; status: RuntimeStatus }
@@ -43,6 +47,10 @@ export type FromWorker =
       /** Read-only game state; see adapter/state.ts for the field order. */
       state: Int32Array;
     }
+  /** What Brogue asks or shows now (adapter/screens.ts BrogueScreen, as JSON), before the frame that shows it. */
+  | { type: 'screen'; json: string | null }
+  /** The files in Brogue's folder: name, date, and the first bytes (the header of a save). */
+  | { type: 'saves'; files: { path: string; modifiedAt: number; header: Uint8Array }[] }
   | { type: 'graphics-mode'; mode: number }
   /** Brogue's message history: new entries (and the updated newest one); `reset` starts over. */
   | { type: 'messages'; reset: boolean; entries: ArchivedMessage[] }

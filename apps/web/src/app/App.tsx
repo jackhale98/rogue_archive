@@ -8,16 +8,21 @@ import { LibraryPage } from '../routes/LibraryPage.tsx';
 import { NotFoundPage } from '../routes/NotFoundPage.tsx';
 import { PlayPage } from '../routes/PlayPage.tsx';
 import { SettingsPage } from '../routes/SettingsPage.tsx';
+import { hasAdapter } from './adapters.ts';
 import { gamesById } from './catalog.ts';
 import { useRoute, type Route } from './router.ts';
 import { useSettings } from './settings.tsx';
 import { applyThemeColor } from './theme-color.ts';
 
-/** What an address leads to: unknown games are pages that do not exist. */
+/**
+ * What an address leads to: unknown games are pages that do not exist, and
+ * so is playing a game there is no port of. (One that is ported but not
+ * listed as playable yet opens by its address, for trying it out.)
+ */
 function resolve(route: Route): Route {
   if (route.name !== 'game' && route.name !== 'play') return route;
   const game = gamesById.get(route.id);
-  if (!game || (route.name === 'play' && !isLaunchable(game)))
+  if (!game || (route.name === 'play' && !isLaunchable(game) && !hasAdapter(game.adapter)))
     return { name: 'not-found', path: `/${route.name}/${route.id}` };
   return route;
 }

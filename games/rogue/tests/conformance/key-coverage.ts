@@ -6,10 +6,14 @@
 // are skipped; the run toggles are checked against Rogue's run keys (capitals,
 // and the control codes that stop beside things), and a leading repeat count
 // ("10s") against the digits Rogue reads before a command.
+// It also checks what the dialogs rely on: the functions the port wraps at
+// link time (port/rogue-archive.c, build.sh WRAPPED) against upstream's
+// definitions, and the options and symbols against Rogue's own tables.
 // Usage: node --experimental-strip-types key-coverage.ts <upstream-checkout>
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROGUE_COMMANDS, runKeys } from '../../adapter/input.ts';
+import { IDENTIFIED_SYMBOLS } from '../../adapter/screens.ts';
 
 const root = process.argv[2]!;
 const source = readFileSync(join(root, 'command.c'), 'utf8');
@@ -150,9 +154,65 @@ for (const command of ROGUE_COMMANDS) {
   checked++;
 }
 
+// The wrapped functions: each __real_f() in the port has upstream's return and argument types.
+const here = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const portC = here('../../port/rogue-archive.c');
+const upstreamC = readdirSync(root)
+  .filter((file) => file.endsWith('.c'))
+  .map((file) => readFileSync(join(root, file), 'utf8'))
+  .join('\n');
+/** "THING *(char *,int)": the types alone, as the names of parameters don't matter. */
+const types = (result: string, args: string) => {
+  const list = args
+    .split(',')
+    .map((arg) => arg.trim())
+    .filter((arg) => arg && arg !== 'void')
+    .map((arg) => (/^(.*?)\w+$/.exec(arg)?.[1] ?? arg).replace(/\s+/g, ' ').trim());
+  return `${result.replace(/\s+/g, ' ').trim()}(${list.join(',')})`;
+};
+const wrapped = new Map(
+  [...portC.matchAll(/^((?:struct )?\w+[ *]+)__real_(\w+)\(([^;{]*)\);/gm)].map((match) => [
+    match[2]!,
+    types(match[1]!, match[3]!),
+  ]),
+);
+const linked = /WRAPPED=\(([\s\S]*?)\)/.exec(here('../../scripts/build.sh'))?.[1]?.split(/\s+/) ?? [];
+if (JSON.stringify([...wrapped.keys()].sort()) !== JSON.stringify(linked.filter(Boolean).sort()))
+  problems.push(`build.sh wraps ${linked.join(' ')}; the port declares ${[...wrapped.keys()].join(' ')}`);
+for (const [name, signature] of wrapped) {
+  const definition = new RegExp(`^((?:struct )?\\w+[ *]*)\\n${name}\\(([^)]*)\\)\\s*\\{`, 'm').exec(
+    upstreamC,
+  );
+  const upstream = definition && types(definition[1]!, definition[2]!);
+  if (upstream !== signature)
+    problems.push(`${name}() is wrapped as "${signature}"; upstream defines "${upstream}"`);
+  checked++;
+}
+
+// The options, in the order Rogue asks for them (the page answers them in one go).
+const table = /OPTION\s+optlist\[\] = \{([\s\S]*?)\n\};/.exec(upstreamC)?.[1] ?? '';
+const asked = [...table.matchAll(/\{"(\w+)",\s*"([^"]+)"/g)].map((match) => `${match[1]}: ${match[2]}`);
+const sent = [
+  ...portC.matchAll(/put_option\("(\w+)", "([^"]+)"|\\"id\\":\\"(\w+)\\",\\"label\\":\\"([^"\\]+)/g),
+].map((match) => `${match[1] ?? match[3]}: ${match[2] ?? match[4]}`);
+if (asked.length === 0 || asked.join() !== sent.join())
+  problems.push(`options.c asks for ${asked.join(', ')}; the port sends ${sent.join(', ')}`);
+
+// What "/" says about each symbol.
+const constants = readFileSync(join(root, 'rogue.h'), 'utf8');
+const symbols = /ident_list\[\] = \{([\s\S]*?)\n {4}\};/.exec(source)?.[1] ?? '';
+const named = [...symbols.matchAll(/\{(?:'(.)'|(\w+)),\s*"([^"]+)"/g)].map((match) => {
+  const symbol = match[1] ?? new RegExp(`#define ${match[2]}\\s+'(.)'`).exec(constants)?.[1];
+  return [symbol, match[3]] as const;
+});
+if (named.length === 0) problems.push('could not read the symbols "/" names from command.c');
+for (const [symbol, name] of named)
+  if (symbol !== ' ' && IDENTIFIED_SYMBOLS[symbol!] !== name)
+    problems.push(`"/" calls ${symbol} "${name}", the page "${IDENTIFIED_SYMBOLS[symbol!]}"`);
+
 if (problems.length > 0) {
   console.error(`Rogue key coverage: ${problems.length} problem(s)`);
   for (const problem of problems) console.error(`  ${problem}`);
   process.exit(1);
 }
-console.log(`Rogue key coverage: ${checked} commands bound as claimed`);
+console.log(`Rogue key coverage: ${checked} commands and wrapped functions as claimed`);

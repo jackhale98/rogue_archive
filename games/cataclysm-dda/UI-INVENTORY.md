@@ -2,8 +2,8 @@
 
 A review of how Cataclysm: Dark Days Ahead **0.I-1** (the pinned release) is
 played and of every menu or screen a player meets, written to design the
-phone controls (the next phase). Nothing here is implemented beyond the
-phase-1 placeholder dock (`adapter/input.ts controlsFor`).
+phone controls. What came of it is in `PORTING.md` ("The game drives the
+phone's controls"); the ranked list at the end says what is done.
 
 Sources: the pinned upstream checkout (`src/`, `data/raw/keybindings.json`,
 `data/raw/keybindings/vehicle.json`), read for this review, and the running
@@ -582,7 +582,9 @@ grab/drag)
 "Additional menu functionality to ease use": helpers the adapter could add
 **without changing the game** (they read the snapshot and send upstream's
 keys). Ranked by benefit for a phone player against cost to build.
-Not implemented.
+Done: 1, 2, 3 (the canvas scaled, not the options), 4, 5, 6, 7 (among 1's
+suggestions), 8 (without the card of hit chances), 9, 10, 11, 15, and 17 as
+"All…" on every screen. Not done: 12, 13, 14, 16.
 
 1. **Contextual action row on the map.** Show what the game itself suggests:
    the action menu's weighted entries (`handle_action_menu`: open, close,

@@ -138,6 +138,17 @@ describe('GameSheetDialog', () => {
     expect(answers).toEqual([['inv-1', { type: 'cancel' }]]);
   });
 
+  it('gives keys typed while a closed screen fades to the game, arrows too', () => {
+    render(INVENTORY);
+    render(null);
+    expect(dialog().open).toBe(true);
+    press('F');
+    press('ArrowLeft');
+    expect(keys).toMatchObject([{ key: 'F' }, { key: 'ArrowLeft' }]);
+    press('Escape');
+    expect(answers).toEqual([]);
+  });
+
   it('gives Enter to the game when nothing in the dialog has the focus', () => {
     render({ ...INVENTORY, items: INVENTORY.items!.map((item) => ({ ...item, current: false })) });
     expect(document.activeElement).toBe(dialog());
@@ -211,6 +222,27 @@ describe('GameSheetDialog', () => {
     expect(field.value).toBe('2 blessed scrolls');
     click(button('Wish'));
     expect(answers).toEqual([['wish', { type: 'text', text: '2 blessed scrolls' }]]);
+  });
+
+  it('shows a value the engine puts in the field, and keeps what is typed otherwise', () => {
+    const named = (value: string): GameSheet => ({
+      id: 'name-1',
+      title: 'Name',
+      input: { label: 'Name', value },
+      actions: [{ id: 'random', label: 'Random name' }],
+      cancel: 'Back',
+    });
+    const field = () => container.querySelector<HTMLInputElement>('.sheet-input__field')!;
+    render(named(''));
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(field(), 'Mab');
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    render(named(''));
+    expect(field().value).toBe('Mab');
+    render(named('Beren'));
+    expect(field().value).toBe('Beren');
   });
 
   it('sends a double tap once, but every mark in a choose-many menu', () => {

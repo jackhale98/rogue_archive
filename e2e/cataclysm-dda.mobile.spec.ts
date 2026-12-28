@@ -1,52 +1,126 @@
-import { expect, test } from '@playwright/test';
-import { cddaDebug, openCataclysm } from './cataclysm-dda-helpers.ts';
+import { expect, test, type Page } from '@playwright/test';
+import {
+  cddaDebug,
+  engineMemories,
+  openCataclysm,
+  waitForContext,
+  waitForInputContext,
+} from './cataclysm-dda-helpers.ts';
 
 test.describe.configure({ timeout: 900_000 });
 
-// The map's phone controls are still a placeholder (the design is pending,
-// games/cataclysm-dda/UI-INVENTORY.md); the start screens and menus have
-// enough to start and play a game by touch alone.
-test('Cataclysm: DDA phone: Play Now! by touch, questions as buttons, the map dock', async ({ page }) => {
-  await openCataclysm(page);
-  const dock = page.getByRole('group', { name: 'Actions' });
-  // The main menu: Play Now! leads, New game and Load beside it, the pad moves along the menu.
-  for (const name of [/^New game/, /^Load/, /^Random start/, /^Play Now!/])
-    await expect(dock.getByRole('button', { name })).toBeVisible();
-  await expect(page.getByRole('group', { name: 'Movement' })).toBeVisible();
-  await dock.getByRole('button', { name: /^Play Now!/ }).tap();
+const dock = (page: Page) => page.getByRole('group', { name: 'Actions' });
+const sheet = (page: Page) => page.getByRole('dialog');
 
-  // The world is made; any question or message on the way is answered from the dock.
+/** New Game → its Play Now! entry, by touch, answering whatever is asked on the way. */
+async function playNowByTouch(page: Page): Promise<void> {
+  await dock(page)
+    .getByRole('button', { name: /^New Game/ })
+    .tap();
+  await sheet(page)
+    .getByRole('button', { name: /^Play Now! \(Default Scenario\)/ })
+    .tap();
   await expect
     .poll(
       async () => {
         const d = await cddaDebug(page);
         if (d?.context === 'map') return 'map';
-        if (d?.waiting && d.context === 'menu') {
-          const answer = dock.getByRole('button', { name: /^(Yes|OK|Back)\b/ }).first();
-          if (await answer.isVisible().catch(() => false)) await answer.tap();
-        }
+        const answer = sheet(page)
+          .getByRole('button', { name: /^(Yes|Continue|OK)\b/ })
+          .first();
+        if (d?.waiting && (await answer.isVisible().catch(() => false))) await answer.tap();
         return d?.inputContext ?? null;
       },
       { timeout: 600_000, intervals: [2_000], message: 'waiting for the map after Play Now! by touch' },
     )
     .toBe('map');
+}
 
-  for (const name of [/^Inventory/, /^Look/, /^Actions/, /^More/, /^Keyboard/])
-    await expect(dock.getByRole('button', { name })).toBeVisible();
-  const pad = page.getByRole('group', { name: 'Movement' });
-  await expect(pad.getByRole('button', { name: /^Pause/ })).toBeVisible();
+/** Whether the game has turns it has not saved (upstream sets this after each turn). */
+const unsaved = (page: Page) =>
+  page.evaluate(() => !!(window as unknown as { game_unsaved?: boolean }).game_unsaved);
 
-  // Save and quit by touch: More, Save, then the yes/no question's Yes (a capital Y).
-  await dock.getByRole('button', { name: /^More/ }).tap();
-  await expect(page.getByRole('dialog')).toContainText('Craft items');
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: /^Save and quit/ })
+const player = async (page: Page) => {
+  const { name, absX, absY, absZ } = (await cddaDebug(page))!.player!;
+  return { name, absX, absY, absZ };
+};
+
+test('Cataclysm: DDA phone: a game by touch, from the game’s own menus', async ({ page }) => {
+  await openCataclysm(page);
+  // The main menu's tabs as buttons; without a saved game, New Game leads.
+  for (const name of [/^World/, /^Settings/, /^Help/, /^Credits/, /^New Game/])
+    await expect(dock(page).getByRole('button', { name })).toBeVisible();
+  await expect(dock(page).getByRole('button', { name: /^Load/ })).toHaveCount(0);
+  await playNowByTouch(page);
+
+  for (const name of [/^Inventory/, /^Look/, /^Actions/, /^More/])
+    await expect(dock(page).getByRole('button', { name })).toBeVisible();
+  // The status, over the map; pressing it shows the game's own sidebar.
+  const status = page.getByRole('button', { name: /^Status: / });
+  await expect(status).toContainText('Wield');
+  await status.tap();
+  await expect(status).toContainText('Back to the map');
+  await status.tap();
+
+  // The inventory is a sheet; an item's own menu is another; Back leaves each.
+  await dock(page)
+    .getByRole('button', { name: /^Inventory/ })
     .tap();
-  await expect(dock.getByRole('button', { name: /^Yes/ })).toBeVisible();
-  await expect(dock.getByRole('button', { name: /^No/ })).toBeVisible();
-  await dock.getByRole('button', { name: /^Yes/ }).tap();
-  await expect.poll(async () => (await cddaDebug(page))?.context, { timeout: 120_000 }).toBe('title');
+  await expect(sheet(page)).toContainText('Items worn');
+  await sheet(page).getByRole('listitem').getByRole('button').first().tap();
+  await waitForInputContext(page, 'UILIST');
+  await expect(sheet(page).getByRole('button', { name: /wield/i })).toBeVisible();
+  await sheet(page).getByRole('button', { name: /^Back/ }).tap();
+  await waitForInputContext(page, 'INVENTORY');
+  await sheet(page).getByRole('button', { name: /^Back/ }).tap();
+  await waitForContext(page, 'map');
+  await expect(sheet(page)).toHaveCount(0);
+
+  // Looking describes what is under the cursor, over the map.
+  await dock(page).getByRole('button', { name: /^Look/ }).tap();
+  await waitForInputContext(page, 'LOOK');
+  await expect(page.locator('.cdda-messages')).toContainText('Concealment');
+  await dock(page).getByRole('button', { name: /^Back/ }).tap();
+  await waitForContext(page, 'map');
+
+  // The pad walks (or waits, where all sides are blocked, with its centre).
+  const pad = page.getByRole('group', { name: 'Movement' });
+  await pad.getByRole('button', { name: /^Pause/ }).tap();
+  await expect.poll(() => unsaved(page)).toBe(true);
+
+  // Hidden (another app, another tab), the game saves by itself.
+  const setHidden = (hidden: boolean) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => (value ? 'hidden' : 'visible'),
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+  await setHidden(true);
+  await expect.poll(() => unsaved(page), { timeout: 30_000 }).toBe(false);
+  await setHidden(false);
+  await waitForContext(page, 'map');
+
+  // Save and leave from the shell, then continue from the main menu.
+  await pad.getByRole('button', { name: /^Pause/ }).tap();
+  await expect.poll(() => unsaved(page)).toBe(true);
+  const before = await player(page);
+  await page.getByRole('link', { name: 'Back to library' }).tap();
+  await sheet(page).getByRole('button', { name: 'Save and leave' }).tap();
+  await expect(page).toHaveURL(/#\/(games\/cataclysm-dda)?$/, { timeout: 60_000 });
+  // Nothing of the game stays: a phone has no room for a second one.
+  await expect.poll(() => engineMemories(page), { timeout: 30_000 }).toEqual([]);
+
+  await openCataclysm(page);
+  await dock(page).getByRole('button', { name: /^Load/ }).tap();
+  // The world has one character: the game still asks which.
+  await sheet(page)
+    .getByRole('button', { name: new RegExp(before.name) })
+    .tap();
+  await waitForContext(page, 'map', 300_000);
+  expect(await player(page)).toEqual(before);
 });
 
 test('Cataclysm: DDA phone: the Display setting plays in text (less memory)', async ({ page }) => {
@@ -58,22 +132,7 @@ test('Cataclysm: DDA phone: the Display setting plays in text (less memory)', as
   await page.waitForTimeout(500);
   await page.reload();
   await openCataclysm(page);
-  const dock = page.getByRole('group', { name: 'Actions' });
-  await dock.getByRole('button', { name: /^Play Now!/ }).tap();
-  await expect
-    .poll(
-      async () => {
-        const d = await cddaDebug(page);
-        if (d?.context === 'map') return 'map';
-        if (d?.waiting && d.context === 'menu') {
-          const answer = dock.getByRole('button', { name: /^(Yes|OK|Back)\b/ }).first();
-          if (await answer.isVisible().catch(() => false)) await answer.tap();
-        }
-        return d?.inputContext ?? null;
-      },
-      { timeout: 600_000, intervals: [2_000], message: 'waiting for the map in text mode' },
-    )
-    .toBe('map');
+  await playNowByTouch(page);
   // In text mode the map is drawn as characters (curses text): the player is an @.
   await expect.poll(async () => (await cddaDebug(page))?.screen ?? '').toContain('@');
 });

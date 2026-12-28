@@ -211,6 +211,9 @@ export class BrogueRenderer {
   /** Phones at the title menu: CSS pixels at the top kept clear (toolbar), or null. */
   #titleArtTop: number | null = null;
   #compact: CompactState | null = null;
+  #behindDialog = false;
+  /** The text over the map may be a page (help, messages) that reaches beyond it. */
+  #overlayIsPage = true;
   #pan = { x: 0, y: 0 };
   #dirty = true;
   #cellsDirty = true;
@@ -257,7 +260,7 @@ export class BrogueRenderer {
       'white-space:pre',
       'font:12px/16px ui-monospace,Menlo,Consolas,monospace',
       'background:rgba(0,0,0,0.88)',
-      'border-bottom:1px solid rgba(255,255,255,0.12)',
+      'border-bottom:1px solid var(--line)',
     ].join(';');
     container.appendChild(this.#messageStrip);
     // A quiet outline around cards and sheets, so they read as panels over the map.
@@ -267,8 +270,7 @@ export class BrogueRenderer {
     this.#cardFrame.style.cssText = [
       'position:absolute',
       'pointer-events:none',
-      'border:1px solid rgba(224,170,74,0.35)',
-      'border-radius:10px',
+      'border:1px solid var(--line-strong)',
       'box-shadow:0 10px 30px rgba(0,0,0,0.55)',
       'z-index:0',
     ].join(';');
@@ -378,8 +380,19 @@ export class BrogueRenderer {
     if (map) this.#pan = this.#effectivePan(map);
   }
 
-  /** Updates the screen from a frame posted by the worker. */
-  setFrame(cells: Uint8Array, playerX: number, playerY: number, inGame: boolean): void {
+  /**
+   * Updates the screen from a frame posted by the worker. `over`: what Brogue
+   * has drawn over the map in it: the inventory, an item's details beside it, or
+   * something the page shows in a dialog of its own instead (the map stays as
+   * it was behind it).
+   */
+  setFrame(
+    cells: Uint8Array,
+    playerX: number,
+    playerY: number,
+    inGame: boolean,
+    over: 'list' | 'details' | 'text' | 'dialog' | null = null,
+  ): void {
     const data = this.#cellData;
     const bgOffset = COLS * ROWS * 4;
     for (let i = 0, src = 0, dst = 0; i < COLS * ROWS; i++, src += CELL_BYTES, dst += 4) {
@@ -394,7 +407,14 @@ export class BrogueRenderer {
     }
     this.#lastCells = cells;
     // With an item's details open beside the inventory, show just the details.
-    this.#overlay = this.#compact && inGame ? (findItemDetails(cells) ?? findTextOverlay(cells)) : null;
+    this.#overlay =
+      this.#compact && inGame
+        ? ((over === 'details' ? findItemDetails(cells) : null) ??
+          // (A line to type on may start beside the map, over the sidebar.)
+          findTextOverlay(cells, undefined, over === 'text' ? 0 : undefined))
+        : null;
+    this.#behindDialog = over === 'dialog';
+    this.#overlayIsPage = over === null;
     this.#composeMapCells();
     const player = inGame && playerX >= 0 ? { x: MAP_ORIGIN_X + playerX, y: MAP_ORIGIN_Y + playerY } : null;
     if (player?.x !== this.#player?.x || player?.y !== this.#player?.y) this.#pan = { x: 0, y: 0 };
@@ -471,6 +491,12 @@ export class BrogueRenderer {
 
   #composeMapCells(): void {
     const overlay = this.#overlay;
+    if (this.#compact && this.#behindDialog) {
+      this.#mapCellData.set(this.#underlay);
+      this.#mapUsesUnderlay = true;
+      this.#mapCellsDirty = true;
+      return;
+    }
     if (!overlay || this.#compact?.overlayKind === 'none') {
       if (this.#compact) this.#underlay.set(this.#cellData);
       this.#mapUsesUnderlay = false;
@@ -526,6 +552,7 @@ export class BrogueRenderer {
       player: this.#player,
       focus: this.#look,
       overlay: compact.overlayKind === 'none' ? null : overlay,
+      overlayIsPage: this.#overlayIsPage,
       overlayKind:
         compact.overlayKind === 'peek' &&
         this.#dismissedPeek !== '' &&
