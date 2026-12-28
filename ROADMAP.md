@@ -112,6 +112,7 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] Engine conformance: key coverage against `process_command` and the keymaps; native vs WebAssembly replay of seeded games (screens, messages and savefiles identical)
 - [x] e2e: desktop (new character, item prompt, log, save, reload, continue) and phone (title buttons, tap creation, item dock, palette, continue; tutorial: leads, song buttons, status band, direction dock, long-press look)
 - [x] CI build, deploy, weekly canary
+- [x] The character sheet, a new character's history and body, and the pages about a dead character as dialogs in full-size text
 - [ ] Test on physical phones, Firefox and Safari
 - [x] Promoted to `playable` (played on a physical iPhone, November 2026)
 
@@ -196,12 +197,13 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] Menus, questions and texts as sheets, from the engine's own description of what it asks (`port/ask.c`, no patch): creation, the pack with each item's menu, shops and the home, spells, options, knowledge, amounts, typed answers, texts
 - [x] Hiding the page saves the game with Angband's own save; a page closed in the background is continued where it was
 - [x] Second controls audit (December 2026): waits told by the engine, not by text; buttons only when they can do something; hunger, study, chests, traps, veins, stealing; Angband's own auto-explore and auto-more as settings, off
+- [x] The character sheet (creation and death included) and the help as dialogs in full-size text
 - [ ] David Gervais' 32x32 tiles, once the terms of the artists whose tiles the sheet adds are confirmed
 - [x] A readable phone view of stores (a sheet); other full-screen pages are shown whole, with their choices as buttons, and zoom with a pinch
 - [ ] Test on physical phones, Firefox and Safari
 - [ ] Promote to `playable` once the above pass
 
-## Phase 6f — Cataclysm: DDA 0.I-1 ⚪ planned (ported; opens only by its address until it has run on a phone)
+## Phase 6f — Cataclysm: DDA 0.I-1 🟡 experimental
 
 - [x] Feasibility report: docs/games/cataclysm-dda-feasibility.md (upstream's own Emscripten build)
 - [x] License/provenance report (CC BY-SA 3.0 code and data; fonts OFL/Apache; third-party code and Emscripten ports permissive, notices shipped; the two default tilesets shipped under CC BY-SA 3.0, the others left out for size; no sound or translations)
@@ -217,8 +219,9 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [ ] Native vs WebAssembly equivalence (upstream's test suite under Node; see PORTING.md)
 - [x] Memory, measured phase by phase (tests/memory-profile.mjs) and cut: start-up peak 3.3 GB → 0.56 GB, WebAssembly heap 1.09 GB → 0.58 GB (constructors out of line, no kept download copies, WebGL renderer by default, smaller memory settings; BUILDING.md, PORTING.md)
 - [x] Memory for phones: 2.1 → 1.1 GB at the peak in WebKit with tiles, 1.9 → 1.1 GB in text (JSPI and WebAssembly exceptions, map generators and tile textures made when needed, no JSON cache); needs iOS 27, Chrome 137 or Firefox 153
-- [ ] Memory and load time on real phones (iOS Safari first)
-- [ ] Move to `experimental` once the definition of done is met
+- [x] Starts and plays on an iPhone 15 Pro (iOS 27, Safari), Text and Tiles
+- [ ] A long game on real phones: memory, load time, late-game screens
+- [x] In the library as `experimental`
 
 ## Phase 6g — DRL 0.10.13b 🟡 experimental
 
@@ -249,5 +252,5 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 
 ## Phase 6 — Catalog expansion (after DCSS)
 
-~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.1~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.13b~~ (experimental, Phase 6g) → Cataclysm: DDA (Phase 6f: ported, phone controls included; waits for a phone that runs it) → Shattered Pixel Dungeon → IVAN → Infra Arcana.
+~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.1~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.13b~~ (experimental, Phase 6g) → ~~Cataclysm: DDA 0.I-1~~ (experimental, Phase 6f) → Shattered Pixel Dungeon → IVAN → Infra Arcana.
 Watchlist: ToME (asset licensing), GearHead (noncommercial assets).

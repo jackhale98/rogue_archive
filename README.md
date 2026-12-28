@@ -14,7 +14,8 @@
 | [NetHack](games/nethack/PORTING.md) 5.0.1 | **Experimental** | Upstream's own WebAssembly build; NetHack's terminal interface as tty draws it, the map in text or NetHack's own tiles; keyboard, mouse and touch with a phone layout (menus as sheets); local saves with export/import; offline. Touch controls are a first version. |
 | [Angband](games/angband/PORTING.md) 4.2.6 | **Experimental** | Angband's own 80×24 interface, the map in text or Adam Bolt's tiles (Angband's graphics mode); keyboard, mouse (click to travel) and touch with a phone layout (map around the player, item prompts, stores and menus as buttons); local saves with export/import; offline. |
 | [DRL](games/drl/PORTING.md) 0.10.13b | **Experimental** | Built from DRL's FreePascal source; its console (text) mode or its own graphical mode with its CC BY-SA sprites (Tiles); keyboard, mouse (Tiles) and touch with a phone layout; local saves with export/import; offline. |
-| Cataclysm: DDA, Shattered Pixel Dungeon, IVAN, Infra Arcana | Planned | In this order; see [ROADMAP.md](ROADMAP.md). |
+| [Cataclysm: Dark Days Ahead](games/cataclysm-dda/PORTING.md) 0.I-1 | **Experimental** | Upstream's own web build, tiles or text; keyboard, mouse and touch with a phone layout (menus and item lists as sheets); local saves with export/import; offline. Large: needs a recent browser (Chrome or Edge 137, Safari 27, Firefox 153) and about 1 GB of memory. |
+| Shattered Pixel Dungeon, IVAN, Infra Arcana | Planned | In this order; see [ROADMAP.md](ROADMAP.md). |
 
 ## How it works
 

@@ -738,7 +738,7 @@ const CONTAINER_LABELS = {
  * trained (skillCost), or in any skill while none is (0: the first point of
  * each costs 100).
  */
-const canRaiseSkill = (state: DockState) =>
+export const canRaiseSkill = (state: Pick<DockState, 'skillCost' | 'newExp'>) =>
   state.skillCost !== undefined && (state.newExp ?? 0) >= (state.skillCost || 100);
 
 /**

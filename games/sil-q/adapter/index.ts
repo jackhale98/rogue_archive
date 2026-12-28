@@ -36,6 +36,7 @@ import {
   fitCell,
   fittedView,
   followView,
+  rowRuns,
   rowText,
   usedRect,
   type Grid,
@@ -55,6 +56,7 @@ import {
 import {
   SIL_COMMANDS,
   SIL_TOUCH_LAYOUT,
+  canRaiseSkill,
   controlsFor,
   CHOOSE,
   OIL,
@@ -92,6 +94,8 @@ import {
 
 /** The shell's tools row over the top of an upright phone (CSS px). */
 const TOOLS_ROW_HEIGHT = 50;
+/** The palette's whites (TERM_WHITE, TERM_L_WHITE), which text has that has no colour of its own. */
+const WHITES: readonly number[] = [1, 9];
 
 export const GAME_ID = 'sil-q';
 const FLUSH_TIMEOUT_MS = 8000;
@@ -749,12 +753,20 @@ class SilAdapter implements GameAdapter {
   #askScreen(state: SilState): AskScreen {
     return {
       row: (y) => (this.#grid ? rowText(this.#grid, y) : ''),
+      runs: (y, from, to) =>
+        this.#grid ? rowRuns(this.#grid, y, (index) => this.#tint(index), from, to) : [],
       color: (index) => this.#palette[index] ?? '#fff',
       covered: state.screens > 0 || !state.inDungeon,
       inDungeon: state.inDungeon,
       picked: this.#picked,
       saves: this.#saves,
+      raise: canRaiseSkill(state),
     };
+  }
+
+  /** The colour of text, undefined for white: the text's own. */
+  #tint(index: number): string | undefined {
+    return WHITES.includes(index) ? undefined : this.#palette[index];
   }
 
   /** The item of the pack whose actions show in this question, or null. */

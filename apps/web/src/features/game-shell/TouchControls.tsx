@@ -99,17 +99,18 @@ interface PadProps {
   hapticsEnabled: boolean;
 }
 
+/** A dialog is open over the element: it can't be touched, and the browser may not say that a touch ended. */
+const covered = (element: Element) =>
+  [...document.querySelectorAll('dialog[open]')].some((dialog) => !dialog.contains(element));
+
 /** Circular thumb pad: press and slide toward a direction; hold to keep moving. */
 export function ThumbPad({ adapter, pad, hapticsEnabled }: PadProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<Slot | 'center' | null>(null);
-  const gesture = useRef<{
-    pointer: number;
-    slot: Slot | 'center';
-    moved: boolean;
-    delay?: ReturnType<typeof setTimeout>;
-    repeat?: ReturnType<typeof setInterval>;
-  } | null>(null);
+  /** The touch that steers: the latest one on the pad. */
+  const gesture = useRef<{ pointer: number; slot: Slot | 'center'; moved: boolean } | null>(null);
+  /** The direction being repeated. There is only ever one, however many touches there were. */
+  const repeat = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const send = useCallback(
     (slot: Slot | 'center') => {
@@ -120,26 +121,39 @@ export function ThumbPad({ adapter, pad, hapticsEnabled }: PadProps) {
     },
     [adapter, pad, hapticsEnabled],
   );
+  // What the pad does now: a repeat outlives the render it started in.
+  const latest = useRef({ pad, send });
+  useLayoutEffect(() => {
+    latest.current = { pad, send };
+  });
 
-  const stopRepeat = () => {
-    const g = gesture.current;
-    if (!g) return;
-    clearTimeout(g.delay);
-    clearInterval(g.repeat);
-    g.delay = undefined;
-    g.repeat = undefined;
-  };
+  const stopRepeat = useCallback(() => clearTimeout(repeat.current), []);
+  const release = useCallback(() => {
+    stopRepeat();
+    gesture.current = null;
+    setActive(null);
+  }, [stopRepeat]);
 
   const startDirection = (slot: Slot) => {
     const g = gesture.current!;
-    stopRepeat();
     g.slot = slot;
     g.moved = true;
     setActive(slot);
     send(slot);
-    g.delay = setTimeout(() => {
-      g.repeat = setInterval(() => send(slot), REPEAT_INTERVAL_MS);
-    }, REPEAT_DELAY_MS);
+    const command = pad[slot];
+    const next = (delay: number) => {
+      clearTimeout(repeat.current);
+      repeat.current = setTimeout(() => {
+        // Held into another screen of the game: the finger meant what was there before.
+        if (latest.current.pad[slot] !== command || !ref.current || covered(ref.current)) {
+          release();
+          return;
+        }
+        latest.current.send(slot);
+        next(REPEAT_INTERVAL_MS);
+      }, delay);
+    };
+    next(REPEAT_DELAY_MS);
   };
 
   const sectorAt = (clientX: number, clientY: number) => {
@@ -151,7 +165,32 @@ export function ThumbPad({ adapter, pad, hapticsEnabled }: PadProps) {
     );
   };
 
-  useEffect(() => () => stopRepeat(), []);
+  // A touch can end without a word to the pad (a dialog opened, another app came to the front).
+  useEffect(() => {
+    const lifted = (event: TouchEvent) => {
+      if (event.touches.length > 0) return;
+      stopRepeat();
+      // (The pad's own pointerup, if there is one, comes first: a tap on the center is sent then.)
+      setTimeout(release, 0);
+    };
+    window.addEventListener('touchend', lifted, true);
+    window.addEventListener('touchcancel', lifted, true);
+    window.addEventListener('blur', release);
+    window.addEventListener('pagehide', release);
+    document.addEventListener('visibilitychange', release);
+    return () => {
+      stopRepeat();
+      window.removeEventListener('touchend', lifted, true);
+      window.removeEventListener('touchcancel', lifted, true);
+      window.removeEventListener('blur', release);
+      window.removeEventListener('pagehide', release);
+      document.removeEventListener('visibilitychange', release);
+    };
+  }, [release, stopRepeat]);
+
+  const releaseIf = (pointer: number) => {
+    if (gesture.current?.pointer === pointer) release();
+  };
 
   return (
     <div
@@ -162,6 +201,7 @@ export function ThumbPad({ adapter, pad, hapticsEnabled }: PadProps) {
       data-active={active ?? undefined}
       onPointerDown={(event) => {
         event.preventDefault();
+        stopRepeat();
         capture(ref.current!, event.pointerId);
         const slot = sectorAt(event.clientX, event.clientY);
         gesture.current = { pointer: event.pointerId, slot, moved: false };
@@ -185,16 +225,11 @@ export function ThumbPad({ adapter, pad, hapticsEnabled }: PadProps) {
       onPointerUp={(event) => {
         const g = gesture.current;
         if (!g || g.pointer !== event.pointerId) return;
-        stopRepeat();
+        release();
         if (g.slot === 'center' && !g.moved) send('center');
-        gesture.current = null;
-        setActive(null);
       }}
-      onPointerCancel={() => {
-        stopRepeat();
-        gesture.current = null;
-        setActive(null);
-      }}
+      onPointerCancel={(event) => releaseIf(event.pointerId)}
+      onLostPointerCapture={(event) => releaseIf(event.pointerId)}
       onContextMenu={(event) => event.preventDefault()}
     >
       <span className="thumb-pad__ring" aria-hidden="true" />
@@ -273,12 +308,8 @@ export function ActionDock({
   reading = false,
 }: DockProps) {
   const [fan, setFan] = useState<FanState | null>(null);
-  const press = useRef<{
-    command: string;
-    pointer: number;
-    timer?: ReturnType<typeof setTimeout>;
-    opened: boolean;
-  } | null>(null);
+  /** The buttons being pressed, by touch: two thumbs can tap in turn. */
+  const presses = useRef(new Map<number, { timer?: ReturnType<typeof setTimeout>; opened: boolean }>());
 
   const run = (command: string) => {
     haptic(hapticsEnabled);
@@ -309,7 +340,10 @@ export function ActionDock({
 
   // The shell remounts the dock (key = context) when the game's context changes,
   // which also closes any open fan; clear a pending long-press timer on unmount.
-  useEffect(() => () => clearTimeout(press.current?.timer), []);
+  useEffect(() => {
+    const pressed = presses.current;
+    return () => pressed.forEach(({ timer }) => clearTimeout(timer));
+  }, []);
 
   const labelFor = (action: TouchAction) => {
     const command = describe(adapter.commands, action.command);
@@ -343,23 +377,21 @@ export function ActionDock({
               onPointerDown={(event) => {
                 event.preventDefault();
                 capture(event.currentTarget, event.pointerId);
-                const state = {
-                  command: action.command,
-                  pointer: event.pointerId,
-                  opened: false,
-                } as NonNullable<typeof press.current>;
-                press.current = state;
+                // (Another button's long press ends here.)
+                presses.current.forEach(({ timer }) => clearTimeout(timer));
+                const { pointerId } = event;
+                presses.current.set(pointerId, { opened: false });
                 if (alternates.length > 0) {
-                  state.timer = setTimeout(() => {
-                    state.opened = true;
+                  const timer = setTimeout(() => {
+                    presses.current.set(pointerId, { opened: true });
                     setFan({ owner: action.command, options: alternates, highlighted: null });
                     haptic(hapticsEnabled, 12);
                   }, LONG_PRESS_MS);
+                  presses.current.set(pointerId, { timer, opened: false });
                 }
               }}
               onPointerMove={(event) => {
-                const state = press.current;
-                if (!state?.opened || state.pointer !== event.pointerId) return;
+                if (!presses.current.get(event.pointerId)?.opened) return;
                 const option = optionAt(event.clientX, event.clientY);
                 setFan((current) => {
                   if (!current || current.highlighted === option) return current;
@@ -368,9 +400,9 @@ export function ActionDock({
                 });
               }}
               onPointerUp={(event) => {
-                const state = press.current;
-                press.current = null;
-                if (!state || state.pointer !== event.pointerId) return;
+                const state = presses.current.get(event.pointerId);
+                if (!state) return;
+                presses.current.delete(event.pointerId);
                 clearTimeout(state.timer);
                 if (!state.opened) {
                   run(action.command);
@@ -390,9 +422,9 @@ export function ActionDock({
                   setFan(null);
                 }
               }}
-              onPointerCancel={() => {
-                if (press.current?.timer) clearTimeout(press.current.timer);
-                press.current = null;
+              onPointerCancel={(event) => {
+                clearTimeout(presses.current.get(event.pointerId)?.timer);
+                presses.current.delete(event.pointerId);
                 setFan(null);
               }}
               onKeyDown={(event) => {

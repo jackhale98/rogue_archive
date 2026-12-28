@@ -109,10 +109,8 @@ export async function createByTaps(page: Page, name = 'nameless'): Promise<void>
   }
   await tapSheet(page, 'Attributes', /^Accept/);
   await tapSheet(page, 'Skills', /^Accept/);
-  for (const step of ['accept history', 'accept age']) {
-    await expect.poll(() => screenText(page)).toContain(step);
-    await dock.getByRole('button', { name: 'Accept (Enter)' }).tap();
-  }
+  await tapSheet(page, 'Your history', 'Accept');
+  await tapSheet(page, 'Your age, height and weight', 'Accept');
   const naming = sheet(page, 'Your name');
   await naming.getByRole('textbox').fill(name);
   await page.waitForTimeout(250);

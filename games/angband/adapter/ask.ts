@@ -8,14 +8,11 @@
  * menu row) the game expects. Only presentation is decided here: what can be
  * chosen comes from the game.
  */
-import type {
-  GameSheet,
-  GameSheetAction,
-  GameSheetAnswer,
-  GameSheetItem,
-  TextRun,
-} from '@rogue-archive/game-api';
+import type { GameSheet, GameSheetAnswer, GameSheetItem, TextRun } from '@rogue-archive/game-api';
+import type { Run } from '@rogue-archive/term-view';
 import { KC, clickEvent, keyEvent, pickEvent, promptKeys, spokenChoices, textToAngband } from './input.ts';
+import { HISTORY_LENGTH, birthSheet, characterSheet, deathSheet, helpSheet, leaveHelp } from './pages.ts';
+import { KEY, keyAction } from './sheet-key.ts';
 
 /** A column of a drawn row: where it starts, its colour, its text. */
 export type AskColumn = [x: number, color: number, text: string];
@@ -49,6 +46,9 @@ export interface Ask {
     | 'look'
     /** A page that any key closes. */
     | 'any'
+    /** The character sheet, and the help. */
+    | 'character'
+    | 'help'
     /** A wait the game does not describe, within a known screen (`scope`). */
     | 'other';
   /** New for each question. */
@@ -58,6 +58,8 @@ export interface Ask {
   /** The screen it belongs to. */
   scope?: 'birth' | 'store' | 'item' | 'death';
   prompt?: string;
+  /** The character's name, on their sheet. */
+  name?: string;
   // Menus.
   title?: string;
   header?: string;
@@ -73,7 +75,7 @@ export interface Ask {
   store?: string;
   owner?: string;
   purse?: number;
-  /** A question's letters ("yrn"). */
+  /** A question's letters ("yrn"), or those of the help's contents. */
   options?: string;
   /** For a question answered with one key: the monsters in view by letter. */
   symbols?: [symbol: string, name: string][];
@@ -97,26 +99,19 @@ export function parseAsk(json: string): Ask | null {
 export interface AskScreen {
   /** Text of a screen row. */
   row(y: number): string;
+  /** The same in its colours, or a part of it (columns `from` up to `to`). */
+  runs(y: number, from?: number, to?: number): Run[];
   /** CSS colour of an Angband colour index. */
   color(index: number): string;
   gold: number;
   /** Something is open over the map (or there is no map): a question alone needs its own sheet. */
   covered: boolean;
+  /** The row with the cursor. */
+  cursorRow?: number;
 }
 
-const KEY = 'key:';
 /** An action that types an answer and sends it. */
 const TEXT = 'text:';
-const keyAction = (
-  code: number | string,
-  label: string,
-  extra: Partial<GameSheetAction> = {},
-): GameSheetAction => ({
-  id: `${KEY}${typeof code === 'string' ? code.charCodeAt(0) : code}`,
-  label,
-  ...(typeof code === 'string' ? { key: code } : {}),
-  ...extra,
-});
 
 const capital = (text: string) => (text ? text[0]!.toUpperCase() + text.slice(1) : text);
 
@@ -547,6 +542,14 @@ export function askSheet(ask: Ask | null, screen: AskScreen): GameSheet | null {
         cancel: 'Cancel',
         size: 'question',
       };
+    case 'character':
+      return characterSheet(ask, screen);
+    case 'help':
+      return helpSheet(ask);
+    case 'any':
+      return ask.scope === 'death' ? deathSheet(ask, screen) : null;
+    case 'other':
+      return ask.scope === 'birth' ? birthSheet(ask, screen) : null;
     default:
       return null;
   }
@@ -563,6 +566,19 @@ export function moreSheet(count: number, ask: Ask | null, screen: AskScreen): Ga
         .replace(/\s*-more-\s*$/, '')
         .trim(),
     ],
+    cancel: 'Continue',
+    size: 'question',
+  };
+}
+
+/** The character written to a file (ui-input.c get_file_text), which waits for a key without a word. */
+export function savedSheet(screen: AskScreen): GameSheet | null {
+  const [, file] = /^Saving as (?:.*\/)?([^/]+)\.\s*$/.exec(screen.row(0)) ?? [];
+  if (!file) return null;
+  return {
+    id: 'saved-file',
+    title: 'Character saved',
+    text: [`The file is called ${file}. To take it out of the browser, choose Export saves in the menu.`],
     cancel: 'Continue',
     size: 'question',
   };
@@ -585,6 +601,14 @@ export function askChoices(ask: Ask, screen: AskScreen): { key: string; label: s
  * the default, a later one would not).
  */
 function typedEvents(ask: Ask, text: string): number[] {
+  // A new character's history, which Angband edits in place (ui-birth.c edit_text).
+  if (ask.kind === 'other')
+    return [
+      keyEvent(KC.END),
+      ...Array<number>(HISTORY_LENGTH).fill(keyEvent(KC.BACKSPACE)),
+      ...textToAngband(text.replace(/\s+/g, ' ')),
+      keyEvent(KC.ENTER),
+    ];
   if (text === (ask.value ?? '')) return [keyEvent(KC.ENTER)];
   const old = [...(ask.value ?? '')];
   return [
@@ -611,9 +635,16 @@ export function leaveEvent(ask: Ask | null): number {
 export function answerEvents(ask: Ask, answer: GameSheetAnswer): number[] {
   switch (answer.type) {
     case 'cancel':
-      return [leaveEvent(ask)];
+      // (Any key goes on where any key does: Enter, which nothing takes for a way out.)
+      return [
+        ask.kind === 'help'
+          ? keyEvent(leaveHelp(ask))
+          : ask.kind === 'any'
+            ? keyEvent(KC.ENTER)
+            : leaveEvent(ask),
+      ];
     case 'item':
-      return [pickEvent(ask.id, Number(answer.id))];
+      return [ask.kind === 'help' ? keyEvent(answer.id.charCodeAt(0)) : pickEvent(ask.id, Number(answer.id))];
     case 'action':
       if (answer.id.startsWith(TEXT)) return typedEvents(ask, answer.id.slice(TEXT.length));
       return answer.id.startsWith(KEY) ? [keyEvent(Number(answer.id.slice(KEY.length)))] : [];

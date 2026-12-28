@@ -55,11 +55,22 @@ test('Cataclysm: DDA: new character, move, inventory, save, reload and continue'
   await press(page, 'S');
   await waitForInputContext(page, 'YESNO');
   // The game's FORCE_CAPITAL_YN (on by default): only a capital Y answers yes.
-  await press(page, 'Y');
-  await waitForContext(page, 'title', 180_000);
+  // The page is left the instant the menu is there: by then the save must be stored.
+  const reloaded = page.waitForEvent('load', { timeout: 180_000 });
+  await page.evaluate(() => {
+    const { adapter } = (
+      window as unknown as { __rogueArchive: { adapter: { debug: { context: string | null } } } }
+    ).__rogueArchive;
+    const look = setInterval(() => {
+      if (adapter.debug.context !== 'title') return;
+      clearInterval(look);
+      location.reload();
+    }, 1);
+  });
+  await page.keyboard.press('Y');
+  await reloaded;
 
   // A fresh page reads the world from IndexedDB: Load → the world → the character.
-  await page.reload();
   await openCataclysm(page);
   await press(page, 'a');
   await expect

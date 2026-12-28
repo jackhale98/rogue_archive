@@ -57,12 +57,14 @@ enum ask_kind {
 	ASK_AIM,
 	ASK_ACCEPT,
 	ASK_LOOK,
-	ASK_ANY
+	ASK_ANY,
+	ASK_CHARACTER,
+	ASK_HELP
 };
 
 static const char *const kind_names[] = {
 	"menu", "text", "string", "quantity", "name", "check", "char", "key", "direction", "aim", "accept",
-	"look", "any"
+	"look", "any", "character", "help"
 };
 
 struct ask {
@@ -131,6 +133,9 @@ bool ra_get_character_name(char *buf, size_t buflen);
 struct keypress ra_store_inkey(void);
 ui_event ra_target_inkey_m(void);
 void ra_anykey(void);
+ui_event ra_player_inkey_ex(void);
+ang_file *ra_help_open(const char *path, file_mode mode, file_type type);
+struct keypress ra_help_inkey(void);
 void ra_use_store(game_event_type type, game_event_data *data, void *user);
 int ra_textui_do_birth(void);
 void ra_death_screen(void);
@@ -280,6 +285,36 @@ void ra_anykey(void)
 	ask_push(ASK_ANY, NULL);
 	anykey();
 	ask_pop();
+}
+
+/* The character sheet (all of ui-player.c's waits). */
+ui_event ra_player_inkey_ex(void)
+{
+	ui_event event;
+
+	ask_push(ASK_CHARACTER, NULL);
+	event = inkey_ex();
+	ask_pop();
+	return event;
+}
+
+/* The help (ui-help.c): the file it shows, which it opens again for every page. */
+static char help_path[1024];
+
+ang_file *ra_help_open(const char *path, file_mode mode, file_type type)
+{
+	my_strcpy(help_path, path, sizeof(help_path));
+	return file_open(path, mode, type);
+}
+
+struct keypress ra_help_inkey(void)
+{
+	struct keypress key;
+
+	ask_push(ASK_HELP, NULL);
+	key = inkey();
+	ask_pop();
+	return key;
 }
 
 void ra_use_store(game_event_type type, game_event_data *data, void *user)
@@ -732,6 +767,39 @@ static void put_text(textblock *tb)
 	mem_free(lengths);
 }
 
+/* The whole of the help file on show, as show_file() reads it: without its
+ * directives, whose menu entries ("[a] commands.txt") are the letters it takes. */
+static void put_help(void)
+{
+	char line[1024], letters[27] = "";
+	bool skip = false;
+	size_t n = 0;
+	ang_file *file = file_open(help_path, MODE_READ, FTYPE_TEXT);
+
+	if (!file)
+		return;
+	put(",\"text\":[[1,\"");
+	while (file_getl(file, line, sizeof(line))) {
+		if (skip) {
+			skip = !contains_only_spaces(line);
+			continue;
+		}
+		if (prefix(line, ".. ")) {
+			skip = true;
+			if (prefix(line, ".. menu:: [") && line[12] == ']' && n < sizeof(letters) - 1)
+				letters[n++] = line[11];
+			continue;
+		}
+		for (const char *c = line; *c; c++)
+			put_char((uint8_t)*c);
+		put_char('\n');
+	}
+	put("\"]]");
+	file_close(file);
+	letters[n] = '\0';
+	put_field("options", letters);
+}
+
 /* The monsters in view by letter, for questions answered with one (identify a
  * symbol, banish by symbol): [["k", "kobold"], ...], a letter once. Only what
  * the player can see, as it looks; nothing while hallucinating. */
@@ -777,6 +845,7 @@ const char *ask_json(void)
 			put("{\"kind\":\"other\",\"id\":0");
 			put_number("depth", ask_depth);
 			put_field("scope", scope);
+			put_field("name", player->full_name);
 			put("}");
 		}
 		return json;
@@ -801,6 +870,11 @@ const char *ask_json(void)
 			put_text(ask->text);
 		if (ask->kind == ASK_KEY)
 			put_symbols();
+		/* (The sheet cuts a long name off.) */
+		if (ask->kind == ASK_CHARACTER || streq(ask->scope, "death"))
+			put_field("name", player->full_name);
+		if (ask->kind == ASK_HELP)
+			put_help();
 	}
 	put("}");
 	return json;

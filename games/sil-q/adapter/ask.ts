@@ -8,14 +8,11 @@
  * item, points or menu line) the game expects. Only presentation is decided
  * here: what can be chosen comes from the game.
  */
-import type {
-  GameSheet,
-  GameSheetAction,
-  GameSheetAnswer,
-  GameSheetItem,
-  TextRun,
-} from '@rogue-archive/game-api';
+import type { GameSheet, GameSheetAnswer, GameSheetItem, TextRun } from '@rogue-archive/game-api';
+import type { Run } from '@rogue-archive/term-view';
+import { belongingsSheet, birthSheet, characterSheet } from './character.ts';
 import { ESCAPE, KEYMAP_BYPASS, itemPick, linePick, pointsPick, type Choice } from './input.ts';
+import { KEY, keyAction } from './sheet-key.ts';
 
 /** A line of what the game asks; which fields it has depends on the question. */
 export interface AskRow {
@@ -94,6 +91,8 @@ export interface Ask {
   func?: string;
   prompt?: string;
   title?: string;
+  /** The character's name, on their sheet. */
+  name?: string;
   x?: number;
   y?: number;
   rows?: AskRow[];
@@ -138,6 +137,8 @@ const WIELD = 24;
 export interface AskScreen {
   /** Text of a screen row. */
   row(y: number): string;
+  /** The same in its colours, or a part of it (columns `from` up to `to`). */
+  runs(y: number, from?: number, to?: number): Run[];
   /** CSS colour of an Angband colour index. */
   color(index: number): string;
   /** Something is open over the map (or there is no map): a question alone needs its own sheet. */
@@ -147,19 +148,9 @@ export interface AskScreen {
   picked?: string;
   /** Saved characters, for the title screen's name prompt. */
   saves?: readonly string[];
+  /** There is experience enough to raise a skill. */
+  raise?: boolean;
 }
-
-const KEY = 'key:';
-const keyAction = (
-  code: number | string,
-  label: string,
-  extra: Partial<GameSheetAction> = {},
-): GameSheetAction => ({
-  id: `${KEY}${typeof code === 'string' ? code.charCodeAt(0) : code}`,
-  label,
-  ...(typeof code === 'string' ? { key: code } : {}),
-  ...extra,
-});
 
 const capital = (text: string) => (text ? text[0]!.toUpperCase() + text.slice(1) : text);
 const number = (n: number) => n.toLocaleString('en-US');
@@ -621,12 +612,21 @@ export function askSheet(ask: Ask | null, screen: AskScreen, chosen: number | nu
     case 'name': {
       const asked = question(ask.prompt ?? '');
       const load = !screen.inDungeon && asked === 'Open saved character';
+      // A new character's history: three questions without a word.
+      const past = ask.func === 'get_history';
       return {
         id,
         title:
-          ask.kind === 'name' ? 'Your name' : load ? 'Open a saved character' : asked || 'Type an answer',
+          ask.kind === 'name'
+            ? 'Your name'
+            : load
+              ? 'Open a saved character'
+              : asked || (past ? 'Your history' : 'Type an answer'),
         input: {
-          label: ask.kind === 'name' || load ? 'Name' : asked || 'Answer',
+          label:
+            ask.kind === 'name' || load
+              ? 'Name'
+              : asked || (past ? 'One line of three (empty for none)' : 'Answer'),
           value: load ? (screen.saves?.[0] ?? '') : (ask.value ?? ''),
           ...(ask.max ? { maxLength: ask.max } : {}),
           ...(load && screen.saves?.length ? { suggestions: [...screen.saves] } : {}),
@@ -747,15 +747,22 @@ export function askSheet(ask: Ask | null, screen: AskScreen, chosen: number | nu
     case 'menu':
       return menuSheet(ask, screen);
     case 'wait':
-      return ask.func === 'do_cmd_help'
-        ? helpSheet(id, screen)
-        : ask.func === 'display_scores_aux'
-          ? scoresSheet(id, screen)
-          : null;
+      return WAIT_SHEETS[ask.func ?? '']?.(ask, screen) ?? null;
     default:
       return null;
   }
 }
+
+/** The sheets for waits the game does not describe, by the function that waits. */
+const WAIT_SHEETS: Record<string, (ask: Ask, screen: AskScreen) => GameSheet | null> = {
+  do_cmd_help: (ask, screen) => helpSheet(`ask-${ask.id}`, screen),
+  display_scores_aux: (ask, screen) => scoresSheet(`ask-${ask.id}`, screen),
+  do_cmd_character_sheet: characterSheet,
+  // The character, then what they wore and carried.
+  show_info: (ask, screen) => belongingsSheet(ask, screen) ?? characterSheet(ask, screen),
+  get_history: birthSheet,
+  get_ahw: birthSheet,
+};
 
 /** The screen's rows, without what they say to press. */
 function pageRows(screen: AskScreen): string[] {

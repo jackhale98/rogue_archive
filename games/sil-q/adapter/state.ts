@@ -300,7 +300,9 @@ const BIRTH_STEPS: Record<string, BirthStep> = {
 
 export function birthStep(ask: Ask | null, state: SilState): BirthStep | null {
   if (!ask || state.inDungeon) return null;
-  return ask.kind === 'name' ? 'name' : (BIRTH_STEPS[ask.func ?? ''] ?? null);
+  if (ask.kind === 'name') return 'name';
+  // (The lines of a history written by the player are typed.)
+  return ask.kind === 'string' ? null : (BIRTH_STEPS[ask.func ?? ''] ?? null);
 }
 
 /** On a creation menu, the current step's choices: the right-most column (earlier steps' stay on the left). */
