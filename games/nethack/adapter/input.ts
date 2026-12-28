@@ -11,8 +11,9 @@ import {
   type TouchAction,
   type TouchControlLayout,
 } from '@rogue-archive/game-api';
-import { DIR_ARROWS, DIR_KEYS, MAJOR_TROUBLE, type NetHackState } from './state.ts';
-import type { NhContext } from './windowport.ts';
+import { DIR_ARROWS, DIR_KEYS, MAJOR_TROUBLE, TROUBLE, type NetHackState } from './state.ts';
+import { choicesFor, leadChoice } from './sheets.ts';
+import type { NhContext, NhFrame } from './windowport.ts';
 
 const k = (key: string): number[] => [...key].map((c) => c.charCodeAt(0));
 const ctrl = (letter: string): number => letter.toUpperCase().charCodeAt(0) - 64;
@@ -197,14 +198,6 @@ export const NETHACK_COMMANDS: NetHackCommand[] = [
     category: 'Actions',
   },
   {
-    id: 'offer',
-    label: 'Offer a sacrifice',
-    shortLabel: 'Offer',
-    shortcut: '#offer',
-    keys: ext('offer'),
-    category: 'Actions',
-  },
-  {
     id: 'enhance',
     label: 'Enhance skills',
     shortLabel: 'Enhance',
@@ -303,6 +296,246 @@ export const NETHACK_COMMANDS: NetHackCommand[] = [
     keys: [ctrl('r')],
     category: 'Game',
   },
+  {
+    id: 'rush',
+    label: 'Rush (g + direction)',
+    shortLabel: 'Rush',
+    shortcut: 'g',
+    keys: k('g'),
+    category: 'Movement',
+  },
+  {
+    id: 'retravel',
+    label: 'Travel to the same place again',
+    shortLabel: 'Travel again',
+    shortcut: 'Ctrl+_',
+    keys: [31],
+    category: 'Movement',
+  },
+  {
+    id: 'swap-weapons',
+    label: 'Swap the wielded weapon with the other one',
+    shortLabel: 'Swap',
+    shortcut: 'x',
+    keys: k('x'),
+    category: 'Combat',
+  },
+  {
+    id: 'two-weapon',
+    label: 'Fight with two weapons, or stop',
+    shortLabel: 'Two weapons',
+    shortcut: 'X',
+    keys: k('X'),
+    category: 'Combat',
+  },
+  {
+    id: 'take-off-all',
+    label: 'Take off several things',
+    shortLabel: 'Take off…',
+    shortcut: 'A',
+    keys: k('A'),
+    category: 'Items',
+  },
+  {
+    id: 'autopickup',
+    label: 'Turn autopickup on or off',
+    shortLabel: 'Autopickup',
+    shortcut: '@',
+    keys: k('@'),
+    category: 'Items',
+  },
+  {
+    id: 'teleport',
+    label: 'Teleport (when you can)',
+    shortLabel: 'Teleport',
+    shortcut: 'Ctrl+T',
+    keys: [ctrl('t')],
+    category: 'Actions',
+  },
+  {
+    id: 'repeat',
+    label: 'Repeat the last command',
+    shortLabel: 'Again',
+    shortcut: 'Ctrl+A',
+    keys: [ctrl('a')],
+    category: 'Actions',
+  },
+  {
+    id: 'request-menu',
+    label: 'Do the next command another way (m)',
+    shortLabel: 'Ask first',
+    shortcut: 'm',
+    keys: k('m'),
+    category: 'Actions',
+  },
+  {
+    id: 'call',
+    label: 'Name a creature, an object, a kind of object or this level',
+    shortLabel: 'Call',
+    shortcut: 'C',
+    keys: k('C'),
+    category: 'Actions',
+  },
+  {
+    id: 'there-menu',
+    label: 'What you can do next to you',
+    shortLabel: 'There…',
+    shortcut: '#therecmdmenu',
+    keys: ext('therecmdmenu'),
+    category: 'Actions',
+  },
+  {
+    id: 'whatis',
+    label: 'What a symbol on the screen is',
+    shortLabel: 'What is',
+    shortcut: '/',
+    keys: k('/'),
+    category: 'Information',
+  },
+  {
+    id: 'whatdoes',
+    label: 'What a key does',
+    shortLabel: 'Key help',
+    shortcut: '&',
+    keys: k('&'),
+    category: 'Information',
+  },
+  {
+    id: 'show-trap',
+    label: 'What kind of trap is next to you',
+    shortLabel: 'Trap?',
+    shortcut: '^',
+    keys: k('^'),
+    category: 'Information',
+  },
+  {
+    id: 'look-around',
+    label: 'Describe what is around you',
+    shortLabel: 'Around',
+    shortcut: '#lookaround',
+    keys: ext('lookaround'),
+    category: 'Information',
+  },
+  {
+    id: 'inventory-type',
+    label: 'Inventory of one kind of thing',
+    shortLabel: 'Pack: kind',
+    shortcut: 'I',
+    keys: k('I'),
+    category: 'Information',
+  },
+  {
+    id: 'known-class',
+    label: 'Discoveries of one kind of thing',
+    shortLabel: 'Known: kind',
+    shortcut: '`',
+    keys: k('`'),
+    category: 'Information',
+  },
+  {
+    id: 'gold',
+    label: 'Count your gold',
+    shortLabel: 'Gold',
+    shortcut: '$',
+    keys: k('$'),
+    category: 'Information',
+  },
+  {
+    id: 'weapon-in-use',
+    label: 'Weapon in use',
+    shortLabel: 'Weapon',
+    shortcut: ')',
+    keys: k(')'),
+    category: 'Information',
+  },
+  {
+    id: 'armor-in-use',
+    label: 'Armor worn',
+    shortLabel: 'Armor',
+    shortcut: '[',
+    keys: k('['),
+    category: 'Information',
+  },
+  {
+    id: 'rings-in-use',
+    label: 'Rings worn',
+    shortLabel: 'Rings',
+    shortcut: '=',
+    keys: k('='),
+    category: 'Information',
+  },
+  {
+    id: 'amulet-in-use',
+    label: 'Amulet worn',
+    shortLabel: 'Amulet',
+    shortcut: '"',
+    keys: k('"'),
+    category: 'Information',
+  },
+  {
+    id: 'tools-in-use',
+    label: 'Tools in use',
+    shortLabel: 'Tools',
+    shortcut: '(',
+    keys: k('('),
+    category: 'Information',
+  },
+  {
+    id: 'genocided',
+    label: 'Genocided or extinct monsters',
+    shortLabel: 'Genocided',
+    shortcut: '#genocided',
+    keys: ext('genocided'),
+    category: 'Information',
+  },
+  {
+    id: 'version',
+    label: 'Version and build',
+    shortLabel: 'Version',
+    shortcut: 'V',
+    keys: k('V'),
+    category: 'Information',
+  },
+  {
+    id: 'build-options',
+    label: 'What this NetHack was built with',
+    shortLabel: 'Build options',
+    shortcut: '#version',
+    keys: ext('version'),
+    category: 'Information',
+  },
+  {
+    id: 'history',
+    label: 'History of the game',
+    shortLabel: 'History',
+    shortcut: '#history',
+    keys: ext('history'),
+    category: 'Information',
+  },
+  {
+    id: 'all-options',
+    label: 'All options',
+    shortLabel: 'All options',
+    shortcut: '#optionsfull',
+    keys: ext('optionsfull'),
+    category: 'Game',
+  },
+  {
+    id: 'save-options',
+    label: 'Save your options',
+    shortLabel: 'Save options',
+    shortcut: '#saveoptions',
+    keys: ext('saveoptions'),
+    category: 'Game',
+  },
+  {
+    id: 'explore-mode',
+    label: 'Explore mode (no score; cannot be undone)',
+    shortLabel: 'Explore mode',
+    shortcut: '#exploremode',
+    keys: ext('exploremode'),
+    category: 'Game',
+  },
   // Prompt and menu keys.
   { id: 'confirm', label: 'Enter', shortLabel: 'OK', shortcut: 'Enter', keys: [13], category: 'Keys' },
   { id: 'cancel', label: 'Cancel', shortLabel: 'Cancel', shortcut: 'Esc', keys: [27], category: 'Keys' },
@@ -371,7 +604,7 @@ export const NETHACK_COMMANDS: NetHackCommand[] = [
     label: 'Travel to the stairs down',
     shortLabel: 'To stairs ▾',
     shortcut: '_ >',
-    keys: k('_>.'),
+    keys: [],
     category: 'Movement',
   },
   {
@@ -379,7 +612,7 @@ export const NETHACK_COMMANDS: NetHackCommand[] = [
     label: 'Travel to the stairs up',
     shortLabel: 'To stairs ▴',
     shortcut: '_ <',
-    keys: k('_<.'),
+    keys: [],
     category: 'Movement',
   },
   {
@@ -614,6 +847,15 @@ export const NETHACK_COMMANDS: NetHackCommand[] = [
     keys: k('o'),
     category: 'Keys',
   },
+  {
+    id: 'pos-anything',
+    label: 'Next interesting place (stairs, altars, fountains...)',
+    shortLabel: 'Place ▸',
+    shortcut: 'a',
+    keys: k('a'),
+    category: 'Keys',
+  },
+  { id: 'done', label: 'Done', shortLabel: 'Done', shortcut: 'Esc', keys: [27], category: 'Keys' },
   { id: 'pos-door', label: 'Next door', shortLabel: 'Door ▸', shortcut: 'd', keys: k('d'), category: 'Keys' },
   {
     id: 'pos-unexplored',
@@ -720,16 +962,6 @@ const a = (command: string, extra: Omit<TouchAction, 'command'> = {}): TouchActi
 /** A choice on screen (a menu item's or prompt's key): `key:<code>`. */
 export const KEY = 'key:';
 
-const YN_LABELS: Record<string, string> = { y: 'Yes', n: 'No', q: 'Quit', a: 'All' };
-/** The end-of-game questions ("Do you want to see your attributes? [ynq]"): `q` skips the rest. */
-const ENDING_LABELS: Record<string, string> = { y: 'Yes', n: 'No', q: 'Skip to the end' };
-/** "Shall I pick a character for you? [ynaq]": what each answer does there. */
-const PICK_LABELS: Record<string, string> = {
-  y: 'Pick for me',
-  n: 'Let me choose',
-  a: 'Pick, no questions',
-  q: 'Quit',
-};
 /** A menu of one choice with this few lines ("Is this ok?", the tutorial question): a button each. */
 export const FEW_CHOICES = 5;
 const short = (text: string, max = 22) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
@@ -756,6 +988,8 @@ export interface DockState {
   /** The game's state snapshot (null before a game). */
   state: NetHackState | null;
   prompt: string;
+  /** The question being asked, with its answers. */
+  ask?: NhFrame['ask'];
   /** The open menu (how: 0 read only, 1 one, 2 several). */
   menu: { how: number; items: { key: number; text: string }[]; page: number; pages: number } | null;
   /** The game said "You feel more confident in your … skills" and #enhance hasn't been used since. */
@@ -764,6 +998,8 @@ export interface DockState {
   messages?: readonly string[];
   /** Strategy shortcuts (the Elbereth button and suggestion); on unless false. */
   shortcuts?: boolean;
+  /** Prayed within the last thousand moves: Pray no longer leads. */
+  prayed?: boolean;
   /** The game is over: its end-of-game questions, lists and the tombstone (end.c). */
   ending?: boolean;
 }
@@ -795,8 +1031,9 @@ function itemNames(messages: readonly string[]): Map<string, string> {
 /** An item prompt offering only a few items: each is a button. */
 export const FEW_ITEMS = 3;
 
-/** One-tap commands built from the situation: `fight:<dir>`, `fire:<dir>`, `dir:<dir>`, `text:<answer>`. */
+/** One-tap commands built from the situation: `fight:<dir>`, `kick:<dir>`, `fire:<dir>`, `dir:<dir>`, `text:<answer>`. */
 export const FIGHT = 'fight:';
+export const KICK = 'kick:';
 export const FIRE = 'fire:';
 export const DIR = 'dir:';
 export const TEXT = 'text:';
@@ -805,6 +1042,7 @@ export const TEXT = 'text:';
 export function dynamicKeys(id: string): number[] | null {
   const dir = (prefix: string) => DIR_KEYS[Number(id.slice(prefix.length))];
   if (id.startsWith(FIGHT)) return dir(FIGHT) ? k(`F${dir(FIGHT)}`) : null;
+  if (id.startsWith(KICK)) return dir(KICK) ? [ctrl('d'), ...k(dir(KICK)!)] : null;
   if (id.startsWith(FIRE)) return dir(FIRE) ? k(`f${dir(FIRE)}`) : null;
   if (id.startsWith(DIR)) return dir(DIR) ? k(dir(DIR)!) : null;
   if (id.startsWith(TEXT)) return [...k(id.slice(TEXT.length)), 13];
@@ -816,109 +1054,173 @@ const FANS = {
   travel: ['travel-down', 'travel-up', 'downstairs', 'upstairs', 'run', 'jump'],
   pack: ['eat', 'quaff', 'read', 'wear', 'wield', 'put-on', 'apply', 'drop-many', 'adjust'],
   look: ['look-here', 'discoveries', 'equipment', 'overview', 'attributes', 'terrain', 'messages', 'help'],
-  fight: ['fight', 'kick', 'throw', 'fire', 'quiver', 'zap'],
+  fight: ['fight', 'kick', 'throw', 'fire', 'swap-weapons', 'quiver', 'zap'],
   magic: ['zap', 'cast', 'apply', 'read', 'invoke', 'turn', 'monster'],
   survive: ['pray', 'elbereth', 'quaff', 'read', 'travel-up', 'eat'],
 };
+const PRIMARY = { emphasis: 'primary' as const };
 
-/** The first slot on the map: what this place or this moment calls for. */
-export function mapLead(state: NetHackState, enhance = false): TouchAction | null {
-  const primary = { emphasis: 'primary' as const };
-  if (enhance) return a('enhance', primary);
-  if (state.unpaid) return a('pay', primary);
+/** What the travel button fans out: only the stairs the hero has seen. */
+function travelFan(state: NetHackState): string[] {
+  return [
+    ...(state.riding ? ['ride'] : []),
+    ...FANS.travel.filter(
+      (id) => (id !== 'travel-down' || state.stairsDown) && (id !== 'travel-up' || state.stairsUp),
+    ),
+  ];
+}
+
+/** Stairs or a ladder underfoot. (Up from the first level leaves the dungeon: only with the Amulet.) */
+function stairsHere(state: NetHackState): TouchAction | null {
   switch (state.underfoot) {
     case 'down':
     case 'ladder-down':
-      return a('downstairs', { label: 'Down >', ...primary, alternates: FANS.travel });
+      return a('downstairs', { label: 'Down >', ...PRIMARY, alternates: travelFan(state) });
     case 'up':
     case 'ladder-up':
-      return a('upstairs', { label: 'Up <', alternates: FANS.travel });
+      return state.depth > 1 || state.carryingAmulet
+        ? a('upstairs', { label: 'Up <', alternates: travelFan(state) })
+        : null;
     default:
-      break;
+      return null;
   }
-  if (state.objects > 0)
-    return state.containerHere
-      ? a('loot', { ...primary, alternates: ['pickup', 'tip', 'force', 'look-here'] })
-      : a('pickup', { ...primary, alternates: ['look-here', 'loot'] });
-  if (state.underfoot === 'altar' && (state.corpseHere || state.carryingCorpse))
-    return a('offer', { alternates: ['look-here', 'drop'] });
-  if (state.underfoot === 'fountain' || state.underfoot === 'sink')
-    return a('quaff', { label: 'Drink', alternates: ['dip'] });
-  if (state.underfoot === 'throne') return a('sit');
-  if (state.hunger >= 2) return a('eat', state.hunger >= 3 ? primary : {});
-  if (state.encumbrance >= 2) return a('drop-many');
-  return null;
 }
+
+/** The door that was just found locked: kick it, or use a key or lock pick on it. */
+function lockedDoor(state: NetHackState, messages: readonly string[]): TouchAction | null {
+  if (state.doors.length !== 1 || !messages.some((text) => /^This door is locked/.test(text))) return null;
+  const dir = state.doors[0]!;
+  return a(`${KICK}${dir}`, { label: `Kick ${DIR_ARROWS[dir]}`, ...PRIMARY, alternates: ['apply', 'kick'] });
+}
+
+/** What this place or this moment calls for, the most pressing first (at most two). */
+export function mapLeads(
+  state: NetHackState,
+  enhance = false,
+  messages: readonly string[] = [],
+): TouchAction[] {
+  const leads: (TouchAction | null)[] = [];
+  if (enhance) leads.push(a('enhance', PRIMARY));
+  if (state.unpaid) leads.push(a('pay', PRIMARY));
+  leads.push(lockedDoor(state, messages));
+  leads.push(stairsHere(state));
+  const hungry = state.hunger >= 2;
+  const eat = a('eat', state.hunger >= 3 ? PRIMARY : {});
+  if (hungry && (state.foodHere || state.hunger >= 3)) leads.push(eat);
+  if (state.objects > 0) {
+    const pickup = { alternates: ['look-here', 'loot', ...(state.foodHere ? ['eat'] : [])] };
+    if (!state.containerHere) leads.push(a('pickup', { ...PRIMARY, ...pickup }));
+    else if (state.lockedHere)
+      leads.push(a('force', { ...PRIMARY, alternates: ['apply', 'kick', 'pickup', 'loot', 'look-here'] }));
+    else leads.push(a('loot', { ...PRIMARY, alternates: ['pickup', 'tip', 'force', 'look-here'] }));
+  }
+  if (state.underfoot === 'altar')
+    leads.push(
+      state.corpseHere || state.carryingCorpse
+        ? a('offer', { alternates: ['here-menu', 'look-here', 'drop'] })
+        : a('here-menu', { label: 'Altar…', alternates: ['look-here', 'drop', 'offer', 'pray'] }),
+    );
+  if (state.underfoot === 'fountain' || state.underfoot === 'sink')
+    leads.push(a('quaff', { label: 'Drink', alternates: ['dip', 'kick', 'here-menu'] }));
+  if (state.underfoot === 'throne') leads.push(a('sit', { alternates: ['here-menu'] }));
+  if (state.underfoot === 'trap') leads.push(a('untrap', { alternates: ['here-menu', 'look-here'] }));
+  if (hungry && !state.foodHere) leads.push(eat);
+  if (state.encumbrance >= 2) leads.push(a('drop-many'));
+  const found = leads.filter((lead): lead is TouchAction => lead !== null);
+  const unique = found
+    .filter((lead, i) => found.findIndex((l) => l.command === lead.command) === i)
+    .slice(0, 2);
+  // One highlighted button: the first.
+  return unique.map((lead, i) => (i > 0 ? { ...lead, emphasis: undefined } : lead));
+}
+
+/** The dock holds this many buttons on a phone. */
+const DOCK = 6;
 
 function mapControls(dock: DockState): TouchControlLayout {
   const state = dock.state;
   const more = a(SHELL_COMMAND.palette, { label: 'More' });
   if (!state) return { directionPad: PAD, actions: [more], palette: PALETTE };
+  const layout = (actions: (TouchAction | null)[]): TouchControlLayout => ({
+    directionPad: PAD,
+    actions: [
+      ...actions
+        .filter((action): action is TouchAction => action !== null)
+        .filter((action) => dock.shortcuts !== false || action.command !== 'elbereth')
+        .slice(0, DOCK - 1),
+      more,
+    ],
+    palette: PALETTE,
+  });
   const adjacent = state.adjacent;
+  const pack = a('inventory', { alternates: FANS.pack });
+  const quaff = a('quaff', { alternates: ['read', 'eat', 'apply', 'zap'] });
   const fightAt = (dir: number, char: string) =>
-    a(`${FIGHT}${dir}`, {
-      label: `Fight ${DIR_ARROWS[dir]}${char}`,
-      emphasis: 'primary',
-      alternates: FANS.fight,
-    });
+    a(`${FIGHT}${dir}`, { label: `Fight ${DIR_ARROWS[dir]}${char}`, ...PRIMARY, alternates: FANS.fight });
   const fireAt = (dir: number, char: string) =>
     a(`${FIRE}${dir}`, { label: `Fire ${DIR_ARROWS[dir]}${char}`, alternates: ['fire', 'throw', 'quiver'] });
   const magic = state.spellsKnown
     ? a('cast', { alternates: FANS.magic })
     : a('zap', { alternates: FANS.magic });
   const elbereth = a('elbereth', { alternates: FANS.survive });
+  const stairs = stairsHere(state);
+  const plain = (action: TouchAction): TouchAction => ({ ...action, emphasis: undefined });
+
+  // Swallowed: every direction is the monster.
+  const engulfed = (state.trouble & TROUBLE.engulfed) !== 0;
+  const near = engulfed
+    ? a(`${FIGHT}4`, { label: 'Fight', ...PRIMARY, alternates: FANS.fight })
+    : adjacent.length > 0
+      ? fightAt(adjacent[0]!, state.adjacentChar)
+      : null;
 
   // In trouble the player can see (and prayer can fix): pray, heal, hold them off, flee.
   if (state.trouble & MAJOR_TROUBLE) {
-    const near =
-      adjacent.length > 0 ? fightAt(adjacent[0]!, state.adjacentChar) : a('travel-up', { label: 'Flee ▴' });
-    return {
-      directionPad: PAD,
-      actions: [
-        a('pray', { emphasis: 'primary', alternates: FANS.survive }),
-        a('quaff', { alternates: ['read', 'eat', 'apply', 'zap'] }),
-        elbereth,
-        { ...near, emphasis: undefined },
-        a('inventory', { alternates: FANS.pack }),
-        more,
-      ],
-      palette: PALETTE,
-    };
+    const starving = (state.trouble & TROUBLE.hunger) !== 0 && (state.carryingFood || state.foodHere);
+    const eat = starving ? a('eat', { alternates: ['quaff', 'pickup'] }) : null;
+    const pray = a('pray', { alternates: FANS.survive });
+    const flee =
+      stairs ??
+      (state.stairsUp && !engulfed
+        ? a('travel-up', { label: 'Flee ▴', alternates: travelFan(state) })
+        : null);
+    const actions = [
+      ...(dock.prayed
+        ? [eat, quaff, near, flee, elbereth, pack, pray]
+        : [eat, pray, quaff, near, elbereth, flee, pack]),
+    ].filter((action): action is TouchAction => action !== null);
+    return layout(actions.map((action, i) => (i === 0 ? { ...action, ...PRIMARY } : plain(action))));
   }
 
   // A hostile monster next to the hero or lined up: fight.
-  if (adjacent.length > 0 || state.target) {
+  if (near || state.target) {
     const target = state.target;
     const ranged =
       state.quiverReady && target
         ? fireAt(target.dir, target.char)
         : a('throw', { alternates: ['fire', 'quiver', 'zap'] });
-    const first =
-      adjacent.length > 0
-        ? fightAt(adjacent[0]!, state.adjacentChar)
-        : { ...ranged, emphasis: 'primary' as const };
-    const second = adjacent.length > 0 ? ranged : a('fight', { alternates: FANS.fight });
-    return {
-      directionPad: PAD,
-      actions: [first, second, magic, a('quaff', { alternates: ['read', 'eat', 'apply'] }), elbereth, more],
-      palette: PALETTE,
-    };
+    return layout([
+      near ?? { ...ranged, ...PRIMARY },
+      // The way out, when the hero stands on it.
+      stairs ? plain(stairs) : null,
+      near ? (engulfed ? null : ranged) : a('fight', { alternates: FANS.fight }),
+      magic,
+      { ...quaff, alternates: ['read', 'eat', 'apply'] },
+      elbereth,
+      pack,
+    ]);
   }
 
   // Exploring.
-  const lead = mapLead(state, dock.enhance);
-  return {
-    directionPad: PAD,
-    actions: [
-      ...(lead ? [lead] : []),
-      a('search', { alternates: FANS.search }),
-      a('travel', { alternates: FANS.travel }),
-      a('inventory', { alternates: FANS.pack }),
-      a('farlook', { alternates: FANS.look }),
-      more,
-    ],
-    palette: PALETTE,
-  };
+  const leads = mapLeads(state, dock.enhance, dock.messages);
+  const searchFan = state.traps.length > 0 ? ['untrap', ...FANS.search] : FANS.search;
+  return layout([
+    ...leads,
+    a('search', { alternates: leads.length > 1 ? [...searchFan, 'farlook', 'look-here'] : searchFan }),
+    a('travel', { alternates: travelFan(state) }),
+    pack,
+    ...(leads.length > 1 ? [] : [a('farlook', { alternates: FANS.look })]),
+  ]);
 }
 
 /**
@@ -1014,24 +1316,32 @@ function layoutFor(context: NhContext | 'start', dock: DockState): TouchControlL
       };
     }
     case 'yn': {
-      const letters = promptChoices(dock.prompt).slice(0, 6);
-      const ending = dock.ending && /\[ynq\]/.test(dock.prompt);
-      const labels = /^Shall I pick/.test(dock.prompt) ? PICK_LABELS : ending ? ENDING_LABELS : YN_LABELS;
+      // The game's own answers (the question's list of them): its Escape last, as the way out.
+      const choices = dock.ask ? choicesFor(dock.ask, dock.ending) : [];
+      const escape = choices.length > 1 ? choices.find((choice) => choice.escape) : undefined;
+      const ordered = [...choices.filter((choice) => choice !== escape), ...(escape ? [escape] : [])];
+      const lead = dock.ask ? leadChoice(dock.ask, choices) : undefined;
       return {
         actions: [
-          ...letters.map((letter, i) =>
-            a(`${KEY}${letter.charCodeAt(0)}`, {
-              label: labels[letter] ?? letter,
-              ...(i === 0 ? { emphasis: 'primary' as const } : {}),
+          ...ordered.map((choice) =>
+            a(`${KEY}${choice.char.charCodeAt(0)}`, {
+              label: choice.label,
+              ...(choice === lead ? PRIMARY : {}),
             }),
           ),
-          // (Escape answers `q` there.)
-          ...(ending ? [] : [a('cancel')]),
+          ...(dock.ask?.choices.includes('#') ? [a(SHELL_COMMAND.keyboard, { label: 'How many' })] : []),
+          ...(escape && escape.char !== 'y' ? [] : [a('cancel')]),
         ],
         reading: true,
         palette: PALETTE,
       };
     }
+    case 'key':
+      // One character ("What do you look for?"): typed.
+      return {
+        actions: [a(SHELL_COMMAND.keyboard, { label: 'Type', ...PRIMARY }), a('cancel')],
+        palette: PALETTE,
+      };
     case 'item': {
       // The suitable items open at once (the adapter sends `?`); these are the rest.
       const choices = promptChoices(dock.prompt);
@@ -1085,13 +1395,26 @@ function layoutFor(context: NhContext | 'start', dock: DockState): TouchControlL
       };
     }
     case 'position':
+      // Looking around a map (what was detected, #terrain): done when you are.
+      if (dock.state?.browsing)
+        return {
+          directionPad: { ...PAD, center: 'pos-select' },
+          actions: [
+            a('done', PRIMARY),
+            a('pos-monster', { alternates: ['pos-monster-prev', 'pos-object', 'pos-door'] }),
+            a('pos-anything'),
+          ],
+          palette: PALETTE,
+        };
       // Tapping the map chooses a place; the pad moves the cursor.
       return {
         directionPad: { ...PAD, center: 'pos-select' },
         actions: [
           a('pos-select', { emphasis: 'primary' }),
           a('pos-monster', { alternates: ['pos-monster-prev', 'pos-object', 'pos-door', 'pos-unexplored'] }),
-          a('pos-stairs-down', { alternates: ['pos-stairs-up', 'pos-altar'] }),
+          a('pos-anything', {
+            alternates: ['pos-stairs-down', 'pos-stairs-up', 'pos-altar', 'pos-door', 'pos-unexplored'],
+          }),
           a('pos-self'),
           a('cancel'),
         ],
@@ -1104,6 +1427,10 @@ function layoutFor(context: NhContext | 'start', dock: DockState): TouchControlL
       return {
         actions: [
           ...(engraving ? [a(`${TEXT}Elbereth`, { label: 'Elbereth' })] : []),
+          // "Really pray? [yes|no]": the whole word, as the option paranoid_confirmation wants it.
+          ...(/\[yes\|no?[^\]]*\]/.test(dock.prompt)
+            ? [a(`${TEXT}yes`, { label: 'Yes' }), a(`${TEXT}no`, { label: 'No', ...PRIMARY })]
+            : []),
           a(SHELL_COMMAND.keyboard, { label: 'Type', emphasis: 'primary' }),
           a('confirm'),
           a('cancel'),

@@ -11,7 +11,8 @@ import {
   dynamicKeys,
   endOfGame,
   keyToNetHack,
-  mapLead,
+  KICK,
+  mapLeads,
   promptChoices,
 } from '../adapter/input.ts';
 import { TROUBLE, directionTo, heroCell, parseState, type NetHackState } from '../adapter/state.ts';
@@ -23,6 +24,12 @@ import {
   type NhModule,
 } from '../adapter/windowport.ts';
 
+const COMMANDS = [
+  ['pray', 'pray to the gods for help', '#pray'],
+  ['kick', 'kick something', '^D'],
+  ['wizwish', 'wish for something', '#wizwish'],
+];
+
 /**
  * A stand-in for the WebAssembly module: a byte heap for the pointers the
  * window port reads and writes, and the glue functions it calls.
@@ -32,6 +39,15 @@ function fakeModule() {
   let top = 1024;
   const strings = new Map<number, string>();
   const menus = new Map<number, number[]>();
+  const stacks = new Map<number, number>();
+  const numbers: number[] = [];
+  const force: number[] = [];
+  const text = (value: string | undefined) => {
+    if (value === undefined) return 0;
+    const ptr = malloc(8);
+    strings.set(ptr, value);
+    return ptr;
+  };
   const selected: { window: number; indices: number[]; counts: number[] }[] = [];
   const malloc = (size: number) => {
     const ptr = top;
@@ -68,22 +84,36 @@ function fakeModule() {
       heap.setInt32(out, 4242, true);
       return n;
     },
-    _ra_ext_cmd_index: (ptr) => (strings.get(ptr) === 'pray' ? 7 : -1),
+    _ra_menu_quan: (window, index) => stacks.get(menus.get(window)?.[index] ?? 0) ?? 1,
+    _ra_letter_quan: () => 1,
+    _ra_ext_cmd_index: (ptr) => {
+      const index = COMMANDS.findIndex(([name]) => name === strings.get(ptr));
+      return index < 0 ? -1 : index + 5;
+    },
+    _ra_ext_cmd_text: (index) => text(COMMANDS[index]?.[0]),
+    _ra_ext_cmd_desc: (index) => text(COMMANDS[index]?.[1]),
+    _ra_ext_cmd_key: (index) => text(COMMANDS[index]?.[2]),
+    _ra_ext_cmd_offered: (index) => (COMMANDS[index]?.[0] === 'wizwish' ? 0 : 1),
+    _ra_set_yn_number: (count) => void numbers.push(count),
+    _ra_set_force_invmenu: (on) => void force.push(on),
+    _ra_checkpoint: () => 1,
     _ra_conditions: (mask, out) => void strings.set(out, mask & 2 ? ' Blind' : ''),
     _ra_file_text: () => 0,
     _ra_set_plname: () => undefined,
     _ra_state: () => 512,
     _ra_state_fields: () => 10,
   };
-  return { mod, heap, strings, selected, glyphs, malloc };
+  return { mod, heap, strings, selected, glyphs, malloc, stacks, numbers, force };
 }
 
-/** A window port whose player presses the given keys in turn. */
-function setup(keys: (number | string)[] = []) {
+/** A window port whose player presses the given keys (or gives the given answers) in turn. */
+function setup(keys: (number | string | NhInput)[] = []) {
   const fake = fakeModule();
   const frames: NhFrame[] = [];
   const messages: string[] = [];
-  const queue: NhInput[] = keys.map((key) => ({ key: typeof key === 'string' ? key.charCodeAt(0) : key }));
+  const queue: NhInput[] = keys.map((key) =>
+    typeof key === 'object' ? key : { key: typeof key === 'string' ? key.charCodeAt(0) : key },
+  );
   const port = new WindowPort({
     nextInput: () => {
       const next = queue.shift();
@@ -194,8 +224,83 @@ describe('NetHack window port', () => {
     const b2 = esc.fake.malloc(256);
     await esc.port.call('shim_getlin', 'Name?', b2);
     expect(esc.fake.strings.get(b2)).toBe('\u001b');
-    expect(await setup(['p', 'r', 'a', 'y', 13]).port.call('shim_get_ext_cmd')).toBe(7);
+    expect(await setup(['p', 'r', 'a', 'y', 13]).port.call('shim_get_ext_cmd')).toBe(5);
+    // The start of a name is enough when only one begins so.
+    expect(await setup(['k', 'i', 13]).port.call('shim_get_ext_cmd')).toBe(6);
     expect(await setup([27]).port.call('shim_get_ext_cmd')).toBe(-1);
+  });
+
+  it('takes a dialog’s answers: a menu line by its place, marks, counts, a line; stale ones are dropped', async () => {
+    const answer = (extra: object, dialog = 1): NhInput => ({ answer: { dialog, ...extra } });
+    const menu = async (how: number, answers: NhInput[]) => {
+      const made = setup(answers);
+      const { port, fake } = made;
+      fake.stacks.set(3, 12);
+      const w = (await port.call('shim_create_nhwindow', 4)) as number;
+      await port.call('shim_start_menu', w, 0);
+      await port.call('shim_add_menu', w, 0, 0, 0, 0, 7, 0, 'Weapons', 0);
+      await port.call('shim_add_menu', w, 0, 1, 0, 0, 0, 0, 'a spear', 0);
+      await port.call('shim_add_menu', w, 0, 2, 0, 0, 0, 0, 'every item', 2);
+      await port.call('shim_add_menu', w, 0, 3, 0, 0, 0, 0, '12 arrows', 0);
+      await port.call('shim_end_menu', w, 'Drop what?');
+      return { ...made, result: await port.call('shim_select_menu', w, how, fake.malloc(4)) };
+    };
+    const one = await menu(1, [answer({ item: 1 }, 9), answer({ item: 0 }), answer({ item: 3 })]);
+    expect(one.fake.selected[0]).toMatchObject({ indices: [3], counts: [-1] });
+    expect(one.frames.find((frame) => frame.list)?.list).toMatchObject({
+      title: 'Drop what?',
+      items: [{ title: true, text: 'Weapons' }, { index: 1 }, { index: 2 }, { max: 12 }],
+    });
+    // Everything but the line that is not part of "all", then five of the arrows.
+    const many = await menu(2, [answer({ mark: 'all' }), answer({ item: 3, count: 5 }), answer({ key: 13 })]);
+    expect(many.fake.selected[0]).toMatchObject({ indices: [1, 3], counts: [-1, 5] });
+    const none = await menu(2, [answer({ mark: 'all' }), answer({ mark: 'none' }), answer({ key: 13 })]);
+    expect(none.result).toBe(0);
+
+    const line = setup([answer({ line: 'Fang' })]);
+    const buffer = line.fake.malloc(256);
+    await line.port.call('shim_getlin', 'Name it?', buffer);
+    expect(line.fake.strings.get(buffer)).toBe('Fang');
+    expect(await setup([answer({ line: 'kick' })]).port.call('shim_get_ext_cmd')).toBe(6);
+    // A count at a question that takes one ('#' in its answers), typed or from the dialog.
+    const typed = setup(['1', '2', 13]);
+    expect(await typed.port.call('shim_yn_function', 'Pick up 20 arrows?', 'yn#aq', 121)).toBe(35);
+    expect(typed.fake.numbers).toEqual([12]);
+  });
+
+  it('keeps every message of the turn past a --More--, without the answered questions', async () => {
+    const { port, frames, row } = setup([32, 'y']);
+    const msg = (await port.call('shim_create_nhwindow', 1)) as number;
+    const map = (await port.call('shim_create_nhwindow', 3)) as number;
+    await port.call('shim_putstr', msg, 0, 'The newt bites!');
+    await port.call('shim_display_nhwindow', msg, true);
+    await port.call('shim_putstr', msg, 0, 'You kill the newt!');
+    await port.call('shim_yn_function', 'Eat it?', 'yn', 110);
+    await port.call('shim_display_nhwindow', map, false);
+    expect(frames.at(-1)?.messages).toEqual(['The newt bites!', 'You kill the newt!']);
+    expect(frames.find((frame) => frame.context === 'yn')).toMatchObject({
+      prompt: 'Eat it? [yn] (n)',
+      ask: { query: 'Eat it?', choices: 'yn', default: 'n' },
+    });
+    // tty's message line shows the question with its answer.
+    expect(row(0)).toBe('Eat it? y');
+  });
+
+  it('stops at a map shown to be looked at', async () => {
+    const { port, frames } = setup([32]);
+    const map = (await port.call('shim_create_nhwindow', 3)) as number;
+    await port.call('shim_display_nhwindow', map, true);
+    expect(frames.find((frame) => frame.waiting)).toMatchObject({ context: 'more', hold: true });
+  });
+
+  it('opens the item lists directly only while the dialogs are on (force_invmenu)', async () => {
+    const { port, fake } = setup();
+    await port.call('shim_init_nhwindows');
+    expect(fake.force).toEqual([]);
+    port.setItemMenus(true);
+    port.setItemMenus(true);
+    port.setItemMenus(false);
+    expect(fake.force).toEqual([1, 0]);
   });
 
   it('returns map clicks from nh_poskey with the cell in NetHack’s coordinates', async () => {
@@ -229,6 +334,15 @@ describe('NetHack prompts, keys and docks', () => {
       promptContext("Shall I pick character's race, role, gender and alignment for you? [ynaq]", ''),
     ).toBe('yn');
     expect(promptContext('Really save?', 'yn')).toBe('yn');
+    expect(promptContext('Cast which spell? [a-c *?]', '')).toBe('item');
+    // One character that is not an item.
+    for (const query of [
+      'What do you look for?',
+      'Split off how many?',
+      'What command?',
+      'Adjust letter to what [a-zA-Z$]?',
+    ])
+      expect(promptContext(query, ''), query).toBe('key');
     expect(promptChoices('Really save? [yn] (n)')).toEqual(['y', 'n']);
     expect(promptChoices('What do you want to wield? [- a-c or ?*]')).toEqual(['-', 'a', 'b', 'c']);
   });
@@ -251,11 +365,17 @@ describe('NetHack prompts, keys and docks', () => {
   });
 
   it('offers each prompt’s answers and a dock per context', () => {
-    const dock = { state: null, prompt: 'Really save? [yn] (n)', menu: null };
+    const dock = {
+      state: null,
+      prompt: 'Really save? [yn] (n)',
+      ask: { query: 'Really save?', choices: 'yn', default: 'n' },
+      menu: null,
+    };
     const yn = controlsFor('yn', dock).actions.map((a) =>
       typeof a === 'string' ? a : (a.label ?? a.command),
     );
-    expect(yn).toEqual(['Yes', 'No', 'cancel']);
+    // (Escape answers No, which is a button already.)
+    expect(yn).toEqual(['Yes', 'No']);
     expect(controlsFor('yn', dock).actions[0]).toMatchObject({ command: `${KEY}121` });
     expect(controlsFor('direction', dock).directionPad?.center).toBe('self');
     expect(controlsFor('start', dock).actions).toEqual([]);
@@ -266,9 +386,10 @@ describe('NetHack prompts, keys and docks', () => {
     const pick = controlsFor('yn', {
       state: null,
       prompt: 'Shall I pick a character for you? [ynaq]',
+      ask: { query: 'Shall I pick a character for you? [ynaq]', choices: 'ynaq', default: '' },
       menu: null,
     }).actions.map(label);
-    expect(pick).toEqual(['Pick for me', 'Let me choose', 'Pick, no questions', 'Quit', 'cancel']);
+    expect(pick).toEqual(['Pick for me', 'Let me choose', 'Pick, no questions', 'Quit']);
     const item = (key: string, text: string) => ({ key: key.charCodeAt(0), text });
     // A short menu: a button per choice.
     const ok = controlsFor('menu', {
@@ -300,7 +421,8 @@ describe('NetHack prompts, keys and docks', () => {
 
   it('reads the state snapshot', () => {
     const state = parseState([
-      1, 12, 16, 3, 5, 2, 40, 10, 77, 2, 1, 2, 3, 0b10010, 100, 4, 70, 3, 32, 1, 1, 1, 0, 1, 0,
+      1, 12, 16, 3, 5, 2, 40, 10, 77, 2, 1, 2, 3, 0b10010, 100, 4, 70, 3, 32, 1, 1, 1, 0, 1, 0, 1, 12, 4, 0,
+      0, 1, 1, 0, 0b100, 0b1000, 0,
     ]);
     expect(state).toMatchObject({
       underfoot: 'down',
@@ -317,6 +439,15 @@ describe('NetHack prompts, keys and docks', () => {
       unpaid: false,
       carryingCorpse: true,
       choosingPosition: false,
+      atCommand: true,
+      stairsDown: { x: 12, y: 4 },
+      stairsUp: null,
+      riding: true,
+      carryingFood: true,
+      carryingAmulet: false,
+      doors: [2],
+      traps: [3],
+      over: false,
     });
     expect(state).toMatchObject({
       inGame: true,
@@ -352,9 +483,52 @@ describe('NetHack touch controls (docs/design/nethack-controls.md)', () => {
     expect(commands(at({ hunger: 2 }))[0]).toBe('eat');
     expect(commands(at({ encumbrance: 2 }))[0]).toBe('drop-many');
     // Priority: a skill to enhance, then paying, then the stairs.
-    expect(mapLead(at({ unpaid: true, underfoot: 'down' }), true)?.command).toBe('enhance');
-    expect(mapLead(at({ unpaid: true, underfoot: 'down' }))?.command).toBe('pay');
-    expect(mapLead(at({ underfoot: 'down', objects: 3 }))?.command).toBe('downstairs');
+    const leads = (state: NetHackState, enhance = false) =>
+      mapLeads(state, enhance).map((lead) => lead.command);
+    expect(leads(at({ unpaid: true, underfoot: 'down' }), true)).toEqual(['enhance', 'pay']);
+    expect(leads(at({ unpaid: true, objects: 1 }))).toEqual(['pay', 'pickup']);
+    expect(leads(at({ underfoot: 'down', objects: 3 }))).toEqual(['downstairs', 'pickup']);
+    // Two leads take Look's place (it stays in Search's fan); one button is highlighted.
+    const both = controlsFor('map', dock(at({ underfoot: 'down', objects: 3 }))).actions;
+    expect(both.map((action) => (typeof action === 'string' ? action : action.command))).toEqual([
+      'downstairs',
+      'pickup',
+      'search',
+      'travel',
+      'inventory',
+      'shell:palette',
+    ]);
+    expect(both.filter((action) => typeof action !== 'string' && action.emphasis === 'primary')).toHaveLength(
+      1,
+    );
+  });
+
+  it('leads with what the place allows: food when hungry, a locked box or door, a trap, an altar', () => {
+    const lead = (state: NetHackState, messages: string[] = []) =>
+      mapLeads(state, false, messages)[0]?.command;
+    expect(lead(at({ hunger: 2, objects: 1, corpseHere: true, foodHere: true }))).toBe('eat');
+    expect(lead(at({ objects: 1, containerHere: true, lockedHere: true }))).toBe('force');
+    expect(lead(at({ underfoot: 'trap' }))).toBe('untrap');
+    expect(lead(at({ underfoot: 'altar' }))).toBe('here-menu');
+    expect(lead(at({ doors: [4] }), ['This door is locked.'])).toBe(`${KICK}4`);
+    expect(dynamicKeys(`${KICK}4`)).toEqual([4, 108]);
+    // Up from the first level leaves the dungeon: no lead without the Amulet.
+    expect(lead(at({ underfoot: 'up', depth: 1 }))).toBeUndefined();
+    expect(lead(at({ underfoot: 'up', depth: 1, carryingAmulet: true }))).toBe('upstairs');
+    expect(lead(at({ underfoot: 'up', depth: 2 }))).toBe('upstairs');
+  });
+
+  it('offers travel only to the stairs the hero has seen', () => {
+    const fan = (state: NetHackState) => {
+      const travel = controlsFor('map', dock(state)).actions.find(
+        (action) => typeof action !== 'string' && action.command === 'travel',
+      );
+      return typeof travel === 'string' ? [] : (travel?.alternates ?? []);
+    };
+    expect(fan(base)).not.toContain('travel-down');
+    expect(fan(at({ stairsDown: { x: 3, y: 3 } }))).toContain('travel-down');
+    expect(fan(at({ stairsDown: { x: 3, y: 3 } }))).not.toContain('travel-up');
+    expect(fan(at({ riding: true }))[0]).toBe('ride');
   });
 
   it('fights an adjacent monster in one tap, and fires at one lined up with a loaded quiver', () => {
@@ -373,10 +547,18 @@ describe('NetHack touch controls (docs/design/nethack-controls.md)', () => {
     expect(noQuiver).toContain('zap');
     expect(noQuiver).toContain('elbereth');
     expect(commands(at({ adjacent: [0], spellsKnown: true }))).toContain('cast');
+    // The way out, when the hero stands on it; the pack, when Elbereth doesn't take its place.
+    expect(commands(at({ adjacent: [0], underfoot: 'up', depth: 3 }))[1]).toBe('upstairs');
+    expect(commands(at({ adjacent: [0] }), { shortcuts: false })).toContain('inventory');
+    // Swallowed: any direction is the monster.
+    expect(controlsFor('map', dock(at({ trouble: TROUBLE.engulfed }))).actions[0]).toMatchObject({
+      command: `${FIGHT}4`,
+      label: 'Fight',
+    });
   });
 
   it('prays, heals and holds them off when in trouble the player can see', () => {
-    expect(commands(at({ trouble: TROUBLE.hp }))).toEqual([
+    expect(commands(at({ trouble: TROUBLE.hp, stairsUp: { x: 3, y: 3 } }))).toEqual([
       'pray',
       'quaff',
       'elbereth',
@@ -384,7 +566,17 @@ describe('NetHack touch controls (docs/design/nethack-controls.md)', () => {
       'inventory',
       'shell:palette',
     ]);
-    expect(commands(at({ trouble: TROUBLE.hunger, adjacent: [2], adjacentChar: 'k' }))[3]).toBe(`${FIGHT}2`);
+    // Flee only where the stairs are known; up them when standing there.
+    expect(commands(at({ trouble: TROUBLE.hp }))).not.toContain('travel-up');
+    expect(commands(at({ trouble: TROUBLE.hp, underfoot: 'up', depth: 2 }))).toContain('upstairs');
+    // Weak with hunger and food at hand: eat first.
+    expect(commands(at({ trouble: TROUBLE.hunger, carryingFood: true })).slice(0, 2)).toEqual([
+      'eat',
+      'pray',
+    ]);
+    // A prayer this recent would anger the god: it no longer leads.
+    expect(commands(at({ trouble: TROUBLE.hp }), { prayed: true })[0]).toBe('quaff');
+    expect(commands(at({ trouble: TROUBLE.hunger, adjacent: [2], adjacentChar: 'k' }))[2]).toBe(`${FIGHT}2`);
     // Blindness or levitation alone are not a reason to pray.
     expect(commands(at({ trouble: TROUBLE.blind | TROUBLE.levitating }))[0]).toBe('search');
   });
@@ -413,7 +605,11 @@ describe('NetHack touch controls (docs/design/nethack-controls.md)', () => {
     expect(dynamicKeys(`${DIR}6`)).toEqual([106]);
     expect(
       controlsFor('position', dock(base)).actions.map((a) => (typeof a === 'string' ? a : a.command)),
-    ).toEqual(['pos-select', 'pos-monster', 'pos-stairs-down', 'pos-self', 'cancel']);
+    ).toEqual(['pos-select', 'pos-monster', 'pos-anything', 'pos-self', 'cancel']);
+    // Looking around a detected map: done when you are.
+    expect(controlsFor('position', dock(at({ browsing: true }))).actions[0]).toMatchObject({
+      command: 'done',
+    });
     const item = controlsFor(
       'item',
       dock(base, { prompt: 'What do you want to write with? [- abc or ?*]' }),
@@ -453,8 +649,10 @@ describe('NetHack touch controls (docs/design/nethack-controls.md)', () => {
 
   it('gives every command a key, and every dock command is known', () => {
     for (const command of NETHACK_COMMANDS)
-      if (command.id !== 'elbereth') expect(command.keys.length, command.id).toBeGreaterThan(0);
+      if (!['elbereth', 'travel-down', 'travel-up'].includes(command.id))
+        expect(command.keys.length, command.id).toBeGreaterThan(0);
     const ids = new Set(NETHACK_COMMANDS.map((command) => command.id));
+    expect(ids.size).toBe(NETHACK_COMMANDS.length);
     const situations = [
       base,
       at({ underfoot: 'down', objects: 1 }),
@@ -483,6 +681,7 @@ describe('the end of a game', () => {
     const dock = {
       state: null,
       prompt: 'Do you want to see your conduct? [ynq] (n)',
+      ask: { query: 'Do you want to see your conduct?', choices: 'ynq', default: 'n' },
       menu: null,
       ending: true,
     };

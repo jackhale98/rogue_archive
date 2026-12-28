@@ -73,6 +73,9 @@ export interface NetHackState {
   objects: number;
   containerHere: boolean;
   corpseHere: boolean;
+  foodHere: boolean;
+  /** A box here the hero knows to be locked. */
+  lockedHere: boolean;
   /** Directions (indices into DIR_KEYS) with a displayed hostile monster next to the hero. */
   adjacent: number[];
   /** The displayed symbol of the first of them. */
@@ -89,13 +92,30 @@ export interface NetHackState {
   /** In a shop with unpaid items. */
   unpaid: boolean;
   carryingCorpse: boolean;
+  carryingFood: boolean;
+  carryingAmulet: boolean;
+  riding: boolean;
   /** getpos is running (choosing a position). */
   choosingPosition: boolean;
+  /** Only looking around the map (what was detected, #terrain): any choice ends it. */
+  browsing: boolean;
+  /** Waiting for a command: a key given now starts one. */
+  atCommand: boolean;
+  /** Stairs or ladders the hero has seen on this level (NetHack's coordinates). */
+  stairsDown: { x: number; y: number } | null;
+  stairsUp: { x: number; y: number } | null;
+  /** Directions (indices into DIR_KEYS) with a closed door, or a trap the hero knows of. */
+  doors: number[];
+  traps: number[];
+  /** The game has ended: its closing questions and screens follow. */
+  over: boolean;
 }
+
+const directions = (mask: number) => [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => (mask >> i) & 1);
 
 export function parseState(raw: ArrayLike<number>): NetHackState {
   const flags = raw[12] ?? 0;
-  const adjacent = raw[13] ?? 0;
+  const place = (x: number, y: number) => (raw[x] ? { x: raw[x], y: raw[y] ?? 0 } : null);
   return {
     inGame: raw[0] === 1,
     hp: raw[1] ?? 0,
@@ -111,7 +131,9 @@ export function parseState(raw: ArrayLike<number>): NetHackState {
     objects: raw[11] ?? 0,
     containerHere: (flags & 1) !== 0,
     corpseHere: (flags & 2) !== 0,
-    adjacent: [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => (adjacent >> i) & 1),
+    foodHere: (flags & 4) !== 0,
+    lockedHere: (flags & 8) !== 0,
+    adjacent: directions(raw[13] ?? 0),
     adjacentChar: raw[14] ? String.fromCharCode(raw[14]) : '',
     target:
       (raw[15] ?? -1) >= 0
@@ -123,13 +145,28 @@ export function parseState(raw: ArrayLike<number>): NetHackState {
     spellsKnown: raw[21] === 1,
     unpaid: raw[22] === 1,
     carryingCorpse: raw[23] === 1,
-    choosingPosition: raw[24] === 1,
+    choosingPosition: (raw[24] ?? 0) !== 0,
+    browsing: raw[24] === 2,
+    atCommand: raw[25] === 1,
+    stairsDown: place(26, 27),
+    stairsUp: place(28, 29),
+    riding: raw[30] === 1,
+    carryingFood: raw[31] === 1,
+    carryingAmulet: raw[32] === 1,
+    doors: directions(raw[33] ?? 0),
+    traps: directions(raw[34] ?? 0),
+    over: raw[35] === 1,
   };
+}
+
+/** A map position on the 80×24 screen. */
+export function mapCell(place: { x: number; y: number }): { x: number; y: number } {
+  return { x: place.x - 1, y: place.y + 1 };
 }
 
 /** The hero's cell on the 80×24 screen (the map starts on row 1, column 0 is x 1). */
 export function heroCell(state: NetHackState): { x: number; y: number } | null {
-  return state.inGame ? { x: state.x - 1, y: state.y + 1 } : null;
+  return state.inGame ? mapCell(state) : null;
 }
 
 /** The direction (index into DIR_KEYS) from the hero towards a screen cell, as NetHack reads a sloppy click. */

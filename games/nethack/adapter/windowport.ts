@@ -29,7 +29,16 @@ export interface NhModule {
   _ra_menu_keep(window: number, identifier: number): number;
   _ra_menu_selectable(window: number, index: number): number;
   _ra_menu_select(window: number, out: number, indices: number, counts: number, n: number): number;
+  _ra_menu_quan(window: number, index: number): number;
+  _ra_letter_quan(letter: number): number;
   _ra_ext_cmd_index(name: number): number;
+  _ra_ext_cmd_text(index: number): number;
+  _ra_ext_cmd_desc(index: number): number;
+  _ra_ext_cmd_key(index: number): number;
+  _ra_ext_cmd_offered(index: number): number;
+  _ra_set_yn_number(count: number): void;
+  _ra_set_force_invmenu(on: number): void;
+  _ra_checkpoint(): number;
   _ra_conditions(mask: number, out: number, size: number): void;
   _ra_file_text(name: number): number;
   _ra_set_plname(name: number): void;
@@ -104,6 +113,8 @@ const GETPOS_FIELD = 24;
 
 /** menu_item flags (include/wintype.h). */
 const MENU_ITEMFLAGS_SELECTED = 0x1;
+/** Left out of "select all" ("A - auto-select every item"). */
+const MENU_ITEMFLAGS_SKIPINVERT = 0x2;
 /** select_menu "how". */
 const PICK = { none: 0, one: 1, any: 2 } as const;
 
@@ -121,6 +132,8 @@ export type NhContext =
   | 'yn'
   | 'item'
   | 'direction'
+  /** One character that is neither an item, a direction nor a listed answer (a symbol, a digit). */
+  | 'key'
   | 'menu'
   | 'text'
   | 'getlin'
@@ -129,16 +142,50 @@ export type NhContext =
   | 'position'
   | 'over';
 
-export type NhInput = { key: number } | { click: { x: number; y: number; button: number } };
+/**
+ * The player's answer to the menu, question or text on show, given in one go
+ * from a native dialog: a menu line (by its place in the whole menu, however
+ * it is paged), a typed line, or one key. Dropped when the game has moved on
+ * to another `dialog` by then.
+ */
+export interface NhAnswer {
+  dialog: number;
+  item?: number;
+  /** How many of the item (a stack); 0 unmarks it. */
+  count?: number;
+  /** Marks or unmarks the whole menu. */
+  mark?: 'all' | 'none';
+  line?: string;
+  key?: number;
+}
+
+export type NhInput =
+  { key: number } | { click: { x: number; y: number; button: number } } | { answer: NhAnswer };
 
 export interface MenuItemView {
+  /** Its place in the whole menu. */
+  index: number;
   /** The key that chooses it (tty's accelerator); 0 for headings. */
   key: number;
   text: string;
   selected: boolean;
   heading: boolean;
+  /** Shown as a title (a class of items), not as a line of text. */
+  title: boolean;
+  /** How many are marked, -1 for all. */
+  count: number;
+  /** How many there are of it (a stack of the hero's or on the floor), else 1. */
+  max: number;
   /** The tile of the item's glyph, or -1. */
   tile: number;
+}
+
+/** One of NetHack's extended commands (extcmdlist). */
+export interface ExtendedCommand {
+  name: string;
+  description: string;
+  /** Its key as bound now ("^D"), or "#name". */
+  key: string;
 }
 
 export interface NhFrame {
@@ -156,9 +203,23 @@ export interface NhFrame {
   prompt: string;
   /** The open menu or text window on screen: its page, for the touch controls. */
   menu: { how: number; items: MenuItemView[]; page: number; pages: number; title: string } | null;
+  /** Counts the menus, questions and texts: which one an answer (NhAnswer) is for. */
+  dialog: number;
+  /** The question being asked (yn_function): its answers ("ynq") and the one Enter gives. */
+  ask: { query: string; choices: string; default: string } | null;
+  /** The line being typed (getlin, an extended command). */
+  line: { query: string; text: string } | null;
+  /** The whole open menu, not only the page on screen. */
+  list: { how: number; title: string; items: MenuItemView[] } | null;
+  /** The whole text on show (text windows, files). */
+  text: { title: string; lines: string[] } | null;
+  /** While an extended command is typed: those there are. */
+  commands: ExtendedCommand[] | null;
+  /** This --More-- holds something to look at (a map of detected things): never to be skipped. */
+  hold: boolean;
   /** Read-only game state (port/rogue-archive-glue.c ra_state). */
   state: Int32Array;
-  /** The messages of this turn (since the player last gave a key on the map). */
+  /** The messages of this turn (since the player last gave a key on the map), without the answered questions. */
   messages: string[];
   /** Where the menu or text window is drawn on the screen, if one is. */
   overlay: { x: number; y: number; width: number; height: number } | null;
@@ -191,8 +252,17 @@ interface MenuItem {
   text: string;
   selectable: boolean;
   selected: boolean;
+  /** Marked by "select all" too. */
+  bulk: boolean;
   count: number;
+  max: number;
   tile: number;
+}
+
+interface TurnMessage {
+  text: string;
+  /** A question with its answer, as tty leaves it on the message line. */
+  echo: boolean;
 }
 
 interface Window {
@@ -209,14 +279,22 @@ function decode(text: string): string {
 
 /**
  * What a yn_function() prompt asks for: an item ("What do you want to eat?
- * [fg or ?*]"), a direction ("In what direction?"), or one of a few answers
- * ("[ynq]", given as `choices` or written in the question).
+ * [fg or ?*]", "Cast which spell? [a-c *?]"), a direction ("In what
+ * direction?"), one of a few answers (`choices`, or "[ynaq]" written in the
+ * question), or any one character ("Adjust letter to what [a-zA-Z]?", "What do
+ * you look for?").
  */
 export function promptContext(query: string, choices: string): NhContext {
-  if (/direction/i.test(query) && !choices) return 'direction';
-  if (/\?\*\]|\[[^\]]* or [^\]]*\]|^What do you want to /.test(query)) return 'item';
-  if (choices || /\[[^\]]+\]/.test(query)) return 'yn';
-  return 'item';
+  if (choices) return 'yn';
+  if (/direction/i.test(query)) return 'direction';
+  if (/\?\*\]|\*\?\]|\[\*\]|\[[^\]]* or [^\]]*\]/.test(query)) return 'item';
+  if (/\[yn[a-z#]*\]/.test(query)) return 'yn';
+  return 'key';
+}
+
+/** The answers written in a question asked without a list of them ("Shall I pick ... for you? [ynaq]"). */
+function writtenChoices(query: string): string {
+  return /\[(yn[a-z#]*)\]/.exec(query)?.[1] ?? '';
 }
 
 /**
@@ -245,8 +323,10 @@ export class WindowPort {
   #nextWindow = 1;
   #messageWindow = 0;
   #mapWindow = 0;
-  /** Messages printed since the player last gave a key (shown on the message line). */
-  #turnMessages: string[] = [];
+  /** Messages printed since the player last gave a key on the map. */
+  #turnMessages: TurnMessage[] = [];
+  /** How many of them the message line no longer shows (cleared, or continued past a --More--). */
+  #passed = 0;
   #history: string[] = [];
   #status = new Map<number, string>();
   #statusFormat = new Map<number, string>();
@@ -254,6 +334,14 @@ export class WindowPort {
   #context: NhContext = 'loading';
   #prompt = '';
   #menuView: NhFrame['menu'] = null;
+  #dialog = 0;
+  #ask: NhFrame['ask'] = null;
+  #line: NhFrame['line'] = null;
+  #list: NhFrame['list'] = null;
+  #text: NhFrame['text'] = null;
+  #commands: ExtendedCommand[] | null = null;
+  #hold = false;
+  #forceInvmenu = false;
   /** Map cells (char, colour, tile) as the game drew them; the screen is drawn from these. */
   #map = new Int32Array(COLS * MAP_ROWS * 3);
   #stateFields = 0;
@@ -280,6 +368,22 @@ export class WindowPort {
     return this.#history;
   }
 
+  /** Waiting for the player's next command (where NetHack itself could save). */
+  get atCommand(): boolean {
+    return this.#waiting && this.#context === 'map';
+  }
+
+  /**
+   * Item questions open the menu of suitable items at once (NetHack's option
+   * force_invmenu), for the native lists; off again only if this turned it on
+   * (it may be the player's own choice in the options).
+   */
+  setItemMenus(on: boolean): void {
+    if (on === this.#forceInvmenu) return;
+    this.#forceInvmenu = on;
+    this.#mod?._ra_set_force_invmenu(on ? 1 : 0);
+  }
+
   /** What the game printed after its windows closed at the end of a game (its scores), if anything. */
   get closingText(): string {
     // topten() pads its columns for an 80-column terminal: closed up, the lines fit a phone.
@@ -302,6 +406,8 @@ export class WindowPort {
     switch (name) {
       case 'shim_init_nhwindows':
         setWindowsUp(true);
+        // (The options have been read by now.)
+        if (this.#forceInvmenu) this.#mod._ra_set_force_invmenu(1);
         return undefined;
       case 'shim_get_nh_event':
       case 'shim_suspend_nhwindows':
@@ -431,7 +537,7 @@ export class WindowPort {
     const w = this.#windows.get(id);
     if (!w) return;
     if (w.type === NHW.map) this.#clearMap();
-    else if (w.type === NHW.message) this.#turnMessages = [];
+    else if (w.type === NHW.message) this.#passed = this.#turnMessages.length;
     else {
       w.lines = [];
       w.items = [];
@@ -455,7 +561,7 @@ export class WindowPort {
 
   #addMessage(text: string): void {
     if (!text) return;
-    this.#turnMessages.push(text);
+    this.#turnMessages.push({ text, echo: false });
     this.#history.push(text);
     if (this.#history.length > 500) this.#history.shift();
     this.#host.message(text);
@@ -466,7 +572,14 @@ export class WindowPort {
     if (!w) return;
     if (w.type === NHW.message) {
       // tty shows --More-- when the message window is displayed blocking.
-      if (blocking && this.#turnMessages.length > 0) await this.#more();
+      if (blocking && this.#turnMessages.length > this.#passed) await this.#more(false);
+      return;
+    }
+    if (w.type === NHW.map) {
+      // A map to look at (detected objects, a revealed level): tty shows
+      // --More-- under it, and the game redraws the ordinary map afterwards.
+      if (blocking) await this.#more(true);
+      else this.#emit();
       return;
     }
     if (w.type === NHW.text || (w.type === NHW.menu && w.lines.length > 0)) {
@@ -479,11 +592,19 @@ export class WindowPort {
     this.#emit();
   }
 
-  async #more(): Promise<void> {
+  async #more(hold: boolean): Promise<void> {
+    this.#dialog++;
     this.#prompt = '--More--';
+    this.#hold = hold;
     await this.#waitKey('more', (key) => key === SPACE || key === ENTER || key === LF || key === ESC);
     this.#prompt = '';
+    this.#hold = false;
+    this.#passed = this.#turnMessages.length;
+  }
+
+  #newTurn(): void {
     this.#turnMessages = [];
+    this.#passed = 0;
   }
 
   async #displayFile(name: string, complain: boolean): Promise<void> {
@@ -504,23 +625,37 @@ export class WindowPort {
   async #showText(lines: string[], title: string): Promise<void> {
     const height = ROWS - 1;
     const pages = Math.max(1, Math.ceil(lines.length / height));
+    this.#dialog++;
+    this.#text = { title, lines };
     for (let page = 0; page < pages;) {
       const slice = lines.slice(page * height, (page + 1) * height);
       this.#menuView = {
         how: PICK.none,
-        items: slice.map((text) => ({ key: 0, text, selected: false, heading: false, tile: -1 })),
+        items: slice.map((text, i) => ({
+          index: page * height + i,
+          key: 0,
+          text,
+          selected: false,
+          heading: false,
+          title: false,
+          count: -1,
+          max: 1,
+          tile: -1,
+        })),
         page,
         pages,
         title,
       };
       this.#overlay = { lines: slice, footer: pages > 1 ? `--More-- (${page + 1} of ${pages})` : '--End--' };
-      const key = await this.#waitKey('text', () => true);
-      if (key === ESC) break;
+      const { key, answer } = await this.#wait('text');
+      // (A native reader shows all of it: closing it closes it all.)
+      if (answer || key === ESC) break;
       if (key === '<'.charCodeAt(0) || key === '^'.charCodeAt(0)) page = Math.max(0, page - 1);
       else page++;
     }
     this.#overlay = null;
     this.#menuView = null;
+    this.#text = null;
     this.#emit();
   }
 
@@ -560,7 +695,9 @@ export class WindowPort {
       text,
       selectable,
       selected: (flags & MENU_ITEMFLAGS_SELECTED) !== 0,
+      bulk: (flags & MENU_ITEMFLAGS_SKIPINVERT) === 0,
       count: -1,
+      max: 1,
       tile: glyph >= 0 && glyphInfo ? this.#mod._ra_gi_tile(glyphInfo) : -1,
     });
   }
@@ -582,6 +719,28 @@ export class WindowPort {
         if (item.selectable && !item.key && letter < MENU_LETTERS.length)
           item.key = MENU_LETTERS.charCodeAt(letter++);
     }
+    // Stacks: how many there are to choose from (getobj's menus hold letters, the others objects).
+    if (how !== PICK.none)
+      for (const item of keyed)
+        if (item.selectable)
+          item.max = /^\d/.test(item.text)
+            ? Math.max(
+                mod._ra_menu_quan(id, item.index),
+                how === PICK.one ? mod._ra_letter_quan(item.key) : 1,
+              )
+            : 1;
+    const view = (item: MenuItem, index: number): MenuItemView => ({
+      index,
+      key: item.selectable ? item.key : 0,
+      text: item.text,
+      selected: item.selected,
+      heading: !item.selectable,
+      title: !item.selectable && item.attr !== 0,
+      count: item.count,
+      max: item.max,
+      tile: item.tile,
+    });
+    this.#dialog++;
     let page = 0;
     let count = 0;
     let result: number | null = null;
@@ -589,17 +748,12 @@ export class WindowPort {
       const shown = keyed.slice(page * height, (page + 1) * height);
       this.#menuView = {
         how,
-        items: shown.map((item) => ({
-          key: item.selectable ? item.key : 0,
-          text: item.text,
-          selected: item.selected,
-          heading: !item.selectable,
-          tile: item.tile,
-        })),
+        items: shown.map((item, i) => view(item, page * height + i)),
         page,
         pages,
         title: w.prompt,
       };
+      this.#list = { how, title: w.prompt, items: keyed.map(view) };
       this.#overlay = {
         lines: [
           ...(w.prompt && page === 0 ? [w.prompt] : []),
@@ -611,7 +765,31 @@ export class WindowPort {
         ],
         footer: pages > 1 ? `(${page + 1} of ${pages})` : '(end)',
       };
-      const key = await this.#waitKey('menu', () => true);
+      const { key, answer } = await this.#wait('menu');
+      if (answer?.mark) {
+        if (how === PICK.any)
+          for (const item of keyed)
+            if (item.selectable) {
+              item.selected = answer.mark === 'all' && (item.bulk || item.selected);
+              item.count = -1;
+            }
+        continue;
+      }
+      if (answer?.item !== undefined) {
+        const item = keyed[answer.item];
+        if (!item?.selectable || how === PICK.none) continue;
+        const some = answer.count !== undefined && answer.count < item.max;
+        if (how === PICK.one) {
+          for (const other of keyed) other.selected = false;
+          item.selected = true;
+          item.count = some ? answer.count! : -1;
+          result = 1;
+          break;
+        }
+        item.selected = answer.count === undefined ? !item.selected : answer.count > 0;
+        item.count = item.selected && some ? answer.count! : -1;
+        continue;
+      }
       if (key === ESC) {
         result = -1;
         break;
@@ -652,7 +830,7 @@ export class WindowPort {
       }
       if (how === PICK.any && (key === '.'.charCodeAt(0) || key === ','.charCodeAt(0))) {
         const scope = key === '.'.charCodeAt(0) ? keyed : shown;
-        for (const item of scope) if (item.selectable) item.selected = true;
+        for (const item of scope) if (item.selectable && item.bulk) item.selected = true;
         continue;
       }
       if (how === PICK.any && (key === '-'.charCodeAt(0) || key === '\\'.charCodeAt(0))) {
@@ -682,6 +860,7 @@ export class WindowPort {
     }
     this.#overlay = null;
     this.#menuView = null;
+    this.#list = null;
     if (result === null || result <= 0) {
       this.#emit();
       return result ?? -1;
@@ -723,17 +902,33 @@ export class WindowPort {
     return this.#waitKey(context, () => true);
   }
 
-  /** Waits for a key accepted by `accept`; clicks are ignored here. */
-  async #waitKey(context: NhContext, accept: (key: number) => boolean): Promise<number> {
+  /**
+   * Waits for a key, or a native dialog's answer to what is on show (answers
+   * to an earlier dialog are dropped); clicks are ignored here.
+   */
+  async #wait(context: NhContext): Promise<{ key: number; answer?: NhAnswer }> {
     for (;;) {
       this.#context = context;
       this.#waiting = true;
       this.#emit();
       const input = await this.#host.nextInput();
       this.#waiting = false;
+      if ('answer' in input) {
+        if (input.answer.dialog !== this.#dialog) continue;
+        if (input.answer.key !== undefined) return { key: input.answer.key };
+        return { key: 0, answer: input.answer };
+      }
       if (!('key' in input)) continue;
-      if (context === 'map') this.#turnMessages = [];
-      if (accept(input.key)) return input.key;
+      if (context === 'map') this.#newTurn();
+      return { key: input.key };
+    }
+  }
+
+  /** Waits for a key accepted by `accept`. */
+  async #waitKey(context: NhContext, accept: (key: number) => boolean): Promise<number> {
+    for (;;) {
+      const { key, answer } = await this.#wait(context);
+      if (!answer && accept(key)) return key;
     }
   }
 
@@ -742,9 +937,11 @@ export class WindowPort {
     this.#context = 'map';
     this.#waiting = true;
     this.#emit();
-    const input = await this.#host.nextInput();
+    let input = await this.#host.nextInput();
+    // (An answer to a dialog that has closed.)
+    while ('answer' in input) input = await this.#host.nextInput();
     this.#waiting = false;
-    this.#turnMessages = [];
+    this.#newTurn();
     if ('key' in input) return input.key;
     const { x, y, button } = input.click;
     this.#mod.setValue(xPtr, x + 1, 'i16');
@@ -762,12 +959,35 @@ export class WindowPort {
   async #yn(query: string, choices: string, defaultChar: number): Promise<number> {
     const visible = choices.split('\u001b')[0] ?? '';
     const context = promptContext(query, visible);
-    this.#prompt = visible
+    const prompt = visible
       ? `${query} [${visible}]${defaultChar ? ` (${String.fromCharCode(defaultChar)})` : ''}`
       : query;
+    this.#dialog++;
+    this.#ask = {
+      query,
+      choices: visible || writtenChoices(query),
+      default: defaultChar ? String.fromCharCode(defaultChar) : '',
+    };
     let answer: number;
     for (;;) {
-      const key = await this.#waitKey(context, () => true);
+      this.#prompt = prompt;
+      const given = await this.#wait(context);
+      let key = given.key;
+      // A count, where the question takes one ("Pick up 12 arrows? [yn#aq]"): `#` or a
+      // digit starts it, Enter ends it; the game reads it from yn_number.
+      if (
+        choices.includes('#') &&
+        (given.answer?.line !== undefined || key === 35 || (key >= 48 && key <= 57))
+      ) {
+        const count = given.answer
+          ? Number.parseInt(given.answer.line!, 10)
+          : await this.#countFor(prompt, key);
+        if (!Number.isFinite(count) || count < 0) continue;
+        this.#mod._ra_set_yn_number(count);
+        answer = count > 0 ? 35 : 110;
+        break;
+      }
+      if (given.answer) key = given.answer.line ? given.answer.line.charCodeAt(0) : ESC;
       if (!choices) {
         answer = key;
         break;
@@ -791,31 +1011,55 @@ export class WindowPort {
       }
     }
     this.#prompt = '';
+    this.#ask = null;
     this.#addPromptAnswer(query, answer);
     return answer > 127 ? ESC : answer;
   }
 
+  /** The digits of a count typed at a question that takes one; NaN when given up. */
+  async #countFor(prompt: string, first: number): Promise<number> {
+    let digits = first === 35 ? '' : String.fromCharCode(first);
+    for (;;) {
+      this.#prompt = `${prompt} #${digits}`;
+      const { key } = await this.#wait('yn');
+      if (key === ESC) return Number.NaN;
+      if (key === ENTER || key === LF || key === SPACE) return digits ? Number(digits) : Number.NaN;
+      if (key === BACKSPACE || key === DEL) digits = digits.slice(0, -1);
+      else if (key >= 48 && key <= 57 && digits.length < 8) digits += String.fromCharCode(key);
+    }
+  }
+
+  /** tty leaves the question with its answer on the message line. */
   #addPromptAnswer(query: string, answer: number): void {
+    this.#passed = this.#turnMessages.length;
     if (answer === ESC || answer < 32) return;
-    this.#turnMessages = [`${query} ${String.fromCharCode(answer)}`];
+    this.#turnMessages.push({ text: `${query} ${String.fromCharCode(answer)}`, echo: true });
   }
 
   /** A line of text typed on the message line; Esc gives "\033", as tty's getlin. */
   async #readLine(query: string, context: NhContext): Promise<string | null> {
     let text = '';
+    this.#dialog++;
+    let result: string | null = null;
     for (;;) {
       this.#prompt = `${query} ${text}`;
-      const key = await this.#waitKey(context, () => true);
-      if (key === ESC) {
-        this.#prompt = '';
-        return null;
+      this.#line = { query, text };
+      const { key, answer } = await this.#wait(context);
+      if (answer?.line !== undefined) {
+        result = answer.line.replace(/[^ -~]/g, '').slice(0, 255);
+        break;
       }
-      if (key === ENTER || key === LF) break;
+      if (key === ESC) break;
+      if (key === ENTER || key === LF) {
+        result = text;
+        break;
+      }
       if (key === BACKSPACE || key === DEL) text = text.slice(0, -1);
       else if (key >= 32 && key < 127 && text.length < 255) text += String.fromCharCode(key);
     }
     this.#prompt = '';
-    return text;
+    this.#line = null;
+    return result;
   }
 
   async #getlin(query: string, buffer: number): Promise<void> {
@@ -824,13 +1068,39 @@ export class WindowPort {
   }
 
   async #extCmd(): Promise<number> {
-    const text = await this.#readLine('#', 'extcmd');
-    if (text === null || !text.trim()) return -1;
-    const ptr = this.#cString(text.trim());
-    const index = this.#mod._ra_ext_cmd_index(ptr);
+    this.#commands = this.#extendedCommands();
+    const text = (await this.#readLine('#', 'extcmd'))?.trim().replace(/^#/, '');
+    const commands = this.#commands;
+    this.#commands = null;
+    if (!text) return -1;
+    // The start of a name is enough when only one begins so (tty completes it as you type).
+    const begins = commands.filter((command) => command.name.startsWith(text.toLowerCase()));
+    const ptr = this.#cString(text);
+    let index = this.#mod._ra_ext_cmd_index(ptr);
     this.#mod._ra_free(ptr);
-    if (index < 0) this.#addMessage(`#${text.trim()}: unknown extended command.`);
+    if (index < 0 && begins.length === 1) {
+      const whole = this.#cString(begins[0]!.name);
+      index = this.#mod._ra_ext_cmd_index(whole);
+      this.#mod._ra_free(whole);
+    }
+    if (index < 0) this.#addMessage(`#${text}: unknown extended command.`);
     return index;
+  }
+
+  /** NetHack's own list of extended commands (extcmdlist), those a player can use here. */
+  #extendedCommands(): ExtendedCommand[] {
+    const mod = this.#mod;
+    const list: ExtendedCommand[] = [];
+    for (let i = 0; ; i++) {
+      const name = mod._ra_ext_cmd_text(i);
+      if (!name) return list;
+      if (!mod._ra_ext_cmd_offered(i)) continue;
+      list.push({
+        name: mod.UTF8ToString(name),
+        description: mod.UTF8ToString(mod._ra_ext_cmd_desc(i)),
+        key: mod.UTF8ToString(mod._ra_ext_cmd_key(i)),
+      });
+    }
   }
 
   async #askname(): Promise<void> {
@@ -909,10 +1179,10 @@ export class WindowPort {
     let top = this.#prompt;
     if (!top) {
       const shown: string[] = [];
-      for (let i = this.#turnMessages.length - 1; i >= 0; i--) {
-        const next = [this.#turnMessages[i]!, ...shown].join('  ');
+      for (let i = this.#turnMessages.length - 1; i >= this.#passed; i--) {
+        const next = [this.#turnMessages[i]!.text, ...shown].join('  ');
         if (next.length > COLS && shown.length) break;
-        shown.unshift(this.#turnMessages[i]!);
+        shown.unshift(this.#turnMessages[i]!.text);
       }
       top = shown.join('  ');
     }
@@ -955,7 +1225,7 @@ export class WindowPort {
     const state = new Int32Array(this.#stateFields);
     for (let i = 0; i < this.#stateFields; i++) state[i] = mod.getValue(ptr + i * 4, 'i32');
     // Waiting for a key on the map while getpos runs: choosing a position.
-    const context = this.#context === 'map' && state[GETPOS_FIELD] === 1 ? 'position' : this.#context;
+    const context = this.#context === 'map' && state[GETPOS_FIELD] ? 'position' : this.#context;
     this.#host.frame({
       cells: this.cells,
       under: this.under,
@@ -966,7 +1236,14 @@ export class WindowPort {
       prompt: this.#prompt,
       menu: this.#menuView,
       state,
-      messages: [...this.#turnMessages],
+      dialog: this.#dialog,
+      ask: this.#ask,
+      line: this.#line,
+      list: this.#list,
+      text: this.#text,
+      commands: this.#commands,
+      hold: this.#hold,
+      messages: this.#turnMessages.filter((message) => !message.echo).map((message) => message.text),
       overlay: this.#overlayRect,
     });
   }

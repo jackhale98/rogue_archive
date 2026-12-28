@@ -2,7 +2,7 @@
 // Typed messages between the NetHack adapter (main thread) and its Web Worker.
 
 import type { GameError, RuntimeFile, RuntimeStatus, SaveFile } from '@rogue-archive/game-api';
-import type { NhContext, NhFrame } from './windowport.ts';
+import type { NhAnswer, NhContext, NhFrame } from './windowport.ts';
 
 export interface VerifiedFile {
   url: string;
@@ -13,6 +13,8 @@ export interface VerifiedFile {
 export interface SavedGame {
   name: string;
   modifiedAt: number;
+  /** Stopped without being saved (the page was closed): continued from its last checkpoint. */
+  interrupted?: boolean;
 }
 
 export type ToWorker =
@@ -20,7 +22,10 @@ export type ToWorker =
   /** Start NetHack as this character: its saved game if it has one, else a new game. */
   | { type: 'start'; name: string }
   /** A key (ASCII and control codes, as NetHack reads them) or a click on a map cell. */
-  | { type: 'input'; key?: number; click?: { x: number; y: number; button: number } }
+  | { type: 'input'; key?: number; click?: { x: number; y: number; button: number }; answer?: NhAnswer }
+  /** Item questions open the list of suitable items at once, for the native lists. */
+  | { type: 'options'; itemMenus: boolean }
+  /** The page is being hidden or closed: keeps the game in progress and stores the files. */
   | { type: 'flush'; id: number }
   | { type: 'export'; id: number }
   | { type: 'import'; id: number; files: SaveFile[] };
@@ -35,10 +40,11 @@ export type FromWorker =
   /** A message the game printed (for the shell's log). */
   | { type: 'message'; text: string }
   /**
-   * The game ended (saved, died or quit); a fresh process is ready. `scores`:
+   * The game ended (saved, died or quit); a fresh process is ready. `played`:
+   * there was a game (character creation wasn't left with Quit). `scores`:
    * what NetHack printed after closing its windows (topten()), if anything.
    */
-  | { type: 'exit'; saved: boolean; saves: SavedGame[]; scores: string }
+  | { type: 'exit'; saved: boolean; played: boolean; saves: SavedGame[]; scores: string }
   | { type: 'saves'; saves: SavedGame[] }
   | { type: 'flushed'; id: number; error?: string }
   | { type: 'exported'; id: number; files: SaveFile[]; error?: string }

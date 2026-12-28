@@ -16,14 +16,16 @@
  */
 import {
   GAME_API_VERSION,
+  SHEET_SETTING,
   SHELL_COMMAND,
-  waitUntil,
+  wantsSheets,
   type GameAdapter,
-  type GameExitPrompt,
   type GameHost,
   type GameInput,
   type GameModule,
   type GameSettingDescriptor,
+  type GameSheet,
+  type GameSheetAnswer,
   type InitializeOptions,
   type LogEntry,
   type Presentation,
@@ -54,11 +56,14 @@ import {
   keyToNetHack,
 } from './input.ts';
 import type { FrameMessage, FromWorker, SavedGame, ToWorker } from './protocol.ts';
-import { DIR_KEYS, directionTo, heroCell, parseState, type NetHackState } from './state.ts';
+import { answerFor, sheetFor } from './sheets.ts';
+import { DIR_KEYS, directionTo, heroCell, mapCell, parseState, type NetHackState } from './state.ts';
 import { COLS, INVERSE, MAP_ROWS, MAP_TOP, ROWS, STATUS_TOP, type NhContext } from './windowport.ts';
 
 export const GAME_ID = 'nethack';
 const FLUSH_TIMEOUT_MS = 8000;
+/** Prayer is safe again after about this many moves (NetHack doesn't say exactly). */
+const PRAYER_MOVES = 1000;
 /** How long after a touch command its item prompt still opens the list by itself. */
 const AUTO_LIST_MS = 3000;
 const DEFAULT_MAP_CELL_CSS = 20;
@@ -95,6 +100,11 @@ export interface NetHackDebugState {
   state: NetHackState | null;
   prompt: string;
   menu: FrameMessage['menu'];
+  ask: FrameMessage['ask'];
+  /** The native dialog on show. */
+  sheet: GameSheet | null;
+  /** Waiting for a command: the point at which the game in progress can be kept. */
+  atCommand: boolean;
   saves: string[];
   screenText(): string;
   rowText(y: number): string;
@@ -118,6 +128,18 @@ async function verifiedImage(url: string, file: RuntimeFile): Promise<ImageBitma
   return createImageBitmap(new Blob([bytes], { type: 'image/png' }));
 }
 
+/** The latest messages that fit in `room` characters, in order; always the last one. */
+export function latest(messages: readonly string[], room: number): string {
+  const kept: string[] = [];
+  let used = 0;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    used += messages[i]!.length + 2;
+    if (kept.length > 0 && used > room) return `… ${kept.join('  ')}`;
+    kept.unshift(messages[i]!);
+  }
+  return kept.join('  ');
+}
+
 class NetHackAdapter implements GameAdapter {
   readonly apiVersion = GAME_API_VERSION;
   readonly gameId = GAME_ID;
@@ -133,6 +155,7 @@ class NetHackAdapter implements GameAdapter {
   readonly commands = NETHACK_COMMANDS;
   readonly touchLayout = { directionPad: PAD, actions: [], palette: PALETTE };
   readonly settings: readonly GameSettingDescriptor[] = [
+    SHEET_SETTING,
     {
       key: 'display',
       label: 'Display',
@@ -171,7 +194,7 @@ class NetHackAdapter implements GameAdapter {
     },
   ];
   readonly resumeHint =
-    'NetHack saves when you press S (it then ends the session, as on a desktop). Start again as the same character to continue.';
+    'Your game is kept when you leave or close the page: start again as the same character to go on. S saves it and ends the session, as on a desktop.';
 
   #host: GameHost | null = null;
   #worker: Worker | null = null;
@@ -223,9 +246,21 @@ class NetHackAdapter implements GameAdapter {
    * command again (the game redraws the map while it works, too).
    */
   #script: {
-    steps: { context: NhContext; prompt?: RegExp; keys?: number[]; click?: { x: number; y: number } }[];
+    steps: {
+      context: NhContext;
+      prompt?: RegExp;
+      keys?: number[];
+      click?: { x: number; y: number };
+    }[];
     started: number;
   } | null = null;
+  /** Menus, questions and texts as native dialogs ('menus' setting). */
+  #menusSetting: string = 'auto';
+  #dialog: GameSheet | null = null;
+  /** The move the hero last prayed on. */
+  #prayedAt: number | null = null;
+  /** Leaving: prompts are answered here, nothing is shown. */
+  #leaving = false;
   readonly debug: NetHackDebugState;
 
   constructor() {
@@ -237,6 +272,9 @@ class NetHackAdapter implements GameAdapter {
       state: null,
       prompt: '',
       menu: null,
+      ask: null,
+      sheet: null,
+      atCommand: false,
       saves: [],
       rowText: row,
       screenText: () =>
@@ -260,6 +298,7 @@ class NetHackAdapter implements GameAdapter {
     this.#display = options.settings.display === 'tiles' ? 'tiles' : 'text';
     this.#autoMore = options.settings.more !== 'wait';
     this.#shortcuts = options.settings.shortcuts === 'on';
+    this.#menusSetting = String(options.settings[SHEET_SETTING.key] ?? SHEET_SETTING.default);
     this.#runtimeFiles = runtime.files;
     this.#runtimeBaseUrl = runtimeBaseUrl;
 
@@ -310,6 +349,11 @@ class NetHackAdapter implements GameAdapter {
     );
     if (this.#display === 'tiles') await this.#loadTiles();
     host.emit({ type: 'status', status: { stage: 'ready' } });
+  }
+
+  /** Menus, questions and texts are native dialogs (chosen, or a phone's default). */
+  #sheets(): boolean {
+    return wantsSheets(this.#menusSetting, this.#presentation?.compact ?? false);
   }
 
   /** NetHack's tile sheet (tiles.png), downloaded once, when tiles are first chosen. */
@@ -366,7 +410,7 @@ class NetHackAdapter implements GameAdapter {
   /** The map is drawn with tiles: chosen, loaded, in a game, and no menu or text over it. */
   #tiled(): boolean {
     // (On phones the map stays behind the sheet, drawn from the screen without it.)
-    const covered = !!this.#frame?.overlay && !this.#presentation?.compact;
+    const covered = !!this.#frame?.overlay && !this.#presentation?.compact && !this.#dialog;
     return this.#display === 'tiles' && !!this.#sheet && !!this.#state?.inGame && !covered;
   }
 
@@ -383,7 +427,7 @@ class NetHackAdapter implements GameAdapter {
     this.#start ??= new StartScreen(mount, {
       title: 'NetHack',
       subtitle: 'The NetHack DevTeam · 5.0.0',
-      hint: 'NetHack saves when you press S, and continues a character that has a saved game.',
+      hint: 'Your game is kept when you leave or close the page. Playing as the same character continues it.',
       defaultName: this.#defaultName,
       onNew: (name) => this.#launch(name),
       onContinue: (name) => this.#launch(name),
@@ -393,21 +437,41 @@ class NetHackAdapter implements GameAdapter {
   }
 
   #entries() {
-    return this.#saves.map((save) => ({ name: save.name, detail: `saved ${relativeTime(save.modifiedAt)}` }));
+    return this.#saves.map((save) => ({
+      name: save.name,
+      detail: `${save.interrupted ? 'played' : 'saved'} ${relativeTime(save.modifiedAt)}`,
+    }));
   }
 
   #launch(name: string): void {
     this.#start?.hide();
     this.#playing = true;
     this.#ending = false;
+    this.#enhance = false;
+    this.#prayedAt = null;
+    this.#script = null;
+    this.#leaving = false;
     this.#name = name;
     this.#host?.emit({ type: 'setting-changed', key: 'lastName', value: name });
+    this.#post({ type: 'options', itemMenus: this.#sheets() });
     this.#post({ type: 'start', name });
     this.#renderer?.canvas.focus({ preventScroll: true });
   }
 
+  /** The player's answer in a native dialog, as the window port's. */
+  #answerSheet(sheetId: string, reply: GameSheetAnswer): void {
+    const frame = this.#frame;
+    if (!frame || !this.#dialog || this.#dialog.id !== sheetId) return;
+    const answer = answerFor(frame, reply);
+    if (answer) this.#post({ type: 'input', answer });
+  }
+
   sendInput(input: GameInput): void {
     if (!this.#playing) return;
+    if (input.type === 'sheet') {
+      this.#answerSheet(input.sheetId, input.answer);
+      return;
+    }
     if (input.type === 'key') {
       const keys = keyToNetHack(input);
       if (keys) this.#send(keys);
@@ -434,12 +498,29 @@ class NetHackAdapter implements GameAdapter {
       this.#elbereth();
       return;
     }
+    if (input.commandId === 'travel-down' || input.commandId === 'travel-up') {
+      this.#travelToStairs(input.commandId === 'travel-down');
+      return;
+    }
     const command = findCommand(input.commandId);
     if (!command) return;
     if (command.id === 'enhance') this.#enhance = false;
     // A command from the dock or the command list that asks for an item shows the list at once.
     this.#autoList = onMap && command.category !== 'Keys' ? Date.now() : 0;
     this.#send(command.keys);
+  }
+
+  /**
+   * To the stairs the hero has seen: NetHack's click on them, which travels
+   * there. None seen: the travel command, to choose a place.
+   */
+  #travelToStairs(down: boolean): void {
+    const state = this.#state;
+    if (this.#context !== 'map' || !state) return;
+    const stairs = down ? state.stairsDown : state.stairsUp;
+    if (!stairs) this.#send(findCommand('travel')!.keys);
+    else if (stairs.x !== state.x || stairs.y !== state.y)
+      this.#post({ type: 'input', click: { ...mapCell(stairs), button: 1 } });
   }
 
   /**
@@ -453,6 +534,8 @@ class NetHackAdapter implements GameAdapter {
       started: Date.now(),
       steps: [
         { context: 'item', prompt: /write with/i, keys: [45] },
+        // (The same question as a list, with the native dialogs.)
+        { context: 'menu', prompt: /write with/i, keys: [45] },
         { context: 'yn', prompt: /add to the (current|writing)/i, keys: [110] },
         { context: 'yn', prompt: /Do you want to/i, keys: [110] },
         {
@@ -476,7 +559,9 @@ class NetHackAdapter implements GameAdapter {
       this.#script = null;
       return false;
     }
-    const prompt = this.#frame?.prompt ?? '';
+    const frame = this.#frame;
+    const prompt =
+      frame?.prompt || frame?.list?.title || frame?.text?.lines.find((line) => line.trim()) || '';
     const step = script.steps.findIndex((s) => s.context === context && (!s.prompt || s.prompt.test(prompt)));
     if (step < 0) return false;
     const { keys, click } = script.steps.splice(step, 1)[0]!;
@@ -489,39 +574,18 @@ class NetHackAdapter implements GameAdapter {
     for (const key of keys) this.#post({ type: 'input', key });
   }
 
-  exitPrompt(): GameExitPrompt | null {
-    if (!this.#playing || !this.#state?.inGame) return null;
-    return {
-      message:
-        'NetHack keeps no save while you play: leave without saving and this game is lost. Save and leave saves it (S), to continue as the same character.',
-      options: [
-        { id: 'save', label: 'Save and leave', primary: true },
-        { id: 'leave', label: 'Leave without saving', destructive: true },
-      ],
-    };
-  }
-
-  /** Save and leave: NetHack's own save (`S`, then `y`), which ends the session at the start screen. */
-  async exitWith(optionId: string): Promise<void> {
-    if (optionId !== 'save') return;
-    for (let i = 0; i < 12 && this.#context !== 'map'; i++) {
-      this.#send([this.#context === 'more' || this.#context === 'text' ? 32 : 27]);
-      await new Promise((resolve) => setTimeout(resolve, 200));
+  /**
+   * To a point where NetHack waits for a command: menus, questions and texts
+   * are left with Escape, --More-- continued.
+   */
+  async #toCommand(): Promise<boolean> {
+    this.#leaving = true;
+    this.#setSheet(null);
+    for (let i = 0; i < 20 && this.#playing && !this.debug.atCommand; i++) {
+      this.#send([this.#context === 'more' ? 32 : 27]);
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    if (this.#context !== 'map') throw new Error('NetHack is not ready for a command.');
-    this.#send(['S'.charCodeAt(0)]);
-    await waitUntil(() => this.#context === 'yn', 5000, "NetHack's save question");
-    this.#send(['y'.charCodeAt(0)]);
-    await waitUntil(
-      () => {
-        // "Be seeing you..." and other closing messages.
-        if (this.#context === 'more' || this.#context === 'text') this.#send([32]);
-        return !this.#playing;
-      },
-      20_000,
-      'Saving',
-      300,
-    );
+    return this.debug.atCommand;
   }
 
   async persist(): Promise<void> {
@@ -536,8 +600,29 @@ class NetHackAdapter implements GameAdapter {
   }
 
   setPresentation(presentation: Presentation): void {
+    const sheets = this.#sheets();
     this.#presentation = presentation;
+    if (this.#sheets() !== sheets) this.#sheetsChanged();
     this.#layout();
+  }
+
+  /** The dialogs were turned on or off (the setting, or the page became a phone's). */
+  #sheetsChanged(): void {
+    this.#post({ type: 'options', itemMenus: this.#sheets() });
+    const frame = this.#frame;
+    if (!frame || !this.#playing) return;
+    this.#emitContext(frame.context);
+    this.#grid = this.#composeGrid(frame);
+    this.#renderer?.setGrid(this.#grid);
+    this.#layout();
+  }
+
+  /** Shows, updates or closes the native dialog. */
+  #setSheet(sheet: GameSheet | null): void {
+    if (!sheet && !this.#dialog) return;
+    this.#dialog = sheet;
+    this.debug.sheet = sheet;
+    this.#host?.emit({ type: 'sheet', sheet });
   }
 
   applySetting(key: string, value: unknown): void {
@@ -548,7 +633,12 @@ class NetHackAdapter implements GameAdapter {
     }
     if (key === 'more') {
       this.#autoMore = value !== 'wait';
-      if (this.#autoMore && this.#context === 'more') this.#send([32]);
+      if (this.#autoMore && this.#context === 'more' && !this.#frame?.hold) this.#send([32]);
+      return;
+    }
+    if (key === SHEET_SETTING.key) {
+      this.#menusSetting = String(value);
+      this.#sheetsChanged();
       return;
     }
     if (key !== 'display') return;
@@ -581,6 +671,8 @@ class NetHackAdapter implements GameAdapter {
     const worker = this.#worker;
     if (!worker) return;
     try {
+      // The game in progress is kept as it is now.
+      if (this.#playing && this.#state?.inGame && !this.#state.over) await this.#toCommand();
       await this.persist();
     } catch (error) {
       this.#host?.logger.warn('Could not persist before shutdown', error);
@@ -636,39 +728,49 @@ class NetHackAdapter implements GameAdapter {
       case 'frame': {
         if (!this.#playing) break;
         this.#frame = message;
-        this.#grid = this.#composeGrid(message);
         this.#tiles = message.tiles;
         this.#state = parseState(message.state);
         this.debug.state = this.#state;
         this.debug.inGame = this.#state.inGame;
         this.debug.prompt = message.prompt;
         this.debug.menu = message.menu;
+        this.debug.ask = message.ask;
+        this.debug.atCommand = message.waiting && this.#state.atCommand;
         const hero = heroCell(this.#state);
         if (hero?.x !== this.#lastHero?.x || hero?.y !== this.#lastHero?.y) this.#pan = { x: 0, y: 0 };
         this.#lastHero = hero;
+        // The screen changing while the game works (a run, an animation) is only drawn:
+        // the buttons, and the keys the adapter gives by itself, are for when it waits.
+        if (message.waiting || message.context === 'over') this.#emitContext(message.context);
+        else this.#setSheet(null);
+        this.#grid = this.#composeGrid(message);
         this.#renderer?.setGrid(this.#grid);
-        this.#emitContext(message.context);
         this.#layout();
         break;
       }
       case 'message': {
         if (/You feel more confident in your /.test(message.text)) this.#enhance = true;
+        if (/^You begin praying/.test(message.text)) this.#prayedAt = this.#state?.moves ?? 0;
         const entry: LogEntry = { id: ++this.#logId, runs: [{ text: message.text }] };
         host?.emit({ type: 'message-log', reset: false, entries: [entry] });
         break;
       }
       case 'exit': {
         this.#setSaves(message.saves);
+        this.#setSheet(null);
         this.#grid = null;
         this.#frame = null;
         this.#state = null;
         this.debug.inGame = false;
+        this.debug.atCommand = false;
         this.#renderer?.setGrid({ cols: COLS, rows: ROWS, cells: new Uint8Array(COLS * ROWS * 2) });
         this.#setBand(null);
         this.#showStart(
           message.saved
             ? `Game saved. Continue ${this.#name} below when you're ready.`
-            : `${this.#name}'s game is over.`,
+            : message.played
+              ? `${this.#name}'s game is over.`
+              : 'No game was started.',
           message.scores,
         );
         break;
@@ -703,8 +805,11 @@ class NetHackAdapter implements GameAdapter {
    * The grid to draw. On phones, with a menu or text window open, the screen
    * without it (rows 0–23: the map and the message line stay clean behind the
    * sheet) followed by the screen with it (rows 24–47, which the sheet shows).
+   * A native dialog shows it instead: the screen without it.
    */
   #composeGrid(frame: FrameMessage): Grid {
+    if (this.#dialog && frame.overlay)
+      return { cols: COLS, rows: ROWS, cells: frame.under, cursor: { ...frame.cursor, visible: false } };
     if (!this.#presentation?.compact || !frame.overlay)
       return { cols: COLS, rows: ROWS, cells: frame.cells, cursor: frame.cursor };
     const cells = new Uint8Array(COLS * ROWS * 2 * 2);
@@ -716,7 +821,7 @@ class NetHackAdapter implements GameAdapter {
   /** Where the open menu or text window is in the grid (below the screen on phones). */
   #overlayRect(): Rect | null {
     const overlay = this.#frame?.overlay;
-    if (!overlay) return null;
+    if (!overlay || this.#dialog) return null;
     return this.#grid && this.#grid.rows > ROWS ? { ...overlay, y: overlay.y + ROWS } : overlay;
   }
 
@@ -725,10 +830,16 @@ class NetHackAdapter implements GameAdapter {
     this.debug.context = context;
     const frame = this.#frame;
     if (context !== 'start') {
+      // Leaving: the prompts are being answered (see #toCommand).
+      if (this.#leaving) return;
       // A script (Elbereth) answers its prompts.
-      if (this.#runScript(context)) return;
-      // --More-- continues by itself unless the player wants to wait.
-      if (context === 'more' && this.#autoMore) {
+      if (this.#runScript(context)) {
+        this.#setSheet(null);
+        return;
+      }
+      // --More-- continues by itself unless the player wants to wait, or there is a map to look at.
+      if (context === 'more' && this.#autoMore && !frame?.hold) {
+        this.#setSheet(null);
         this.#send([32]);
         return;
       }
@@ -756,6 +867,11 @@ class NetHackAdapter implements GameAdapter {
       }
     }
     this.#emitLayout();
+    const sheet =
+      frame && context !== 'start' && this.#sheets()
+        ? sheetFor(frame, { ending: this.#ending, shortcuts: this.#shortcuts })
+        : null;
+    this.#setSheet(sheet);
   }
 
   /** The touch layout for the current context (again after a setting changes it). */
@@ -763,11 +879,13 @@ class NetHackAdapter implements GameAdapter {
     const context = this.#context;
     if (!context) return;
     const frame = this.#frame;
-    if (frame?.prompt && endOfGame(frame.prompt)) this.#ending = true;
+    if (this.#state?.over || (frame?.prompt && endOfGame(frame.prompt))) this.#ending = true;
     const layout = controlsFor(context, {
       state: this.#state,
       ending: this.#ending,
       prompt: frame?.prompt ?? '',
+      ask: frame?.ask ?? null,
+      prayed: this.#prayedAt !== null && (this.#state?.moves ?? 0) - this.#prayedAt < PRAYER_MOVES,
       menu: frame?.menu ?? null,
       enhance: this.#enhance,
       messages: frame?.messages ?? [],
@@ -891,7 +1009,7 @@ class NetHackAdapter implements GameAdapter {
       const band = document.createElement('div');
       band.className = 'nethack-band';
       band.style.cssText =
-        'position:absolute;top:0;left:0;right:0;z-index:1;box-sizing:border-box;padding:6px 10px;display:grid;gap:3px;background:rgba(10,9,7,.94);border-bottom:1px solid rgba(236,227,207,.12);color:#ece3cf;font:13px/1.3 var(--font-body,system-ui,sans-serif);cursor:pointer';
+        'position:absolute;top:0;left:0;right:0;z-index:1;box-sizing:border-box;padding:6px 10px;display:grid;gap:3px;background:var(--surface);border-bottom:1px solid var(--line);color:var(--text);font:13px/1.3 var(--font-body,system-ui,sans-serif);cursor:pointer';
       band.addEventListener('click', () =>
         this.#host?.emit({ type: 'shell-command', command: SHELL_COMMAND.log }),
       );
@@ -905,16 +1023,22 @@ class NetHackAdapter implements GameAdapter {
     this.#band.style.paddingTop = toolsAbove ? 'max(50px, env(safe-area-inset-top))' : '';
     this.#band.style.paddingRight = toolsAbove ? '10px' : `${reserve + 10}px`;
     const grid = this.#grid;
-    // This turn's messages (the latest three lines' worth), or the message line.
-    const turn = this.#frame?.messages ?? [];
-    const message = turn.length > 0 ? turn.slice(-3).join('  ') : grid ? rowText(grid, 0).trim() : '';
+    // This turn's messages (the latest three lines' worth; the log has them all).
+    const line = Math.max(20, Math.floor((mount.clientWidth - 20) / 7.3));
+    const message = latest(this.#frame?.messages ?? [], 3 * line);
+    // What the game is asking (or the text being typed), whole, unless a dialog asks it.
+    const context = this.#frame?.context;
+    const asking =
+      this.#dialog || !this.#frame?.waiting || (context === 'more' && this.#autoMore && !this.#frame.hold)
+        ? ''
+        : this.#frame.prompt.trim();
     const status = grid
       ? [rowText(grid, STATUS_TOP), rowText(grid, STATUS_TOP + 1)].map((line) =>
           line.replace(/\s+/g, ' ').trim(),
         )
       : ['', ''];
     const hpFraction = state.hpMax > 0 ? Math.max(0, Math.min(1, state.hp / state.hpMax)) : 1;
-    const signature = `${status.join('|')}|${message}|${hpFraction}`;
+    const signature = `${status.join('|')}|${message}|${asking}|${hpFraction}`;
     if (this.#band.dataset.signature !== signature) {
       this.#band.dataset.signature = signature;
       this.#band.replaceChildren();
@@ -922,21 +1046,32 @@ class NetHackAdapter implements GameAdapter {
       top.style.cssText =
         'display:flex;align-items:center;gap:8px;font-weight:600;font-variant-numeric:tabular-nums;min-width:0';
       const bar = document.createElement('span');
-      bar.style.cssText = `flex:none;width:48px;height:10px;border-radius:999px;background:linear-gradient(90deg,hsl(${Math.round(hpFraction * 110)} 62% 48%) ${hpFraction * 100}%,rgba(255,255,255,.1) 0)`;
+      bar.style.cssText = `flex:none;width:48px;height:10px;background:linear-gradient(90deg,hsl(${Math.round(hpFraction * 110)} 62% 48%) ${hpFraction * 100}%,var(--line-strong) 0)`;
       const text = document.createElement('span');
       text.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px';
       text.textContent = status[1]!;
       top.append(bar, text);
       const second = document.createElement('div');
       second.style.cssText =
-        'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:#bdb6a6';
+        'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:var(--text-muted)';
       second.textContent = status[0]!;
-      const line = document.createElement('div');
-      line.style.cssText =
-        'font:12px/16px ui-monospace,Menlo,Consolas,monospace;color:#d3d7cf;min-height:16px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden';
-      line.textContent = message;
-      this.#band.append(top, second, line);
-      this.#band.setAttribute('aria-label', `${status.join('. ')}. ${message}. Open the message log`);
+      const messages = document.createElement('div');
+      messages.style.cssText =
+        'font:12px/16px var(--font-mono,ui-monospace,Menlo,Consolas,monospace);min-height:16px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden';
+      messages.textContent = message;
+      this.#band.append(top, second, messages);
+      if (asking) {
+        const prompt = document.createElement('div');
+        prompt.className = 'nethack-prompt';
+        prompt.style.cssText =
+          'font:600 13px/17px var(--font-mono,ui-monospace,Menlo,Consolas,monospace);color:var(--accent);overflow-wrap:anywhere';
+        prompt.textContent = asking;
+        this.#band.append(prompt);
+      }
+      this.#band.setAttribute(
+        'aria-label',
+        `${[...status, message, asking].filter(Boolean).join('. ')}. Open the message log`,
+      );
     }
     return this.#band.getBoundingClientRect().height;
   }
@@ -1016,7 +1151,14 @@ class NetHackAdapter implements GameAdapter {
       this.#post({ type: 'input', click: { ...cell, button: 2 } });
       return;
     }
-    this.#script = { started: Date.now(), steps: [{ context: 'position', click: cell }] };
+    this.#script = {
+      started: Date.now(),
+      steps: [
+        // (The first time, NetHack explains how to move the cursor: not needed for a place already chosen.)
+        { context: 'text', prompt: /^Tip: Farlooking/, keys: [27] },
+        { context: 'position', click: cell },
+      ],
+    };
     this.#send([59]);
   }
 
