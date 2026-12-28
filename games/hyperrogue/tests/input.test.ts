@@ -182,7 +182,7 @@ describe('HyperRogue keys', () => {
     expect(hintFor({ ...STATE, safety: 12 }, ui)).toEqual([]);
     expect(hintFor({ ...STATE, safety: 12, keeps: true, inMap: false }, ui)).toEqual([]);
     expect(hintFor({ ...STATE, shmup: true }, ui)[0]).toMatch(/no controls/);
-    expect(hintFor({ ...STATE, multiplayer: true }, ui)[0]).toMatch(/each player/);
+    expect(hintFor({ ...STATE, multiplayer: true, turns: 0 }, ui)[0]).toMatch(/each player/);
     expect(hintFor(null, ui)).toEqual([]);
   });
 });

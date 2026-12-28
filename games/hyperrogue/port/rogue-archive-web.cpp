@@ -107,10 +107,8 @@ static string ra_items() {
       it.type == diMatrixItem ? "item" : it.type == diBreak ? "break" : "other";
     if(i) out += ",";
     out += "{\"t\":\"" + string(type) + "\"";
-    #if !CAP_SHMUP
-    // Upstream's web build has no keys for this mode, but still lists it.
+    // The shoot 'em up mode needs keys held down, and the page sends presses.
     if(it.key == 's' && !shmup::on && ra_top_is(showChangeMode)) out += ra_field("off", 1);
-    #endif
     if(it.body != "") out += ra_field("body", it.body);
     // (Upstream leaves the key of lines that have none unset.)
     if(it.key && among(it.type, diItem, diBigItem, diColorItem, diMatrixItem))

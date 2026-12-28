@@ -154,7 +154,7 @@ export function hintFor(state: HyperState | null, ui: TouchUi): string[] {
   if (state.keeps) lines.push(`Orb of Safety (${state.safety}): leaving now keeps this game`);
   if (state.shmup)
     lines.push("The web version has no controls for shoot 'em up: Quest, special modes ends it");
-  if (state.multiplayer) lines.push('Tap a cell next to each player; the turn passes when all have chosen');
+  if (state.multiplayer && state.turns < 3) lines.push('Tap next to each player to move them');
   return lines;
 }
 
