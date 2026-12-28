@@ -232,7 +232,24 @@ test('Cataclysm: DDA phone: the map in tiles fills the page, and the game’s sc
   await expect(hours.or(awhile)).toBeVisible();
   if (await awhile.isVisible()) await awhile.tap();
   await hours.tap();
-  await dock(page).getByRole('button', { name: /^Stop/ }).tap({ timeout: 60_000 });
+  // Something heard or seen interrupts it too, as the world has it: that is not what is tried here.
+  const stop = dock(page).getByRole('button', { name: /^Stop/ });
+  const ignore = sheet(page).getByRole('button', { name: /^Ignore this distraction/ });
+  const tapped = (button: typeof stop) =>
+    button.tap({ timeout: 5_000 }).then(
+      () => true,
+      () => false,
+    );
+  await expect
+    .poll(
+      async () => {
+        if (await ignore.isVisible()) await tapped(ignore);
+        else if (await stop.isVisible()) return tapped(stop);
+        return false;
+      },
+      { timeout: 60_000, intervals: [200], message: 'waiting for the button that stops waiting' },
+    )
+    .toBe(true);
   await sheet(page).getByRole('button', { name: /^Yes/ }).tap({ timeout: 60_000 });
   await waitForContext(page, 'map');
 });
