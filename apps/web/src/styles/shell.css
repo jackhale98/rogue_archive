@@ -1095,6 +1095,10 @@ button.sheet-row__main:not([aria-disabled]):active,
   font-size: 0.86rem;
   overflow-wrap: anywhere;
 }
+.sheet-row__detail {
+  /* A game's second line stays one ("level 1 · 1 mana", then what the spell does). */
+  white-space: pre-line;
+}
 .sheet-row__reason {
   color: var(--danger);
 }
