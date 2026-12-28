@@ -140,3 +140,52 @@ test('NetHack: a continued save is not lost when the page dies at once', async (
   await played(next);
   expect(await place(next)).toEqual(before);
 });
+
+test('NetHack: a kept game that cannot be opened is said to be so, and left as it is', async ({
+  page,
+  context,
+}) => {
+  await newHero(page, 'Broken');
+  await searchTo(page, 3);
+  await page.waitForTimeout(1000);
+  await page.goto('about:blank');
+  // Its files cut short, as by a full disk.
+  const lab = await context.newPage();
+  await lab.goto('?debug=1#/');
+  const files = await lab.evaluate(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const open = indexedDB.open('/locks');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const store = open.result.transaction('FILE_DATA', 'readwrite').objectStore('FILE_DATA');
+          let cut = 0;
+          const each = store.openCursor();
+          each.onsuccess = () => {
+            const cursor = each.result;
+            const file = cursor?.value as { contents?: Uint8Array } | undefined;
+            if (cursor && file?.contents && /Broken\.\d+$/.test(String(cursor.key))) {
+              cut++;
+              cursor.update({ ...file, contents: file.contents.slice(0, file.contents.length >> 2) });
+            }
+            cursor?.continue();
+          };
+          store.transaction.oncomplete = () => {
+            open.result.close();
+            resolve(cut);
+          };
+        };
+      }),
+  );
+  expect(files).toBeGreaterThan(0);
+  const next = await comeBack(context, page, 'Broken');
+  const start = next.locator('.ra-start');
+  await expect(start.getByRole('status')).toContainText("Broken's game could not be opened", {
+    timeout: 60_000,
+  });
+  await expect(start.getByRole('button', { name: /Continue Broken/ })).toBeVisible();
+  // Another character can be played.
+  await start.getByRole('button', { name: 'Random name' }).click();
+  await start.getByRole('button', { name: 'Start' }).click();
+  await waitForContext(next, 'yn');
+});

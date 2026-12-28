@@ -270,7 +270,7 @@ function menuSheet(menu: MenuInfo, { mode, counts }: SheetNotes, pages = 1): Gam
     if (item.level !== 2) {
       // "Hand Weapons   (go to first with ))", "Invocations - "
       const words = plainText(item.text)
-        .replace(/\s+\((?:go to first|select all) with .*$/, '')
+        .replace(/\s+\((?:(?:go to first|select all) with .*|\[,\] to cycle\))$/, '')
         .replace(/[\s-]+$/, '')
         .trim();
       // ("Potions" on the page of that name.)

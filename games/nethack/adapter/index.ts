@@ -775,7 +775,9 @@ class NetHackAdapter implements GameAdapter {
             ? `Game saved. Continue ${this.#name} below when you're ready.`
             : message.played
               ? `${this.#name}'s game is over.`
-              : 'No game was started.',
+              : this.#saves.some((save) => save.name === this.#name)
+                ? `${this.#name}'s game could not be opened. It has been left as it is; start another character, or try again.`
+                : 'No game was started.',
           message.scores,
         );
         break;
