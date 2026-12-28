@@ -1016,8 +1016,11 @@ EMSCRIPTEN_KEEPALIVE const char *ra_hud()
     say( "", coloured( display::hunger_text_color( u ) ) );
     say( "", coloured( display::thirst_text_color( u ) ) );
     say( "", coloured( display::sleepiness_text_color( u ) ) );
-    say( "", coloured( display::weight_text_color( u ) ) );
-    say( "", coloured( display::temp_text_color( u ) ) );
+    const std::pair<std::string, nc_color> warmth = display::temp_text_color( u );
+    if( warmth.second != c_green ) {
+        // (Green: "Comfortable".)
+        say( "", coloured( warmth ) );
+    }
     if( u.controlling_vehicle ) {
         say( "", coloured( display::vehicle_cruise_text_color( u ) ) );
     }

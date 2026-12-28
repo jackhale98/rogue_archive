@@ -182,21 +182,22 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [ ] Test on physical phones, Firefox and Safari
 - [ ] Promote to `playable` once the above pass
 
-## Phase 6f — Cataclysm: DDA 0.I-1 ⚪ planned (phase 1 of the port done)
+## Phase 6f — Cataclysm: DDA 0.I-1 ⚪ planned (ported; opens only by its address until it has run on a phone)
 
 - [x] Feasibility report: docs/games/cataclysm-dda-feasibility.md (upstream's own Emscripten build)
 - [x] License/provenance report (CC BY-SA 3.0 code and data; fonts OFL/Apache; third-party code and Emscripten ports permissive, notices shipped; the two default tilesets shipped under CC BY-SA 3.0, the others left out for size; no sound or translations)
-- [x] WASM build of 0.I-1 with upstream's Makefile (`make NATIVE=emscripten`) and data packing (as `prepare-web.sh`), no patches; Emscripten ports from git where archive downloads are blocked
-- [x] Runs on the page (SDL2/WebGL, Asyncify); keys from the shell on a private element; upstream's mouse
+- [x] WASM build of 0.I-1 with upstream's Makefile (`make NATIVE=emscripten`) and data packing (as `prepare-web.sh`); Emscripten ports from git where archive downloads are blocked
+- [x] Runs on the page (SDL2/WebGL, JSPI); keys from the shell on a private element; upstream's mouse
 - [x] Read-only view through link-time wrappers: keybinding context, in game / main menu, player position, screen text (curses and ImGui), message log
-- [x] Saves in upstream's IndexedDB mount; sync on hide and leave; Save and leave (the game's Save and quit); export/import of the user directory
+- [x] Saves in upstream's IndexedDB mount; saved when the page is hidden, as upstream's Android build; Save and leave; export/import of the user directory
 - [x] Engine conformance: key coverage against keybindings.json, upstream drift, runtime contents
-- [x] e2e: desktop (Play Now!, move, inventory, log, save, reload, continue) and phone (loads; placeholder dock and pad)
+- [x] e2e: desktop (Play Now!, move, inventory, log, save, reload, continue) and phone (a game by touch from the main menu to Save and leave and Load; saved when hidden; Text display)
 - [x] CI build, deploy, weekly canary (latest release and `master`)
 - [x] UI inventory for the phone design: games/cataclysm-dda/UI-INVENTORY.md
-- [ ] Phone design (next phase, with the project owner), then the dock, sheets and layout
+- [x] Phone controls driven by the game: its menus, questions, prompts and item lists as sheets, its main menu's tabs and each screen's own commands as buttons, commands for the moment, the map across the width with a status strip, tap, long press, drag and pinch
 - [ ] Native vs WebAssembly equivalence (upstream's test suite under Node; see PORTING.md)
 - [x] Memory, measured phase by phase (tests/memory-profile.mjs) and cut: start-up peak 3.3 GB → 0.56 GB, WebAssembly heap 1.09 GB → 0.58 GB (constructors out of line, no kept download copies, WebGL renderer by default, smaller memory settings; BUILDING.md, PORTING.md)
+- [x] Memory for phones: 2.1 → 1.1 GB at the peak in WebKit with tiles, 1.9 → 1.1 GB in text (JSPI and WebAssembly exceptions, map generators and tile textures made when needed, no JSON cache); needs iOS 27, Chrome 137 or Firefox 153
 - [ ] Memory and load time on real phones (iOS Safari first)
 - [ ] Move to `experimental` once the definition of done is met
 

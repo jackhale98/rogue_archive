@@ -1056,7 +1056,7 @@
       "input": {
         "keyboard": true,
         "mouse": true,
-        "touch": false
+        "touch": true
       },
       "saves": {
         "local": true,
@@ -1074,12 +1074,12 @@
         {
           "environment": "Chromium desktop (automated, Playwright)",
           "result": "pass",
-          "notes": "Phase 1 of the port: Play Now!, walk, inventory, message log, save, reload and continue verified by end-to-end tests. Not listed in the library yet (status planned); opens at #/play/cataclysm-dda."
+          "notes": "Play Now!, walk, inventory, message log, save, reload and continue verified by end-to-end tests. Not listed in the library yet (status planned); opens at #/play/cataclysm-dda."
         },
         {
           "environment": "Chromium with touch emulation (automated)",
-          "result": "partial",
-          "notes": "Loads and shows a placeholder dock and pad; the phone design is pending (games/cataclysm-dda/UI-INVENTORY.md)."
+          "result": "pass",
+          "notes": "A game by touch from the main menu (New Game, inventory, look, saved when the page is hidden, Save and leave, Load) and the Text display, verified by end-to-end tests."
         },
         {
           "environment": "Firefox desktop",
@@ -1088,7 +1088,7 @@
         {
           "environment": "Safari (macOS / iOS)",
           "result": "untested",
-          "notes": "An earlier build ran out of memory on an iPhone during Play Now!; memory has since come down (WebAssembly heap 0.58 GB instead of 1.09 GB, start-up peak 0.56 GB instead of 3.3 GB in desktop Chromium), not yet retested on an iPhone."
+          "notes": "Needs iOS 27 or Safari 27 (JavaScript Promise Integration). An earlier build ran out of memory on an iPhone during Play Now!; the page now needs about 1.1 GB at its peak instead of 2.1 GB (Playwright’s WebKit). Not yet run again on an iPhone."
         },
         {
           "environment": "Chrome for Android",
@@ -1096,11 +1096,12 @@
         }
       ],
       "knownLimitations": [
-        "Work in progress (phase 1): desktop keyboard and mouse only; the phone controls are a placeholder and an upright phone shows only part of the 80-column screen.",
-        "Large: about 53 MB to download (gzip); in desktop Chromium about 1.8 GB peak in the page’s process during Play Now! (1.0–1.2 GB while playing) plus about 0.6 GB of tile textures in the GPU process.",
+        "Needs a recent browser: Chrome or Edge 137, Safari 27 (iOS 27) or Firefox 153.",
+        "Crafting, construction, the overmap, options and character creation are drawn for 80 columns: small on an upright phone (pinch to zoom, or hold it sideways).",
+        "Large: about 36 MB to download (gzip), and about 1.1 GB of memory at its peak.",
         "No sound and no translations, as in upstream’s web build; Tutorial Game does not work (its mod is left out of the web bundle, as upstream does).",
         "Two tilesets (the defaults: UltimateCataclysm and Larwick Overmap); the other upstream tilesets are not shipped.",
-        "A game continues from its last save (Save and quit, S then Y), as on the desktop."
+        "A game continues from its last save, as on the desktop; it is also saved when you leave with Save and leave or switch to another app or tab."
       ]
     },
     {
