@@ -13,7 +13,7 @@
 | [Rogue](games/rogue/PORTING.md) 5.4.4 | **Playable** | The 1980 original's BSD-licensed 5.4.4 release on its own 80×24 screen; keyboard and touch with a phone layout; local saves with export/import; offline. |
 | [NetHack](games/nethack/PORTING.md) 5.0.1 | **Experimental** | Upstream's own WebAssembly build; NetHack's terminal interface as tty draws it, the map in text or NetHack's own tiles; keyboard, mouse and touch with a phone layout (menus as sheets); local saves with export/import; offline. Touch controls are a first version. |
 | [Angband](games/angband/PORTING.md) 4.2.6 | **Experimental** | Angband's own 80×24 interface, the map in text or Adam Bolt's tiles (Angband's graphics mode); keyboard, mouse (click to travel) and touch with a phone layout (map around the player, item prompts, stores and menus as buttons); local saves with export/import; offline. |
-| [DRL](games/drl/PORTING.md) 0.10.12c | **Experimental** | Built from DRL's FreePascal source; its console (text) mode or its own graphical mode with its CC BY-SA sprites (Tiles); keyboard, mouse (Tiles) and touch with a phone layout; local saves with export/import; offline. |
+| [DRL](games/drl/PORTING.md) 0.10.13b | **Experimental** | Built from DRL's FreePascal source; its console (text) mode or its own graphical mode with its CC BY-SA sprites (Tiles); keyboard, mouse (Tiles) and touch with a phone layout; local saves with export/import; offline. |
 | Cataclysm: DDA, Shattered Pixel Dungeon, IVAN, Infra Arcana | Planned | In this order; see [ROADMAP.md](ROADMAP.md). |
 
 ## How it works
@@ -39,7 +39,7 @@ pnpm build:rogue         # build the Rogue WebAssembly runtime (<1 min)
 pnpm build:hyperrogue    # build the HyperRogue WebAssembly runtime (≈3 min the first time, then seconds)
 pnpm build:nethack       # build the NetHack WebAssembly runtime (≈1.5 min)
 pnpm build:angband       # build the Angband WebAssembly runtime (<1 min)
-pnpm build:drl           # build the DRL WebAssembly runtime (needs fpc, clang, libx11-dev; builds FreePascal first)
+pnpm build:drl           # build the DRL WebAssembly runtime (needs fpc, clang; builds FreePascal first)
 pnpm build:cataclysm-dda # build the Cataclysm: DDA WebAssembly runtime (≈45 min the first time, about 6 GB of memory)
 pnpm stage:runtimes      # make built runtimes available to the web app
 pnpm dev                 # http://localhost:5173

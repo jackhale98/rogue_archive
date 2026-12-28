@@ -51,9 +51,9 @@ wait
 ar rcs "$NATIVE/lua/liblua5.1.a" "${LUA_OBJECTS[@]/#/$NATIVE/lua/}"
 FPC_UNITS="$FPC_DIR/lib/fpc/$FPC_VERSION/units/x86_64-linux"
 # The packages the WebAssembly build uses, and those Valkyrie's Linux code
-# paths need (x11, pthreads, rtl-console); not ncurses: port/ncurses.pas is the curses.
+# paths need (rtl-console); not ncurses: port/ncurses.pas is the curses.
 NATIVE_FLAGS=(-n -Sgic -O2 -v0 -Fu"$GAME_DIR/port" -Fu"$GAME_DIR/tests/conformance")
-for package in rtl rtl-objpas rtl-extra rtl-generics rtl-console rtl-unicode fcl-base fcl-xml paszlib hash x11 pthreads; do
+for package in rtl rtl-objpas rtl-extra rtl-generics rtl-console rtl-unicode fcl-base fcl-xml paszlib hash; do
   NATIVE_FLAGS+=(-Fu"$FPC_UNITS/$package")
 done
 NATIVE_FLAGS+=(-Fu"$VSRC/src" -Fu"$VSRC/libs" -Fl"$NATIVE/lua" -FU"$NATIVE/obj" -FE"$NATIVE")

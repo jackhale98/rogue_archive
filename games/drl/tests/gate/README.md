@@ -1,6 +1,6 @@
 # The Tiles display's rendering check (evidence)
 
-Screenshots from the check that DRL's graphical mode draws on WebGL 2 as on a desktop (docs/games/drl-feasibility.md, "The graphical mode"). They show DRL's art: CC BY-SA 4.0, art by Derek Yu, modified and extended by Łukasz Śliwiński (games/drl/licenses/DRL-graphics-ATTRIBUTION.txt). Not shipped.
+Screenshots from the check that DRL's graphical mode draws on WebGL 2 as on a desktop (docs/games/drl-feasibility.md, "The graphical mode"). They were taken with DRL 0.10.12c, whose images went through SDL3_image; 0.10.13 reads them with SDL 3 itself. The check was repeated with 0.10.13b (main menu and first level of seed 4242, 1280×756): 0.03–0.10% of pixels differ in WebKit and 0.12–0.17% in Chromium; the pictures here were kept. They show DRL's art: CC BY-SA 4.0, art by Derek Yu, modified and extended by Łukasz Śliwiński (games/drl/licenses/DRL-graphics-ATTRIBUTION.txt). Not shipped.
 
 | File | What |
 |---|---|

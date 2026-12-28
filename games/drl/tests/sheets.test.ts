@@ -252,7 +252,7 @@ describe('the engine’s screens as sheets', () => {
       window: 'traits',
       choose: true,
       items: [
-        { name: 'Ironman', quote: 'Tough.', desc: 'More health.', level: 1, on: true },
+        { name: 'Ironman', quote: 'Tough.', desc: 'More health.', tags: '[{!health}]', level: 1, on: true },
         { name: 'Berserker', quote: '', desc: 'Rage.', requires: 'Brute (2)', level: 0, master: true },
       ],
     };
@@ -261,6 +261,7 @@ describe('the engine’s screens as sheets', () => {
     expect(sheet.items![0]).toMatchObject({ label: 'Ironman (1)' });
     expect(sheet.items![1]).toMatchObject({ disabled: 'Requires Brute (2)', group: 'Master traits' });
     const card = sheets.answer(sheet.id, item('0')).sheet!;
+    expect(card.subtitle).toBe('Level 1 [health]');
     expect(card.actions).toEqual([{ id: 'ok', label: 'Choose Ironman', key: 'Enter', primary: true }]);
     expect(sheets.answer(card.id, action('ok')).acts).toEqual([
       { type: 'act', window: 'traits', index: 0, event: EVENT.CONFIRM },
@@ -269,6 +270,20 @@ describe('the engine’s screens as sheets', () => {
     // Looking at the traits chooses nothing.
     const view = open({ ...traits, choose: undefined });
     expect(view.sheets.answer(view.sheet.id, item('0')).sheet!.actions).toBeUndefined();
+  });
+
+  it('offers to delete a saved game of another version, or to keep it', () => {
+    const { sheets, sheet } = open({ kind: 'main', window: 'Incompatible save file!', mode: 'savecompat' });
+    expect(sheet.text!.join(' ')).toContain('another version of DRL');
+    expect(sheet.actions).toEqual([{ id: '1', label: 'Delete it', destructive: true }]);
+    expect(sheets.answer(sheet.id, action('1')).acts).toEqual([
+      { type: 'act', window: 'Incompatible save file!', index: 1, event: EVENT.CONFIRM },
+    ]);
+    const again = open({ kind: 'main', window: 'Incompatible save file!', mode: 'savecompat' });
+    expect(again.sheet.cancel).toBe('Keep it');
+    expect(again.sheets.answer(again.sheet.id, { type: 'cancel' }).acts).toEqual([
+      { type: 'act', window: '', index: -1, event: EVENT.CANCEL },
+    ]);
   });
 
   it('has the game menu in DRL’s order', () => {

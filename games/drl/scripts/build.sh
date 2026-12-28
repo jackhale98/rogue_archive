@@ -22,9 +22,8 @@
 #    for the graphical mode (drl-tiles.data).
 # 5. Links the same objects twice: the console (text) mode for a Web Worker
 #    (drl.mjs), and the graphical (tiles) mode for the page (drl-tiles.mjs),
-#    with Emscripten's SDL 3 port, SDL3_image built from source and WebGL 2
-#    in place of the libraries Valkyrie loads at run time (port/libraries.c,
-#    port/webgl.js).
+#    with Emscripten's SDL 3 port and WebGL 2 in place of the libraries
+#    Valkyrie loads at run time (port/libraries.c, port/webgl.js).
 # 6. Writes games/drl/dist with runtime-manifest.json; links the console
 #    objects for Node as the conformance harness (not deployed).
 set -euo pipefail
@@ -46,14 +45,12 @@ WORK="$RA_CACHE/drl"
 SRC="$WORK/src-$UPSTREAM_COMMIT"
 VSRC="$WORK/fpcvalkyrie-$VALKYRIE_COMMIT"
 LUA_SRC="$WORK/lua-$LUA_VERSION"
-IMG_SRC="$WORK/sdl3_image-$SDL_IMAGE_COMMIT"
 OBJ="$WORK/obj-$UPSTREAM_COMMIT"
 OUT="$GAME_DIR/dist"
 mkdir -p "$WORK"
 
 ra_checkout "$UPSTREAM_REPO" "$UPSTREAM_TAG" "$UPSTREAM_COMMIT" "$SRC"
 ra_checkout "$VALKYRIE_REPO" "$VALKYRIE_TAG" "$VALKYRIE_COMMIT" "$VSRC"
-ra_checkout "$SDL_IMAGE_REPO" "$SDL_IMAGE_TAG" "$SDL_IMAGE_COMMIT" "$IMG_SRC"
 shopt -s nullglob
 for patch in "$GAME_DIR"/patches/drl/*.patch; do
   echo "Applying DRL $(basename "$patch")"
@@ -143,22 +140,13 @@ pascal_objects() { grep '\.o$' "$OBJ/$1.link"; }
 emcc -O2 -c "$GAME_DIR/port/start.c" -o "$OBJ/start.o"
 emcc -O2 -c "$GAME_DIR/port/libraries-none.c" -o "$OBJ/libraries-none.o"
 
-# The graphical mode's libraries. SDL3_image: its sources with PNG only (the
-# format DRL's images are in; SDL 3 decodes it), as upstream's CMake build
-# compiles them; every other format's file compiles to "not supported".
-# Valkyrie's loaders' symbol tables (scripts/libraries.mjs).
+# The graphical mode's libraries: Emscripten's SDL 3 port (fetched by the
+# first compile with it) and WebGL 2, and the symbol tables of Valkyrie's
+# loaders for them (scripts/libraries.mjs).
 SDL_PORT="$(em-config CACHE)/ports/sdl3/SDL-release-3.4.2"
-img_objects=()
-for source in "$IMG_SRC"/src/IMG*.c; do
-  object="$OBJ/tiles/$(basename "${source%.c}").o"
-  emcc -O2 -sUSE_SDL=3 -DLOAD_PNG -w -I"$IMG_SRC/include" -c "$source" -o "$object" &
-  img_objects+=("$object")
-  while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n; done
-done
-wait
-node "$GAME_DIR/scripts/libraries.mjs" "$VSRC" "$SDL_PORT" "$IMG_SRC" "$OBJ/tiles/symbols.c"
-emcc -O2 -sUSE_SDL=3 -I"$IMG_SRC/include" -c "$OBJ/tiles/symbols.c" -o "$OBJ/tiles/symbols.o"
 emcc -O2 -sUSE_SDL=3 -c "$GAME_DIR/port/libraries.c" -o "$OBJ/tiles/libraries.o"
+node "$GAME_DIR/scripts/libraries.mjs" "$VSRC" "$SDL_PORT" "$OBJ/tiles/symbols.c"
+emcc -O2 -sUSE_SDL=3 -c "$OBJ/tiles/symbols.c" -o "$OBJ/tiles/symbols.o"
 
 COMMON_LDFLAGS=(
   -sMALLOC=none
@@ -233,7 +221,7 @@ emcc "${objects[@]}" "$OBJ/start.o" "$OBJ/libraries-none.o" "$OBJ/lua/liblua5.1.
 # The graphical mode, for the page's main thread (Emscripten's SDL 3 draws
 # into a canvas of the document and reads its events; Asyncify keeps the page
 # responsive while DRL waits).
-emcc "${objects[@]}" "$OBJ/start.o" "$OBJ/tiles/libraries.o" "$OBJ/tiles/symbols.o" "${img_objects[@]}" \
+emcc "${objects[@]}" "$OBJ/start.o" "$OBJ/tiles/libraries.o" "$OBJ/tiles/symbols.o" \
   "$OBJ/lua/liblua5.1.a" "${COMMON_LDFLAGS[@]}" "${DRL_LDFLAGS[@]}" \
   -O2 \
   -sUSE_SDL=3 -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 \
@@ -257,7 +245,6 @@ cp "$fpc_src/rtl/COPYING.txt" "$OUT/licenses/FreePascal-RTL-COPYING.txt"
 cp "$SRC/bin/data/drl/graphics/LICENSE" "$OUT/licenses/DRL-graphics-CC-BY-SA-4.0.txt"
 cp "$GAME_DIR/licenses/DRL-graphics-ATTRIBUTION.txt" "$OUT/licenses/DRL-graphics-ATTRIBUTION.txt"
 cp "$SDL_PORT/LICENSE.txt" "$OUT/licenses/SDL3-LICENSE.txt"
-cp "$IMG_SRC/LICENSE.txt" "$OUT/licenses/SDL3_image-LICENSE.txt"
 
 # Conformance harness: the same objects for Node, the data from a directory.
 # scripts/test-engine.sh builds the native counterpart. Not deployed.

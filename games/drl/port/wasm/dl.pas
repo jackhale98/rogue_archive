@@ -1,10 +1,10 @@
 { SPDX-License-Identifier: GPL-2.0-only }
 { FreePascal's dl unit for wasip1, which has none. A WebAssembly module loads
   no shared libraries: the libraries a module was linked with stand in for
-  them (port/libraries.c in the graphical build: SDL 3, SDL3_image and the
-  GL functions of WebGL 2, by name); every other dlopen fails, as on a
-  desktop without the library (FMOD, Steam, SDL3_mixer). The console build
-  links none (port/libraries-none.c). }
+  them (port/libraries.c in the graphical build: SDL 3 and the GL functions
+  of WebGL 2, by name); every other dlopen fails, as on a desktop without
+  the library (FMOD, Steam, SDL3_mixer). The console build links none
+  (port/libraries-none.c). }
 unit dl;
 
 {$mode objfpc}
