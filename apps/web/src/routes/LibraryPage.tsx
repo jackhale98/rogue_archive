@@ -12,6 +12,7 @@ import { GameCard } from '../components/GameCard.tsx';
 import { GameCover } from '../components/GameCover.tsx';
 import {
   EMPTY_FILTERS,
+  filtersFrom,
   isFiltering,
   librarySections,
   LIBRARY_SORTS,
@@ -213,6 +214,26 @@ function RoadmapList({ games }: { games: CatalogGame[] }) {
 }
 
 const SCROLL_KEY = 'rogue-archive:library-scroll';
+const FILTERS_KEY = 'rogue-archive:library-filters';
+
+/** Back from a game's page, the library is filtered and sorted as it was (per tab; best effort). */
+function useRememberedFilters() {
+  const [filters, setFilters] = useState<LibraryFilters>(() => {
+    try {
+      return filtersFrom(JSON.parse(sessionStorage.getItem(FILTERS_KEY) ?? 'null'));
+    } catch {
+      return EMPTY_FILTERS;
+    }
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(FILTERS_KEY, JSON.stringify(filters));
+    } catch {
+      // Storage unavailable: nothing to remember.
+    }
+  }, [filters]);
+  return [filters, setFilters] as const;
+}
 
 /** Back from a game's page, the library opens where it was left (per tab; best effort). */
 function useRememberedScroll(): void {
@@ -235,7 +256,7 @@ function useRememberedScroll(): void {
 
 export function LibraryPage() {
   useRememberedScroll();
-  const [filters, setFilters] = useState<LibraryFilters>(EMPTY_FILTERS);
+  const [filters, setFilters] = useRememberedFilters();
   const all = useMemo(() => librarySections(catalog.games, EMPTY_FILTERS), []);
   const sections = useMemo(() => librarySections(catalog.games, filters), [filters]);
   const recent = useRecentGames();
@@ -250,7 +271,7 @@ export function LibraryPage() {
         <h1 className="hero__title">Classic roguelikes, playable in your browser.</h1>
         <p className="hero__lede">
           Landmark games of the genre, compiled from their original source code. Nothing to install and no
-          account: your saves stay on your device, and a game you have opened once keeps working offline.
+          account: your saves stay on your device, and games you download play without a connection.
         </p>
       </section>
 

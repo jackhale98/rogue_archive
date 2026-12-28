@@ -38,6 +38,11 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node } },
   },
   {
+    // Run before the site's modules, straight from the page.
+    files: ['apps/web/public/theme.js'],
+    languageOptions: { sourceType: 'script', globals: { ...globals.browser } },
+  },
+  {
     // Pages that host an upstream game client (loaded with that client's AMD loader).
     files: ['games/*/client-host/**/*.js'],
     languageOptions: {

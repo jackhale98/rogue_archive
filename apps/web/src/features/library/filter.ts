@@ -1,4 +1,9 @@
-import { isLaunchable, type CatalogGame, type InterfaceStyle } from '@rogue-archive/catalog';
+import {
+  INTERFACE_STYLES,
+  isLaunchable,
+  type CatalogGame,
+  type InterfaceStyle,
+} from '@rogue-archive/catalog';
 
 /** How the playable games are ordered (A–Z by default). */
 export const LIBRARY_SORTS = ['title', 'newest', 'oldest'] as const;
@@ -17,6 +22,17 @@ export const EMPTY_FILTERS: LibraryFilters = {
   touchOnly: false,
   sort: 'title',
 };
+
+/** Filters kept from earlier in this tab: anything unknown falls back to the default. */
+export function filtersFrom(value: unknown): LibraryFilters {
+  const saved = (value ?? {}) as Partial<Record<keyof LibraryFilters, unknown>>;
+  return {
+    query: typeof saved.query === 'string' ? saved.query : EMPTY_FILTERS.query,
+    interfaceStyle: INTERFACE_STYLES.find((style) => style === saved.interfaceStyle) ?? 'any',
+    touchOnly: saved.touchOnly === true,
+    sort: LIBRARY_SORTS.find((sort) => sort === saved.sort) ?? EMPTY_FILTERS.sort,
+  };
+}
 
 /** Whether anything narrows the list (the sort only orders it). */
 export function isFiltering(filters: LibraryFilters): boolean {
