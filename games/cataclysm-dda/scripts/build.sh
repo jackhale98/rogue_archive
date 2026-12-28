@@ -155,6 +155,8 @@ WRAPPED=(
   _ZN13input_context12handle_inputEi
   _ZN13input_manager15get_input_eventE13keyboard_mode
   _ZN15cata_cursesport17curses_drawwindowERKN10catacurses6windowE
+  _Z12realDebugmsgPKcS0_S0_RKNSt3__212basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEE
+  _Z32replay_buffered_debugmsg_promptsv
   _ZN10ImDrawList7AddTextEP6ImFontfRK6ImVec2jPKcS6_fPK6ImVec4
   _ZN10ImDrawList7AddTextERK6ImVec2jPKcS4_
   _ZN5ImGui8NewFrameEv

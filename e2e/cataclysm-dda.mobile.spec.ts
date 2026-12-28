@@ -140,3 +140,60 @@ test('Cataclysm: DDA phone: the Display setting plays in text (less memory)', as
   await dock(page).getByRole('button', { name: /^Load/ }).tap();
   await expect(sheet(page).getByRole('button', { name: new RegExp(name) })).toBeVisible();
 });
+
+test('Cataclysm: DDA phone: the game’s report of an error can be read, continued and silenced', async ({
+  page,
+}) => {
+  // The game reads its pickup rules at start: a damaged file is an error it reports, with Space or I to go on.
+  await openCataclysm(page);
+  const damage = () =>
+    page.evaluate(() =>
+      (
+        window as unknown as {
+          __rogueArchive: {
+            adapter: {
+              importSaves(files: { path: string; bytes: Uint8Array; modifiedAt: number }[]): Promise<void>;
+            };
+          };
+        }
+      ).__rogueArchive.adapter.importSaves(
+        ['auto_pickup.json', 'safemode.json'].map((name) => ({
+          path: `config/${name}`,
+          bytes: new TextEncoder().encode('{ damaged'),
+          modifiedAt: 0,
+        })),
+      ),
+    );
+  await damage();
+  await page.reload();
+  await page.goto('?debug=1#/play/cataclysm-dda');
+  const report = page.getByRole('dialog', { name: 'Cataclysm reports an error' });
+  await expect(report).toContainText('auto_pickup.json', { timeout: 240_000 });
+  await expect(report.getByRole('button', { name: /^Don't show this one again/ })).toBeVisible();
+  await report.getByRole('button', { name: /^Continue/ }).tap();
+  await expect(report).toContainText('safemode.json', { timeout: 30_000 });
+  await report.getByRole('button', { name: /^Don't show this one again/ }).tap();
+  await waitForContext(page, 'title', 240_000);
+  await expect(report).toHaveCount(0);
+
+  // As the game draws it: the same two answers in the dock.
+  await page.getByRole('button', { name: 'Menu' }).tap();
+  await page
+    .getByRole('dialog')
+    .getByRole('combobox', { name: /^Menus/ })
+    .selectOption({ label: 'As the game draws them' });
+  await page.waitForTimeout(500);
+  await damage();
+  await page.reload();
+  await page.goto('?debug=1#/play/cataclysm-dda');
+  await waitForContext(page, 'key', 240_000);
+  await expect(dock(page).getByRole('button', { name: /^Don't show again/ })).toBeVisible();
+  await dock(page)
+    .getByRole('button', { name: /^Continue/ })
+    .tap();
+  await expect.poll(async () => (await cddaDebug(page))?.screen ?? '').toContain('safemode.json');
+  await dock(page)
+    .getByRole('button', { name: /^Continue/ })
+    .tap();
+  await waitForContext(page, 'title', 240_000);
+});

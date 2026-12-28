@@ -59,7 +59,9 @@ import {
   commandsSheet,
   DO,
   engineAnswer,
+  IGNORE_REPORT,
   parseUi,
+  reportSheet,
   runsOf,
   sheetFor,
   TAB,
@@ -342,6 +344,8 @@ class CataclysmAdapter implements GameAdapter {
   #sheetJson = 'null';
   /** The page's own sheet: the commands of this screen, or a tab of the main menu (its number). */
   #own: 'commands' | number | null = null;
+  /** The game's report of an error, while it is up. */
+  #report: GameSheet | null = null;
   #looked = 0;
   #look: ReturnType<typeof setTimeout> | undefined;
   /** Since when the game has not waited for the player. */
@@ -839,6 +843,11 @@ class CataclysmAdapter implements GameAdapter {
       this.#showSheet();
       return;
     }
+    if (sheetId === this.#report?.id) {
+      const ignore = answer.type === 'action' && answer.id === IGNORE_REPORT;
+      this.sendInput({ type: 'command', commandId: ignore ? IGNORE_REPORT : 'ra:continue' });
+      return;
+    }
     // Meant for a sheet the game has closed since.
     if (sheetId !== `cdda:${this.#ui?.screen?.id}`) return;
     if (answer.type === 'action' && answer.id === ALL_COMMANDS) {
@@ -939,16 +948,22 @@ class CataclysmAdapter implements GameAdapter {
     const settled = state.waiting && !state.rawWait;
     if (settled || context === 'busy') {
       const json = settled ? mod.UTF8ToString(mod._ra_ui()) : '';
-      if (json !== this.#uiJson) {
+      if (json !== this.#uiJson || this.#report) {
         this.#uiJson = json;
+        this.#report = null;
         this.#ui = this.debug.ui = parseUi(json);
         this.#own = null;
         this.#showSheet();
       }
-    } else if (state.rawWait && this.#ui) {
-      this.#uiJson = '';
-      this.#ui = this.debug.ui = null;
-      this.#showSheet();
+    } else if (state.rawWait) {
+      const report = state.report === undefined ? null : reportSheet(state.report, state.waits);
+      if (this.#ui || report?.id !== this.#report?.id) {
+        this.#uiJson = '';
+        this.#ui = this.debug.ui = null;
+        this.#own = null;
+        this.#report = report;
+        this.#showSheet();
+      }
     }
     this.#updateView(state, context);
     if (context !== this.#context) {
@@ -959,7 +974,7 @@ class CataclysmAdapter implements GameAdapter {
         context: { textEntry: context === 'text', mode: context },
       });
     }
-    const layout = controlsFor(context, state.context, this.#ui);
+    const layout = controlsFor(context, state.context, this.#ui, state.report !== undefined);
     const signature = `${context}|${state.context}|${JSON.stringify([layout.actions, layout.directionPad])}`;
     if (signature !== this.#layoutSignature) {
       this.#layoutSignature = signature;
@@ -1018,7 +1033,7 @@ class CataclysmAdapter implements GameAdapter {
     const tab = this.#ui?.screen?.tabs?.find(({ i }) => i === this.#own);
     if (this.#own === 'commands' && this.#ui) sheet = commandsSheet(this.#ui, OWN_SHEET);
     else if (tab) sheet = tabSheet(tab, OWN_SHEET);
-    else if (wantsSheets(this.#menus, this.#presentation.compact)) sheet = sheetFor(this.#ui);
+    else if (wantsSheets(this.#menus, this.#presentation.compact)) sheet = this.#report ?? sheetFor(this.#ui);
     const json = JSON.stringify(sheet);
     if (json === this.#sheetJson) return;
     this.#sheetJson = json;

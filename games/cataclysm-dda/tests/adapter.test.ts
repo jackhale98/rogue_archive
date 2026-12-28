@@ -13,6 +13,7 @@ import {
 } from '../adapter/input.ts';
 import { detectContext, parseState, type CddaState } from '../adapter/state.ts';
 import { stripTags } from '../adapter/index.ts';
+import { IGNORE_REPORT } from '../adapter/ui.ts';
 
 const base: CddaState = {
   context: '',
@@ -165,7 +166,11 @@ describe('Cataclysm: DDA contexts', () => {
     expect(commands(controlsFor('menu', 'UILIST'))).toEqual(['QUIT', 'CONFIRM']);
     // "Press any key".
     expect(detectContext(state({ waiting: true, rawWait: true }))).toBe('key');
-    expect(commands(controlsFor('key'))).toEqual(['CONFIRM']);
+    // (Space, not Enter: the game's error report takes no other key to go on.)
+    expect(commands(controlsFor('key'))).toEqual(['ra:continue']);
+    expect(findCommand('ra:continue')!.keys[0]).toMatchObject({ key: ' ', charCode: 32 });
+    expect(commands(controlsFor('key', '', null, true))).toEqual(['ra:ignore-report', 'ra:continue']);
+    expect(findCommand(IGNORE_REPORT)!.keys[0]!.key).toBe('i');
     // Yes/no: a capital Y (FORCE_CAPITAL_YN is on by default).
     expect(commands(controlsFor('menu', 'YESNO'))).toEqual(['ra:no', 'ra:yes']);
     expect(findCommand('ra:yes')!.keys[0]!.key).toBe('Y');

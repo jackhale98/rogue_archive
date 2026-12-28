@@ -6,6 +6,7 @@ import {
   engineAnswer,
   padKind,
   parseUi,
+  reportSheet,
   runsOf,
   sheetFor,
   shortName,
@@ -113,6 +114,9 @@ describe('Cataclysm: DDA sheets', () => {
       screen: { id: 2, kind: 'question', text: 'You hear a scream.', anykey: true },
     };
     expect(sheetFor(message)).toMatchObject({ title: 'You hear a scream.', cancel: 'Continue' });
+    const report = reportSheet('invalid item id "x"\nsrc/item.cpp:12', 7);
+    expect(report).toMatchObject({ id: 'cdda:report:7', cancel: 'Continue', actions: [{ key: 'i' }] });
+    expect(report.text!.slice(1)).toEqual(['invalid item id "x"', 'src/item.cpp:12']);
     expect(engineAnswer(message, { type: 'cancel' })).toEqual({ call: 'action', action: 'ANY_INPUT' });
   });
   it('asks for text and numbers', () => {

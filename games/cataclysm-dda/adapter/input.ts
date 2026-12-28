@@ -363,6 +363,9 @@ export const HELPER_COMMANDS: readonly CddaCommand[] = [
   helper('ra:no', 'No', 'No', ['N']),
   // Character creation (newcharacter.cpp): * picks at random.
   helper('ra:random', 'Random choice', 'Random', ['*']),
+  // Raw waits. Space, not Enter: the game's error report takes only Space, I and C (debug.cpp).
+  helper('ra:continue', 'Continue', 'Continue', [' ']),
+  helper('ra:ignore-report', 'Ignore this error', 'Ignore', ['i']),
 ];
 
 /** Commands known by different action ids on different screens (uilist's have a prefix). */
@@ -453,12 +456,14 @@ export const SUGGESTED: Record<string, string> = {
  *   Load, with the pad moving along the menu and Enter in its centre;
  * - character creation: the tabs, Random, Finish on the last tab;
  * - the game's other screens: buttons for the actions the screen registers.
- * `inputContext` is the game's keybinding context (keybindings.json category).
+ * `inputContext` is the game's keybinding context (keybindings.json category);
+ * `report`, whether its report of an error is up.
  */
 export function controlsFor(
   context: CddaContext,
   inputContext = '',
   ui: CddaUi | null = null,
+  report = false,
 ): TouchControlLayout {
   switch (context) {
     case 'map':
@@ -502,7 +507,10 @@ export function controlsFor(
       };
     case 'key':
       return {
-        actions: [a('CONFIRM', { label: 'Continue', emphasis: 'primary', wide: true })],
+        actions: [
+          ...(report ? [a('ra:ignore-report', { label: "Don't show again" })] : []),
+          a('ra:continue', { label: 'Continue', emphasis: 'primary', wide: true }),
+        ],
         reading: true,
         palette: [],
       };

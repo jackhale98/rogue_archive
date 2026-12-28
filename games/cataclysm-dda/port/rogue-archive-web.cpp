@@ -18,6 +18,9 @@
 //                                      a wait for the page's answer
 //   cata_cursesport::curses_drawwindow the text of every curses window, as it
 //                                      is drawn, into a screen-sized grid
+//   realDebugmsg, replay_buffered_debugmsg_prompts
+//                                      the game's report of an error in its own
+//                                      data or code: it takes a raw key
 //   ImDrawList::AddText, ImGui::NewFrame
 //                                      the text of the game's ImGui windows
 //                                      (menus, popups), placed in the same grid
@@ -92,6 +95,33 @@ struct waiting_context {
 
 std::vector<waiting_context> contexts;
 int raw_waits = 0;
+
+/**
+ * The game's report of an error in its own data or code (debug.cpp), if one is
+ * up. It takes a raw key, also while a screen under it waits (a report can
+ * come while that screen is drawn): the page must not answer that screen.
+ */
+struct error_report {
+    explicit error_report( std::string text ) : text( std::move( text ) ), under( shown ) {
+        shown = this;
+    }
+    ~error_report() {
+        shown = under;
+    }
+    error_report( const error_report & ) = delete;
+    error_report &operator=( const error_report & ) = delete;
+
+    const std::string text;
+    const error_report *const under;
+    static const error_report *shown;
+};
+const error_report *error_report::shown = nullptr;
+
+/** Whether the game waits in a keybinding context, not for a raw key. */
+bool in_context()
+{
+    return !contexts.empty() && !error_report::shown;
+}
 bool in_game = false;
 main_menu *at_main_menu = nullptr;
 unsigned long input_waits = 0;
@@ -187,7 +217,7 @@ void ra_json_string( std::string &out, const std::string &text )
 
 const input_context *ra_waiting_context()
 {
-    return contexts.empty() ? nullptr : contexts.back().ctxt;
+    return in_context() ? contexts.back().ctxt : nullptr;
 }
 
 main_menu *ra_main_menu()
@@ -269,6 +299,9 @@ input_event __real__ZN13input_manager15get_input_eventE13keyboard_mode( input_ma
         keyboard_mode mode );
 void __real__ZN15cata_cursesport17curses_drawwindowERKN10catacurses6windowE(
     const catacurses::window &w );
+void __real__Z12realDebugmsgPKcS0_S0_RKNSt3__212basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEE(
+    const char *filename, const char *line, const char *funcname, const std::string &text );
+void __real__Z32replay_buffered_debugmsg_promptsv();
 void __real__ZN10ImDrawList7AddTextEP6ImFontfRK6ImVec2jPKcS6_fPK6ImVec4( ImDrawList *self,
         ImFont *font, float font_size, const ImVec2 &pos, ImU32 col, const char *text_begin,
         const char *text_end, float wrap_width, const ImVec4 *clip );
@@ -331,7 +364,7 @@ input_event __wrap__ZN13input_manager15get_input_eventE13keyboard_mode( input_ma
     input_event nothing;
     nothing.type = input_event_t::timeout;
     // Waits inside handle_input are already counted.
-    const bool raw = contexts.empty();
+    const bool raw = !in_context();
     const auto wanted = [raw]() {
         return !raw && ( ra_has_answer() || save_due );
     };
@@ -365,6 +398,21 @@ input_event __wrap__ZN13input_manager15get_input_eventE13keyboard_mode( input_ma
         }
         throw;
     }
+}
+
+void __wrap__Z12realDebugmsgPKcS0_S0_RKNSt3__212basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEE(
+    const char *filename, const char *line, const char *funcname, const std::string &text )
+{
+    const error_report report( text + "\n" + filename + ":" + line );
+    __real__Z12realDebugmsgPKcS0_S0_RKNSt3__212basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEE(
+        filename, line, funcname, text );
+}
+
+/** Reports from before there was a screen, one after the other. */
+void __wrap__Z32replay_buffered_debugmsg_promptsv()
+{
+    const error_report report( "" );
+    __real__Z32replay_buffered_debugmsg_promptsv();
 }
 
 void __wrap__ZN15cata_cursesport17curses_drawwindowERKN10catacurses6windowE(
@@ -559,7 +607,7 @@ EMSCRIPTEN_KEEPALIVE const char *ra_state()
 {
     result.clear();
     result += "{\"context\":";
-    ra_json_string( result, contexts.empty() ? std::string() : contexts.back().category );
+    ra_json_string( result, in_context() ? contexts.back().category : std::string() );
     result += ",\"contexts\":[";
     for( size_t i = 0; i < contexts.size(); ++i ) {
         if( i ) {
@@ -571,7 +619,7 @@ EMSCRIPTEN_KEEPALIVE const char *ra_state()
     // and a direction prompt ("Examine where?") share the DEFAULTMODE
     // category, but only the map registers the inventory.
     result += "],\"registers\":[";
-    if( !contexts.empty() ) {
+    if( in_context() ) {
         bool first_action = true;
         for( const char *action : {
                  "inventory", "look", "QUIT", "CONFIRM", "SELECT", "ANY_INPUT", "TEXT.CONFIRM", "NEXT_TAB"
@@ -586,9 +634,13 @@ EMSCRIPTEN_KEEPALIVE const char *ra_state()
         }
     }
     result += "],\"waiting\":";
-    result += !contexts.empty() || raw_waits > 0 ? "true" : "false";
+    result += in_context() || raw_waits > 0 ? "true" : "false";
     result += ",\"rawWait\":";
-    result += raw_waits > 0 && contexts.empty() ? "true" : "false";
+    result += raw_waits > 0 && !in_context() ? "true" : "false";
+    if( error_report::shown ) {
+        result += ",\"report\":";
+        ra_json_string( result, error_report::shown->text );
+    }
     result += ",\"waits\":" + std::to_string( input_waits );
     result += ",\"inGame\":";
     result += in_game ? "true" : "false";
@@ -694,7 +746,7 @@ EMSCRIPTEN_KEEPALIVE unsigned ra_heap_used()
  */
 EMSCRIPTEN_KEEPALIVE bool ra_save()
 {
-    if( !can_save() || ( contexts.empty() && raw_waits > 0 ) ) {
+    if( !can_save() || ( !in_context() && raw_waits > 0 ) ) {
         return false;
     }
     save_due = true;

@@ -16,6 +16,8 @@ export interface CddaState {
   waiting: boolean;
   /** Waiting for a raw key ("press any key"), outside any context. */
   rawWait: boolean;
+  /** The game's report of an error in its own data or code, while it is up ("": the text is on the screen only). */
+  report?: string;
   /** Input waits so far (it changes whenever the game asks again). */
   waits: number;
   inGame: boolean;

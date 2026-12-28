@@ -374,6 +374,24 @@ const sheetAction = (action: UiAction, extra: Partial<GameSheetAction> = {}): Ga
   ...extra,
 });
 
+/** The answers to the game's error report, by the command that presses the key. */
+export const IGNORE_REPORT = 'ra:ignore-report';
+
+/** The game's report of an error in its own data or code (debug.cpp). `wait` tells one from the next. */
+export function reportSheet(report: string, wait: number): GameSheet {
+  return {
+    id: `cdda:report:${wait}`,
+    title: 'Cataclysm reports an error',
+    text: [
+      [{ text: 'It found something wrong in its own data or code, and the game goes on.' }],
+      ...lines(report),
+    ],
+    actions: [{ id: IGNORE_REPORT, label: "Don't show this one again", key: 'i' }],
+    cancel: 'Continue',
+    size: 'question',
+  };
+}
+
 /** The game's screen as a sheet; null for what stays as the game draws it. */
 export function sheetFor(ui: CddaUi | null): GameSheet | null {
   const screen = ui?.screen;

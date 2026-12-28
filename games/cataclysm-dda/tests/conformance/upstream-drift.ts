@@ -74,6 +74,16 @@ const WATCHED: Watched[] = [
     sha256: 'ea348e6bdfb23c2b27b153c3e92b9852b4db5fe3c66edc40bfdf2602241469c0',
   },
   {
+    name: 'debug_error_prompt and realDebugmsg',
+    text: () =>
+      [
+        between('src/debug.cpp', /^ {4}for\( bool stop = false; !stop; \) \{/, /^ {4}\}/),
+        lines('src/debug.h', /^void realDebugmsg\(|^void replay_buffered_debugmsg_prompts/),
+      ].join('\n'),
+    why: "the error report's keys (adapter/input.ts ra:continue, ra:ignore-report) and the wrappers that say it is up",
+    sha256: '52c6ced02aa229afcaa3f07696098566e21d461a49b263d3a19ef65a29e339f1',
+  },
+  {
     name: 'input_context: handle_input and category',
     text: () =>
       [

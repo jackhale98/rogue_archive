@@ -53,6 +53,7 @@ A few upstream functions are wrapped at link time (`wasm-ld --wrap`; `scripts/bu
 |---|---|
 | `input_context::handle_input()` and `handle_input(int)` | the keybinding context the game waits in (its private `category`, read through an explicit template instantiation, which C++ allows for private members) and the stack of waiting contexts; which of a few telling actions the context registers (the map and direction prompts share `DEFAULTMODE`; only the map registers `inventory`) |
 | `input_manager::get_input_event` | raw waits outside any context ("press any key") |
+| `realDebugmsg`, `replay_buffered_debugmsg_prompts` | the game's report of an error in its own data or code is up. It takes only Space, I and C, as raw keys, also over a screen that still waits underneath: that screen gets no answers meanwhile |
 | `cata_cursesport::curses_drawwindow` | the text of every curses window as it is drawn, into a screen-sized grid |
 | `ImDrawList::AddText` (both), `ImGui::NewFrame` | the text the game's ImGui windows draw (menus, popups), placed in the same grid by position |
 | `do_turn`, `main_menu::opening_screen` | in a game, or at the main menu |
