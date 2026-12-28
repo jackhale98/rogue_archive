@@ -1,11 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import {
-  cddaDebug,
-  engineMemories,
-  openCataclysm,
-  waitForContext,
-  waitForInputContext,
-} from './cataclysm-dda-helpers.ts';
+import { cddaDebug, openCataclysm, waitForContext, waitForInputContext } from './cataclysm-dda-helpers.ts';
+import { engineMemories } from './memory.ts';
 
 test.describe.configure({ timeout: 900_000 });
 

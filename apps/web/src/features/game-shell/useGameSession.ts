@@ -108,15 +108,19 @@ const INITIAL: GameSession = {
   logRequests: 0,
 };
 
-/** Elements whose keystrokes belong to the shell (menus, the on-screen keyboard), not the game. */
-function isShellControl(target: EventTarget | null): boolean {
+/** What a focused button takes itself. The rest is the game's, so a key right after a dialog closed is not lost. */
+const BUTTON_KEYS = new Set(['Enter', ' ', 'Tab']);
+
+/** Whether a keystroke belongs to the shell (menus, the on-screen keyboard), not the game. */
+function isForShell({ target, key }: KeyboardEvent): boolean {
   if (!(target instanceof HTMLElement)) return false;
   // The on-screen keyboard field forwards its own input; don't send keys twice.
   if (target.closest('[data-shell-keyboard]')) return true;
   return (
-    target.matches('input, textarea, select, button, [contenteditable="true"]') ||
+    target.matches('input, textarea, select, [contenteditable="true"]') ||
     // Wherever the focus is: Tab can leave a dialog's last button for the page behind it.
-    document.querySelector('dialog[open]') !== null
+    document.querySelector('dialog[open]') !== null ||
+    (target.matches('button') && BUTTON_KEYS.has(key))
   );
 }
 
@@ -223,7 +227,7 @@ export function useGameSession(
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!adapter || lifecycle.state !== 'running' || isShellControl(event.target)) return;
+      if (!adapter || lifecycle.state !== 'running' || isForShell(event)) return;
       const input = domKeyToInput(event);
       if (!input) return;
       event.preventDefault();

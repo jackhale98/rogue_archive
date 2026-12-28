@@ -199,6 +199,25 @@ describe('when it does not work', () => {
   });
 });
 
+describe('the keyboard', () => {
+  it('sends the game every key but those that work a focused button', async () => {
+    await open();
+    const press = (key: string) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      act(() => void document.activeElement!.dispatchEvent(event));
+    };
+    // (Where the browser puts the focus for a moment when the message log closes.)
+    button('Message log')!.focus();
+    for (const key of ['Enter', ' ', 'Tab', '#']) press(key);
+    expect(adapter.inputs.map((input) => input.type === 'key' && input.key)).toEqual(['#']);
+    // With a dialog open the keys are the dialog's.
+    await click('Menu');
+    button('Message log')!.focus();
+    press('x');
+    expect(adapter.inputs).toHaveLength(1);
+  });
+});
+
 describe('the menu', () => {
   const save = (path: string, byte: number) => ({ path, bytes: new Uint8Array([byte]), modifiedAt: 1 });
   const version = JSON.parse(readFileSync('games/catalog.json', 'utf8')).games.find(
