@@ -10,6 +10,7 @@ An audit of every port's phone controls against the game's full command set and 
 | Brogue CE | Palette `yes`/`no` send `y`/`n`, which move diagonally on the map; Ctrl+S (5-turn search) unreachable; stairs travel needs two long-presses per level; Throw / Throw again never one tap; Rest leads even next to an enemy | Snapshot has stairs, cursor, playback; easy to add enemy adjacent/visible, rethrow, statuses, searching | Targeting cursor and pending verb are locals: only prompt text tells throwing from zapping |
 | DCSS | Rest leads mid-fight (game refuses); latched Run hidden when wounded; one dock for aim / look / direction; travel menu, stat increase and multi-select menus need the keyboard; casting leads for non-casters | Rich: WebTiles `player` (hp, mp, quiver, status), map cells with monster threat, menu tags, input modes | Spells/abilities known only after their menu opens; "done exploring" only as message text |
 | Sil-Q | Song prompt shows a typing dock; "Nearest" offered at plain direction prompts (rejected there); Rest leads everywhere; quaff buried; status (stealth, song, hunger, conditions) invisible on phones | Easy to add stealth mode, songs, stairs/forge/item underfoot, monsters in view/adjacent, quiver, hunger, statuses, unspent XP, `on_the_run` | Which unidentified herb/potion heals; whether a monster is worth fighting |
+| DRL | Save and leave gave up on most screens; nothing kept when the phone closed the page; the same dock every turn; menus drawn for 80 columns, not tappable (all fixed) | The port reads DRL's own structures: ammunition, what is underfoot, doors, stairs, enemies in view, quick slots, every menu and text | DRL cannot save in the middle of an action (a trait to choose, a question) |
 | HyperRogue | `t` (target centre) is the primary button but almost never usable on a phone; tapping with a ranged orb silently uses it (no forced aim or confirm); Wait duplicated (pad centre and dock) | Easy to add has-ranged-orb, the orb a tap would use (`orbToTarget`), crossbow mode, Strong Wind, Dead Orbs, Orb of Safety; upstream's own `touch_interface` modes | No cheap "in danger" flag; no "which orb works where" without an expensive scan |
 
 ## Rogue 5.4.4
@@ -67,6 +68,15 @@ Done (November 2026): the list below (Aim and Inspect through upstream's touch m
 - **Contextual buttons:** crossbow fire mode as a toggle (new `RA_FIRE_MODE`, reload turns) — while it is on, Esc cancels fire mode, so relabel; Drop only with Dead Orbs (`g` otherwise wastes a turn); Inventory `i` in Orb Strategy mode; Mark `m` in the Minefield (land already in the snapshot); Orb of Safety indicator (`items[itOrbSafety]`) since leaving saves only while it is powered.
 - **Dock:** Centre (fan: rotate) · Overview `o` (relabel from "o") · Quest (fan: help, new game, menu) · More; Wait only on the pad's centre.
 - Special lands (Camelot, Ivory Tower, Rose Garden, the Princess) need no extra keys.
+
+## DRL
+
+Done (December 2026). DRL was read from its drawn screen; it now reports its own state (`games/drl/port/rahost.pas`), and the dock and sheets follow it.
+
+- **Save and leave steered DRL's menu by what it drew,** and only from the map and the menus: from most screens, and in the Text display's inventory, it gave up, and leaving lost the game. DRL now runs its Save & Quit when asked, from any screen; only a trait to choose and a question to answer come first.
+- **A page the phone closed lost the run:** DRL saves only when it stops. It now keeps a save while the game goes on (when the page is hidden, and on each level), deleted when the run ends.
+- **The dock was the same on every turn:** Reload with a full magazine, Action without anything to act on, Heal? as the way to the inventory. Each button is now there when DRL says it would do something.
+- **Menus as DRL draws them could not be tapped** in the Text display, and the dock covered the last lines of full pages in Tiles.
 
 ## Where the engines don't give enough context
 

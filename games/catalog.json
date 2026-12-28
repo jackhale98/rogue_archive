@@ -932,7 +932,7 @@
       "runtimeManifest": "runtime/drl/runtime-manifest.json",
       "about": [
         "Kornel Kisielewicz of ChaosForge began DoomRL in 2002 as a turn-based fan game of the 1993 shooter, written in FreePascal. It was renamed DRL in 2016 and its source released under the GPL. ChaosForge went on to make Jupiter Hell, a 3D spiritual successor, and has since returned to DRL itself; the game stays free. Its own feature list starts with “corner-shooting, shotgun-scouting, gift-dropping, weapon unloading and of course, DIAGONAL MOVEMENT”.",
-        "This port compiles DRL 0.10.12c and ChaosForge's FPC Valkyrie library from their source to WebAssembly with FreePascal's development compiler, and Lua 5.1 with Emscripten; DRL's own code is unchanged. It plays DRL's console mode, as in a terminal (\"drl --console\"), or, with the Tiles display (the game's settings), DRL's own graphical mode: its sprites, lighting and mouse, drawn with WebGL 2 through Emscripten's SDL 3. No sound. It runs entirely in your browser: no server and no account."
+        "This port compiles DRL 0.10.12c and ChaosForge's FPC Valkyrie library from their source to WebAssembly with FreePascal's development compiler, and Lua 5.1 with Emscripten. DRL's own code has one small change, which lets it save while the game goes on. It plays DRL's console mode, as in a terminal (\"drl --console\"), or, with the Tiles display (the game's settings), DRL's own graphical mode: its sprites, lighting and mouse, drawn with WebGL 2 through Emscripten's SDL 3. No sound. It runs entirely in your browser: no server and no account."
       ],
       "controlsSummary": [
         {
@@ -977,7 +977,7 @@
         },
         {
           "keys": "Phone",
-          "action": "Dock that follows the screen (map, targeting, menus, prompts, typing), thumb pad, status band from DRL's HUD with its latest messages; More lists every command. Text: the map zoomed around you (pinch, drag), DRL's menus over the map as sheets. Tiles: DRL's own picture and mouse (tap to walk or choose, long-press to fire at a spot)"
+          "action": "Dock that follows the game (what is underfoot, doors, stairs, enemies in view, ammunition, med-packs), thumb pad, status band with the latest messages; More lists every command; DRL's menus, lists and texts as large sheets. Text: the map zoomed around you (pinch, drag). Tiles: DRL's own picture and mouse (tap to walk or choose, long-press to fire at a spot)"
         },
         {
           "keys": "Menu → Save files for desktop",
@@ -990,18 +990,18 @@
         "As in a terminal, the console reads no Shift or Ctrl with the arrow keys: Shift+direction (run) and Ctrl+direction (move the target) do nothing, as in upstream's Linux console; use , then a direction to run, and targeting mode to aim. DRL's console has no mouse (its graphical mode, the Tiles display, has).",
         "Saved games do not move to or from desktop DRL: DRL's save format records word-sized values, which differ between 64-bit desktops and WebAssembly (32-bit). The DRL folder can be exported and imported back here.",
         "Built with FreePascal's development branch (its WebAssembly target is not in a release yet), with one compiler fix of ours (patches/fpc).",
-        "\"Buy JHC on Steam!\" in the main menu opens nothing (DRL runs a shell command for it)."
+        "DRL cannot save while a trait waits to be chosen or a question to be answered: leaving, or a page the browser closes, then goes back to its last save (at the latest the start of the level)."
       ],
       "compatibility": [
         {
           "environment": "Chromium desktop (automated, Playwright)",
           "result": "pass",
-          "notes": "A new game through DRL's menus, the map, inventory, look mode, Save & Quit, reload and continue, export verified by end-to-end tests, in both displays (Tiles: SwiftShader WebGL 2)."
+          "notes": "A new game through DRL's menus, the map, inventory, look mode, Save & Quit, leaving from a full screen, reload and continue, export verified by end-to-end tests, in both displays (Tiles: SwiftShader WebGL 2)."
         },
         {
           "environment": "Chromium with touch emulation (automated)",
           "result": "partial",
-          "notes": "A game started, played, saved and continued by taps alone, in both displays (Tiles: taps on DRL's menus as its mouse); band, pad, dock, sheets, landscape rails exercised by end-to-end tests; not a substitute for a real device."
+          "notes": "A game started, played, saved and continued by taps alone, in both displays (also with its menus as DRL draws them, by taps on their entries); a page closed in the background and continued; band, pad, dock, sheets, landscape rails exercised by end-to-end tests; not a substitute for a real device."
         },
         {
           "environment": "WebKit (Playwright, Linux)",
