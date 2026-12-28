@@ -152,12 +152,13 @@ export function useGameSession(
     const fail = (error: unknown) => {
       if (controller.signal.aborted) return;
       console.error(error);
+      const wasRunning = lifecycle.state === 'running';
       if (lifecycle.can('fail')) lifecycle.transition('fail');
       showSheet(null);
       const shown = toShellError(error);
       // Otherwise the same damaged file comes back from the cache every time.
       if (shown.kind === 'integrity') void forgetRuntime(game.id);
-      update({ phase: 'error', error: shown, status: { stage: 'error' } });
+      update({ phase: 'error', error: { ...shown, wasRunning }, status: { stage: 'error' } });
     };
 
     const host: GameHost = {

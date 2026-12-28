@@ -503,7 +503,7 @@ function GameShell({ gameId }: { gameId: string }) {
               leaveTo('/');
             }}
             onExport={
-              adapter && runtime && adapter.capabilities.saveExport && !session.error.reload
+              adapter && runtime && adapter.capabilities.saveExport && session.error.wasRunning
                 ? () => exportSaves(game, adapter, runtime)
                 : undefined
             }
