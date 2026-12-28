@@ -22,9 +22,10 @@ Details: section headings start with an accent `>` (a prompt, and the stairs dow
 
 ## Rules
 
-- Status is always text plus symbol (●◕◑◐○⊘), never color alone.
-- Focus is always visible (2px outline in the accent colour). Touch targets are at least 44px.
+- The library shows no status labels: a game that can be played has a Play button, and what is limited is said in words on its page (Known limitations). Anything else that has a state (offline copies, settings in force) says it in text or with a symbol, never by color alone.
+- Focus is always visible (2px outline in the accent colour). Touch targets are at least 44px, also where the thing drawn is smaller (the play screen's tools, chips and links on touch screens).
+- Panels over a game are native dialogs (`<dialog>`, `showModal`): they hold the focus, close with Escape and the Back button, and scroll when the screen is too low for them, with the buttons always reachable.
 - Motion is limited to short color and lift transitions and respects `prefers-reduced-motion` and the in-app setting.
-- The theme follows the system, with an override in Settings. The play screen always uses the dark palette so games sit in a dark frame.
+- The theme follows the system, with an override in Settings. The play screen always uses the dark palette so games sit in a dark frame: its panels, dock, pad and tools (`styles/shell.css`), the shared start screen (`packages/start-screen`) and whatever an adapter draws inside the mount all read the tokens above, so there is one palette to change. The colours adapters should use are listed in [game-api.md](../architecture/game-api.md#colours-for-what-an-adapter-draws).
 - Covers are 16:9 captures from the running game. Games without art use a typographic cover built from their glyph.
 - No gradients for decoration, glassmorphism, badges for their own sake, or a generic RPG HUD over games.

@@ -8,7 +8,7 @@
 | Game saves and other game files | The game's own virtual filesystem, persisted to IndexedDB. For Emscripten games: an IDBFS database named after the mount point (Brogue: `/brogue`). | The game adapter/worker |
 | App shell and runtime files | Cache Storage (`ra-shell-<build id>`, `ra-runtime-v1`) | Service worker |
 
-Cache cleanup only ever touches Cache Storage, so it can never delete a save. "Remove all local data" in Settings deletes everything after an explicit confirmation.
+Cache cleanup only ever touches Cache Storage, so it can never delete a save. "Remove all local data" in Settings deletes everything after an explicit confirmation, except the app shell's own files (the site would no longer open offline), and refuses while a game is running in another tab (it would write its files back). Theme and text size are also copied to localStorage, so that the page has them before it is drawn.
 
 ## Durability rules
 
@@ -16,6 +16,7 @@ Cache cleanup only ever touches Cache Storage, so it can never delete a save. "R
 - Emscripten games mount IDBFS with `autoPersist`, so every file the engine closes, renames or deletes is written to IndexedDB immediately.
 - `persist()` is called on `visibilitychange` (hidden), `pagehide` and exit. `beforeunload` is not relied on.
 - The UI does not report "saved" before the write completes.
+- One tab at a time runs a game (a Web Lock per game): IDBFS makes IndexedDB match the tab's own file tree, so an older tab would delete what another one saved. See [game-api.md](game-api.md#keeping-a-game-in-progress).
 
 ## How long browsers keep saves
 
@@ -46,4 +47,4 @@ A UTF-8 JSON document:
 }
 ```
 
-Import validation, all before anything is written: total size ≤ 64 MB, ≤ 512 files, matching `gameId`, safe relative paths (no `..`, absolute paths, backslashes or control characters), no duplicates, size and SHA-256 per file. A version mismatch is shown to the player; the engine decides compatibility. Imported files never overwrite existing ones: clashes get an " (imported)" name. Imported content is only ever written as data.
+Export and import have the same limits, so whatever was exported imports again: 200 MB in total, 10,000 files. Import validation, all before anything is written: within those limits, at least one file, matching `gameId`, safe relative paths (no `..`, absolute paths, backslashes or control characters), no duplicates, size and SHA-256 per file. A version mismatch is shown to the player; the engine decides compatibility. Existing files are never overwritten silently: adapters either give a clash an " (imported)" name, or the shell lists what would be replaced and asks. Imported content is only ever written as data.
