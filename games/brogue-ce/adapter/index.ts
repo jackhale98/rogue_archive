@@ -349,6 +349,8 @@ class BrogueAdapter implements GameAdapter {
         { id: 'save', label: 'Save and leave', primary: true },
         { id: 'leave', label: 'Leave (kept as LastGame)' },
       ],
+      // persist() and exports write the game up to now into LastGame.
+      saved: true,
     };
   }
 
@@ -537,6 +539,11 @@ class BrogueAdapter implements GameAdapter {
     const reply = await this.#request<'exported'>((id) => ({ type: 'export', id }), FLUSH_TIMEOUT_MS * 2);
     if (reply.error) throw new Error(reply.error);
     return reply.files;
+  }
+
+  /** An imported file whose name is taken gets a new one (worker.ts). */
+  replacesOnImport(): boolean {
+    return false;
   }
 
   async importSaves(files: SaveFile[]): Promise<void> {

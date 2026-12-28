@@ -4,7 +4,6 @@ import {
   LifecycleMachine,
   domKeyToInput,
   type GameAdapter,
-  type GameError,
   type GameEvent,
   type GameHost,
   type GameSheet,
@@ -19,14 +18,26 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { loadAdapterModule } from '../../app/adapters.ts';
 import { gameSettingsScope } from '../../app/settings.tsx';
 import { getStore } from '../../app/store.ts';
-import { loadRuntime, RuntimeUnavailableError, type LoadedRuntime } from './runtime.ts';
+import { forgetRuntime } from '../offline/runtime-cache.ts';
+import { toShellError, type ShellError } from './errors.ts';
+import { acquireGameLock, trackStopping } from './game-lock.ts';
+import { loadRuntime, type LoadedRuntime } from './runtime.ts';
+import { markSession } from './session-marker.ts';
 
-export type SessionPhase = 'loading' | 'running' | 'error' | 'exited';
+export type SessionPhase =
+  | 'loading'
+  | 'running'
+  | 'error'
+  | 'exited'
+  /** Another tab is playing this game. */
+  | 'elsewhere'
+  /** Another tab took the game over from this one. */
+  | 'moved';
 
 export interface GameSession {
   phase: SessionPhase;
   status: RuntimeStatus;
-  error: GameError | null;
+  error: ShellError | null;
   inputContext: InputContext;
   adapter: GameAdapter | null;
   runtime: LoadedRuntime | null;
@@ -41,6 +52,28 @@ export interface GameSession {
   /** Increments when the game asks the shell to open the log. */
   logRequests: number;
 }
+
+/** What the page does with a session. */
+export interface SessionControls {
+  answerSheet(sheetId: string, answer: GameSheetAnswer): void;
+  changeSetting(key: string, value: string | number): void;
+}
+
+export interface SessionStart {
+  /** Goes up to start again (after an error, or to take the game over). */
+  attempt: number;
+  /** Take the game from another tab that has it open. */
+  takeOver: boolean;
+  /** Chosen just now, over the stored settings. */
+  settings?: Record<string, string | number>;
+  /** False while the player is still being asked something first. */
+  enabled: boolean;
+}
+
+/** How long a game may take to write its files and stop before the next session goes ahead. */
+const STOP_MS = 20_000;
+/** A game that crashed may never answer. */
+const FAILED_STOP_MS = 3000;
 
 const MAX_LOG_ENTRIES = 1000;
 
@@ -75,23 +108,6 @@ const INITIAL: GameSession = {
   logRequests: 0,
 };
 
-function toGameError(error: unknown): GameError {
-  if (error instanceof RuntimeUnavailableError) {
-    return { kind: 'network', message: error.message, action: 'Try again later, or return to the library.' };
-  }
-  const e = error as { kind?: GameError['kind']; message?: string; action?: string } | null;
-  const kind = e?.kind ?? 'crash';
-  const defaults: Record<GameError['kind'], string> = {
-    network: 'Check your connection and try again.',
-    integrity: 'Reload the page to fetch a fresh copy of the game.',
-    unsupported: 'Try a current version of Chrome, Edge, Firefox or Safari.',
-    'out-of-memory': 'Close other tabs or apps and try again.',
-    storage: 'Allow site storage for this page; private browsing can block it.',
-    crash: 'Return to the library and try again.',
-  };
-  return { kind, message: e?.message ?? String(error), action: e?.action ?? defaults[kind] };
-}
-
 /** Elements whose keystrokes belong to the shell (menus, the on-screen keyboard), not the game. */
 function isShellControl(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -99,7 +115,8 @@ function isShellControl(target: EventTarget | null): boolean {
   if (target.closest('[data-shell-keyboard]')) return true;
   return (
     target.matches('input, textarea, select, button, [contenteditable="true"]') ||
-    target.closest('dialog[open]') !== null
+    // Wherever the focus is: Tab can leave a dialog's last button for the page behind it.
+    document.querySelector('dialog[open]') !== null
   );
 }
 
@@ -110,8 +127,8 @@ function isShellControl(target: EventTarget | null): boolean {
 export function useGameSession(
   game: CatalogGame,
   mountRef: RefObject<HTMLDivElement | null>,
-  attempt: number,
-): GameSession & { answerSheet(sheetId: string, answer: GameSheetAnswer): void } {
+  { attempt, takeOver, settings: chosen, enabled }: SessionStart,
+): GameSession & SessionControls {
   const [session, setSession] = useState<GameSession>(INITIAL);
   const adapterRef = useRef<GameAdapter | null>(null);
   /** The sheet the engine has open right now (ahead of React's state). */
@@ -119,7 +136,7 @@ export function useGameSession(
 
   useEffect(() => {
     const mount = mountRef.current;
-    if (!mount || !game.adapter) return;
+    if (!mount || !game.adapter || !enabled) return;
     const controller = new AbortController();
     const lifecycle = new LifecycleMachine();
     let adapter: GameAdapter | null = null;
@@ -137,9 +154,13 @@ export function useGameSession(
     const fail = (error: unknown) => {
       if (controller.signal.aborted) return;
       console.error(error);
+      const wasRunning = lifecycle.state === 'running';
       if (lifecycle.can('fail')) lifecycle.transition('fail');
       showSheet(null);
-      update({ phase: 'error', error: toGameError(error), status: { stage: 'error' } });
+      const shown = toShellError(error);
+      // Otherwise the same damaged file comes back from the cache every time.
+      if (shown.kind === 'integrity') void forgetRuntime(game.id);
+      update({ phase: 'error', error: { ...shown, wasRunning }, status: { stage: 'error' } });
     };
 
     const host: GameHost = {
@@ -174,6 +195,11 @@ export function useGameSession(
             update({ inputContext: event.context });
             break;
           case 'setting-changed':
+            if (!controller.signal.aborted)
+              setSession((current) => ({
+                ...current,
+                settings: { ...current.settings, [event.key]: event.value },
+              }));
             void getStore().then((store) =>
               store?.setSetting(gameSettingsScope(game.id), event.key, event.value),
             );
@@ -205,9 +231,71 @@ export function useGameSession(
     };
     const onVisibility = () => adapter?.setVisible?.(document.visibilityState === 'visible');
     const onPageHide = () => void adapter?.persist().catch(() => undefined);
+    // Desktop: closing the tab or the window asks first, as leaving does.
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      const prompt = lifecycle.state === 'running' ? adapter?.exitPrompt?.() : null;
+      if (prompt && !prompt.saved) event.preventDefault();
+    };
+    let endMarker: (() => void) | null = null;
+    const stopListening = () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      endMarker?.();
+      endMarker = null;
+    };
+    let stopped: Promise<void> | null = null;
+    /** Stops the game, which writes its files before it goes. */
+    const stop = (): Promise<void> => {
+      stopped ??= (async () => {
+        const limit = lifecycle.state === 'failed' ? FAILED_STOP_MS : STOP_MS;
+        const stopping = adapter;
+        adapter = null;
+        adapterRef.current = null;
+        if (lifecycle.can('stop')) lifecycle.transition('stop');
+        if (stopping) {
+          await Promise.race([
+            stopping.shutdown().catch((error: unknown) => host.logger.warn('Shutdown failed', error)),
+            new Promise((resolve) => setTimeout(resolve, limit)),
+          ]);
+        }
+        if (lifecycle.can('stopped')) lifecycle.transition('stopped');
+      })();
+      return stopped;
+    };
+    /** Then lets another tab, or the next session here, have the game. */
+    const stopAndRelease = () => stop().finally(() => locking.then((lock) => lock?.release()));
+
+    const locking = acquireGameLock(game.id, {
+      takeOver,
+      onRequest() {
+        if (controller.signal.aborted) return;
+        stopListening();
+        showSheet(null);
+        update({ phase: 'moved' });
+        // Ends a game that is still loading, too.
+        controller.abort();
+        void stopAndRelease();
+      },
+      onStolen() {
+        // This tab slept while another took the game: whatever it would write
+        // now is older than what is stored. A fresh page writes nothing.
+        stopListening();
+        window.location.reload();
+      },
+    });
+    // Handled below; here only so that a refusal is never "unhandled".
+    locking.catch(() => undefined);
 
     void (async () => {
       try {
+        if (!(await locking)) {
+          update({ phase: 'elsewhere' });
+          return;
+        }
+        if (controller.signal.aborted) return;
+        endMarker = markSession(game.id);
         update({ status: { stage: 'downloading', detail: 'Fetching game manifest' } });
         const [runtime, module, store] = await Promise.all([
           loadRuntime(game, controller.signal),
@@ -219,7 +307,7 @@ export function useGameSession(
         if (adapter.apiVersion !== GAME_API_VERSION)
           throw new Error(`Adapter API ${adapter.apiVersion} is not supported.`);
         adapterRef.current = adapter;
-        const settings = (await store?.getSettings(gameSettingsScope(game.id))) ?? {};
+        const settings = { ...(await store?.getSettings(gameSettingsScope(game.id))), ...chosen };
         update({ adapter, runtime, settings, touchLayout: adapter.touchLayout ?? null });
 
         lifecycle.transition('initialize');
@@ -255,17 +343,13 @@ export function useGameSession(
     window.addEventListener('keydown', onKeyDown);
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('beforeunload', onBeforeUnload);
     return () => {
       controller.abort();
-      window.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('pagehide', onPageHide);
-      if (lifecycle.can('stop')) lifecycle.transition('stop');
-      // Shutdown persists progress first; it continues after unmount.
-      void adapter?.shutdown().finally(() => lifecycle.can('stopped') && lifecycle.transition('stopped'));
-      adapterRef.current = null;
+      stopListening();
+      trackStopping(game.id, stopAndRelease());
     };
-  }, [game, mountRef, attempt]);
+  }, [game, mountRef, attempt, takeOver, chosen, enabled]);
 
   /** The player's answer, unless the engine has moved on from that sheet. */
   const answerSheet = useCallback((sheetId: string, answer: GameSheetAnswer) => {
@@ -273,5 +357,14 @@ export function useGameSession(
     adapterRef.current?.sendInput({ type: 'sheet', sheetId, answer });
   }, []);
 
-  return { ...session, answerSheet };
+  const changeSetting = useCallback(
+    (key: string, value: string | number) => {
+      setSession((current) => ({ ...current, settings: { ...current.settings, [key]: value } }));
+      adapterRef.current?.applySetting?.(key, value);
+      void getStore().then((store) => store?.setSetting(gameSettingsScope(game.id), key, value));
+    },
+    [game],
+  );
+
+  return { ...session, answerSheet, changeSetting };
 }

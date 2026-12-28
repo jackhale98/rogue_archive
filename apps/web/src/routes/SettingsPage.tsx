@@ -6,9 +6,11 @@ import {
   storageStatus,
   type StorageStatus,
 } from '../app/durable-storage.ts';
-import { catalog } from '../app/catalog.ts';
+import { catalog, gamesById } from '../app/catalog.ts';
 import { useSettings, type PlatformSettings } from '../app/settings.tsx';
+import { GAME_LOCK_PREFIX } from '../features/game-shell/game-lock.ts';
 import { DownloadAll } from '../features/offline/OfflineControls.tsx';
+import { RUNTIME_CACHE } from '../features/offline/runtime-cache.ts';
 
 interface Choice<K extends keyof PlatformSettings> {
   key: K;
@@ -50,7 +52,7 @@ const CHOICES = [
   {
     key: 'handedness',
     label: 'Direction pad side',
-    description: 'Which side of the screen the movement pad sits on in landscape.',
+    description: 'Which side of the screen the movement pad sits on; the action buttons take the other.',
     options: [
       { value: 'right', label: 'Right hand' },
       { value: 'left', label: 'Left hand' },
@@ -77,6 +79,16 @@ const CHOICES = [
   },
 ] as const satisfies readonly Choice<keyof PlatformSettings>[];
 
+/** Games being played right now, in this or another tab (they would write their saves back). */
+async function gamesInProgress(): Promise<string[]> {
+  const { held } = (await (navigator.locks as LockManager | undefined)?.query()) ?? {};
+  return (held ?? []).flatMap((lock) => {
+    const id = lock.name?.startsWith(GAME_LOCK_PREFIX) ? lock.name.slice(GAME_LOCK_PREFIX.length) : '';
+    return id ? [gamesById.get(id)?.title ?? id] : [];
+  });
+}
+
+/** Everything of the player's: saves, settings and offline copies. The site itself stays installed. */
 async function clearSiteData(): Promise<void> {
   const databases = (await indexedDB.databases?.()) ?? [];
   await Promise.all(
@@ -87,11 +99,14 @@ async function clearSiteData(): Promise<void> {
         (name) =>
           new Promise<void>((resolve) => {
             const request = indexedDB.deleteDatabase(name);
+            // Blocked: this page still has it open; it goes when the page reloads.
             request.onsuccess = request.onerror = request.onblocked = () => resolve();
           }),
       ),
   );
-  if ('caches' in window) await Promise.all((await caches.keys()).map((key) => caches.delete(key)));
+  if ('caches' in window) await caches.delete(RUNTIME_CACHE);
+  for (const storage of [localStorage, sessionStorage])
+    for (const key of Object.keys(storage)) if (key.startsWith('rogue-archive:')) storage.removeItem(key);
 }
 
 function megabytes(bytes: number): string {
@@ -157,8 +172,6 @@ function KeepingSaves() {
 
 export function SettingsPage() {
   const { settings, update } = useSettings();
-  const [confirming, setConfirming] = useState(false);
-  const [cleared, setCleared] = useState(false);
 
   return (
     <section className="page page--narrow">
@@ -187,38 +200,71 @@ export function SettingsPage() {
 
       <h2 className="section-title">Offline play</h2>
       <p>
-        A game you have opened once works without a connection. To have them all ready, download them now;
-        each game's card in the library also has a download button.
+        Games you download play without a connection. Get them all here, or one at a time with the download
+        button on each game's card in the library.
       </p>
       <DownloadAll games={catalog.games} />
 
       <KeepingSaves />
 
+      <LocalData />
+    </section>
+  );
+}
+
+/** Removing everything this site keeps in this browser. */
+function LocalData() {
+  const [step, setStep] = useState<'idle' | 'confirming' | 'cleared'>('idle');
+  const [playing, setPlaying] = useState<string[]>([]);
+  const clear = async () => {
+    const open = await gamesInProgress().catch(() => []);
+    setPlaying(open);
+    if (open.length > 0) return;
+    await clearSiteData();
+    setStep('cleared');
+  };
+  return (
+    <>
       <h2 className="section-title">Local data</h2>
       <p>
         Removing local data deletes <strong>all saved games</strong>, settings and offline copies for this
         site in this browser. Export any saves you want to keep first (from each game's menu).
       </p>
-      {cleared ? (
-        <p role="status">Local data removed. Reload the page to start fresh.</p>
-      ) : confirming ? (
-        <div className="button-row">
-          <button
-            type="button"
-            className="button button--danger"
-            onClick={() => void clearSiteData().then(() => setCleared(true))}
-          >
-            Yes, delete everything
+      {step === 'cleared' ? (
+        <>
+          <p role="status">Local data removed. Reload the page to start fresh.</p>
+          <button type="button" className="button" autoFocus onClick={() => window.location.reload()}>
+            Reload
           </button>
-          <button type="button" className="button button--quiet" onClick={() => setConfirming(false)}>
-            Cancel
-          </button>
-        </div>
+        </>
+      ) : step === 'confirming' ? (
+        <>
+          {playing.length > 0 ? (
+            <p role="alert" className="error-text">
+              {playing.join(' and ')} is open in another tab. Close it first: it would write its saves back.
+            </p>
+          ) : null}
+          <div className="button-row">
+            <button type="button" className="button button--danger" onClick={() => void clear()}>
+              Yes, delete everything
+            </button>
+            <button type="button" className="button button--quiet" autoFocus onClick={() => setStep('idle')}>
+              Cancel
+            </button>
+          </div>
+        </>
       ) : (
-        <button type="button" className="button" onClick={() => setConfirming(true)}>
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            setPlaying([]);
+            setStep('confirming');
+          }}
+        >
           Remove all local data…
         </button>
       )}
-    </section>
+    </>
   );
 }

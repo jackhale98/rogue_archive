@@ -581,6 +581,8 @@ class RogueAdapter implements GameAdapter {
     return {
       message: 'Your game is kept: continue it from the start screen.',
       options: [{ id: 'save', label: 'Save and leave', primary: true }],
+      // persist() writes the game in progress, and exports include it.
+      saved: true,
     };
   }
 
@@ -644,6 +646,11 @@ class RogueAdapter implements GameAdapter {
     const reply = await this.#request<'exported'>((id) => ({ type: 'export', id }), FLUSH_TIMEOUT_MS * 2);
     if (reply.error) throw new Error(reply.error);
     return reply.files;
+  }
+
+  /** An imported file whose name is taken gets a new one (worker.ts). */
+  replacesOnImport(): boolean {
+    return false;
   }
 
   async importSaves(files: SaveFile[]): Promise<void> {

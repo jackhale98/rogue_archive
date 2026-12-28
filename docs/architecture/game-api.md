@@ -23,7 +23,7 @@ created ─initialize→ initializing ─initialized→ ready ─start→ runnin
 | `start()` | Begin the game's normal flow (title screen, character creation...). |
 | `sendInput(input)` | `key` (normalized DOM key + modifiers), `text`, `command` (touch/palette), `game-specific`. Must not throw. The adapter decides validity. |
 | `persist()` | Make progress durable; resolve only when written. Called on page hide and before exit. |
-| `exportSaves()` / `importSaves(files)` | Optional. Raw save files, byte for byte. Import must never overwrite silently. |
+| `exportSaves()` / `importSaves(files)` | Optional. Raw save files, byte for byte. Import must never overwrite silently: rename (and say so with `replacesOnImport`), or let the shell ask first. |
 | `applySetting(key, value)`, `cycleView()`, `setVisible(visible)` | Optional conveniences. |
 | `shutdown()` | Persist if needed, then release the worker, WASM memory, GL contexts and listeners. Idempotent. |
 
@@ -56,6 +56,17 @@ What the shell does with it (`apps/web/src/features/game-shell/GameSheet.tsx`), 
 - The dock and the pad are hidden while a sheet is up but keep their place: the insets do not change.
 
 In tests (`?debug`), `window.__rogueArchive.sheet` is the sheet on show and `window.__rogueArchive.emit({ type: 'sheet', sheet })` shows any other.
+
+## Keeping a game in progress
+
+What the shell does so that a game is not lost by accident, for every adapter (`apps/web/src/features/game-shell`, `routes/PlayPage.tsx`):
+
+- **Back** (the button, the browser's, the swipe): closes what is open over the game (a sheet gets the engine's own cancel, then the message log, the menu, the leave dialog); with nothing open it asks `exitPrompt()` as the shell's own back button does. A game that was left is replaced in the history, so Back never starts it again. Only leaving the site altogether from the first page of a tab cannot be caught; desktop browsers show their own question there.
+- **One tab per game** (`game-lock.ts`, Web Locks): two tabs with the same files would overwrite each other's saves when they write their file systems back. A second tab offers *Play here instead*, which asks the first to `shutdown()` and waits for it, or *Go back*.
+- **A page that ended by itself** (`session-marker.ts`, sessionStorage): a game that was running when the browser killed or reloaded the page is not started again without a word. The player gets *Continue*, *Back to the library* and, when a setting has `lowMemory` (the value that needs the least memory), *Continue with less memory*. A reload by the player starts the game at once.
+- **Exports** while a game is running warn when the save files would not have it: `exitPrompt()` returns something and it is not marked `saved`. Set `saved: true` when `persist()` writes the game in progress and `exportSaves()` includes it (Brogue's LastGame). Desktop browsers also ask before closing the tab unless it is set.
+- **Imports** ask before replacing anything. An adapter whose `importSaves` keeps both files says so with `replacesOnImport(path)` → `false`; without the method the shell assumes that a file with the path of an existing one is replaced, lists those, and asks.
+- **Errors** offer *Try again* and the library, *Export saves* if the game had been running, and *Reload* when the site was updated while the page was open. A runtime file that fails its integrity check is removed from the cache, so that trying again fetches a new one.
 
 ## Colours for what an adapter draws
 

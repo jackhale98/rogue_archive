@@ -1,21 +1,23 @@
-import { isLaunchable } from '@rogue-archive/catalog';
 import { SHELL_COMMAND, type GameExitPrompt } from '@rogue-archive/game-api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { gamesById } from '../app/catalog.ts';
 import { requestDurableStorage } from '../app/durable-storage.ts';
-import { href, navigate } from '../app/router.ts';
+import { href, leaveTo, setNavigationBlocker } from '../app/router.ts';
+import { siteUpdated } from '../app/service-worker.ts';
 import { useSettings } from '../app/settings.tsx';
 import { ErrorView } from '../features/game-shell/ErrorView.tsx';
 import { GameSheetDialog } from '../features/game-shell/GameSheet.tsx';
 import { ExitDialog } from '../features/game-shell/ExitDialog.tsx';
 import { LoadingView } from '../features/game-shell/LoadingView.tsx';
 import { MessageLog } from '../features/game-shell/MessageLog.tsx';
-import { ShellMenu } from '../features/game-shell/ShellMenu.tsx';
+import { exportSaves } from '../features/game-shell/save-transfer.ts';
+import { clearMarker, lastInterruption } from '../features/game-shell/session-marker.ts';
+import { CrashedView, OtherTabView } from '../features/game-shell/SessionViews.tsx';
+import { ShellMenu, type MenuSection } from '../features/game-shell/ShellMenu.tsx';
 import { ActionDock, ThumbPad } from '../features/game-shell/TouchControls.tsx';
-import { useGameSession } from '../features/game-shell/useGameSession.ts';
+import { useGameSession, type SessionStart } from '../features/game-shell/useGameSession.ts';
 import { VirtualKeyboard, type VirtualKeyboardHandle } from '../features/game-shell/VirtualKeyboard.tsx';
 import '../styles/shell.css';
-import { NotFoundPage } from './NotFoundPage.tsx';
 
 function useCoarsePointer(): boolean {
   const query = '(pointer: coarse)';
@@ -33,13 +35,16 @@ function canFullscreen(): boolean {
   return typeof document.documentElement.requestFullscreen === 'function';
 }
 
+/** The caller (App) has checked that the game can be played. */
 export function PlayPage({ gameId }: { gameId: string }) {
-  const game = gamesById.get(gameId);
-  // A game still in development (not launchable from the library) opens only
-  // by its address, once it has an adapter and a runtime build: for testing
-  // a port before its status changes.
-  if (!game || !game.adapter || !(isLaunchable(game) || game.runtimeManifest)) return <NotFoundPage />;
-  return <GameShell gameId={gameId} />;
+  // The page was open while the site was updated: start from a fresh one,
+  // which nothing is lost by, as no game runs yet.
+  const [stale] = useState(siteUpdated);
+  useEffect(() => {
+    if (stale) window.location.reload();
+  }, [stale]);
+  if (stale) return <div className="play" />;
+  return <GameShell key={gameId} gameId={gameId} />;
 }
 
 /** Phones: small screens where the shell places its controls over or beside the game and the game may use a compact layout. */
@@ -71,19 +76,19 @@ function usePortrait(): boolean {
 /** How long a game's own save and quit may take before the shell gives up waiting. */
 const EXIT_TIMEOUT_MS = 30_000;
 
-/** Space (CSS px) the floating tools take in the top-right corner of the compact layout. */
-const COMPACT_TOOLS_WIDTH = 210;
-
 function GameShell({ gameId }: { gameId: string }) {
   const game = gamesById.get(gameId)!;
   const mountRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const keyboardRef = useRef<VirtualKeyboardHandle>(null);
-  const [attempt, setAttempt] = useState(0);
-  const session = useGameSession(game, mountRef, attempt);
+  // How the last session in this tab ended, if not by leaving.
+  const [interruption, setInterruption] = useState(() => lastInterruption(gameId));
+  const [start, setStart] = useState<Omit<SessionStart, 'enabled'>>({ attempt: 0, takeOver: false });
+  const session = useGameSession(game, mountRef, { ...start, enabled: interruption !== 'crashed' });
   const { settings } = useSettings();
   const coarse = useCoarsePointer();
-  const [menuOpen, setMenuOpen] = useState(false);
+  /** The open part of the game's menu; null while it is closed. */
+  const [menu, setMenu] = useState<MenuSection | null>(null);
   const [logOpen, setLogOpen] = useState(false);
   const [viewLabel, setViewLabel] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
@@ -98,7 +103,7 @@ function GameShell({ gameId }: { gameId: string }) {
   const running = phase === 'running' && adapter !== null;
   const layout = session.touchLayout;
   /** One dialog at a time: the shell's own (menu, log, leaving) go before the game's screens. */
-  const sheet = running && !menuOpen && !logOpen && !exitPrompt && !leaving ? session.sheet : null;
+  const sheet = running && !menu && !logOpen && !exitPrompt && !leaving ? session.sheet : null;
   const hapticsEnabled = settings.haptics === 'on';
   /** Phones held sideways: the dock, and the pad under the tools, in rails beside the game. */
   const rails = compact && !portrait;
@@ -130,7 +135,8 @@ function GameShell({ gameId }: { gameId: string }) {
       }
       // From the stage's bottom edge to the highest control: the controls'
       // margin and the safe area below them are covered too.
-      const bottom = stage.getBoundingClientRect().bottom;
+      const { bottom, right } = stage.getBoundingClientRect();
+      const tools = stage.querySelector('.play__float--tools')?.getBoundingClientRect();
       const tops = ['.play__dock', '.play__pad']
         .map((selector) => stage.querySelector(selector)?.getBoundingClientRect())
         .filter((rect): rect is DOMRect => !!rect && rect.height > 0)
@@ -143,7 +149,7 @@ function GameShell({ gameId }: { gameId: string }) {
           bottom: tops.length > 0 ? Math.max(0, Math.ceil(bottom - Math.min(...tops))) : 0,
           left: 0,
         },
-        topRightReserve: COMPACT_TOOLS_WIDTH,
+        topRightReserve: tools ? Math.ceil(right - tools.left) + 4 : 0,
       });
     };
     measure();
@@ -152,22 +158,28 @@ function GameShell({ gameId }: { gameId: string }) {
     return () => observer.disconnect();
   }, [running, adapter, compact, rails, layout]);
 
+  /** The game's page: where leaving goes. Back does not lead into a game that was left. */
+  const toGamePage = useCallback(() => {
+    clearMarker();
+    leaveTo(`/games/${game.id}`);
+  }, [game.id]);
+
   const leave = useCallback(async () => {
     if (leaving) return;
     setLeaving(true);
-    setMenuOpen(false);
+    setMenu(null);
     try {
       await adapter?.persist();
     } catch {
       // The session cleanup retries on shutdown; never trap the player here.
     }
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-    navigate(`/games/${game.id}`);
-  }, [adapter, game.id, leaving]);
+    toGamePage();
+  }, [adapter, toGamePage, leaving]);
 
   /** Leaving: with a game in progress, first ask how (save and quit, or not). */
   const requestLeave = useCallback(() => {
-    setMenuOpen(false);
+    setMenu(null);
     const prompt = phase === 'running' ? (adapter?.exitPrompt?.() ?? null) : null;
     if (!prompt || prompt.options.length === 0) {
       void leave();
@@ -204,14 +216,52 @@ function GameShell({ gameId }: { gameId: string }) {
   );
 
   useEffect(() => {
-    if (phase === 'exited') navigate(`/games/${game.id}`);
-  }, [phase, game.id]);
+    if (phase === 'exited') toGamePage();
+  }, [phase, toGamePage]);
 
   // Give keyboard focus back to the game after shell UI (menu, toolbar) is used,
   // so the next keystroke goes to the game rather than the last button pressed.
   const focusGame = () => {
     mountRef.current?.querySelector<HTMLElement>('canvas, [tabindex]')?.focus({ preventScroll: true });
   };
+
+  const closeExit = () => {
+    setExitPrompt(null);
+    focusGame();
+  };
+
+  // The browser's Back (and iOS's swipe) does what Back means here: it closes
+  // what is open over the game, then asks before leaving a game in progress.
+  const { answerSheet } = session;
+  const onBack = (): boolean => {
+    if (leaving) return false;
+    if (exitPrompt) {
+      if (!exitBusy) closeExit();
+      return true;
+    }
+    if (menu || logOpen) {
+      setMenu(null);
+      setLogOpen(false);
+      return true;
+    }
+    if (sheet && sheet.cancel !== null) {
+      answerSheet(sheet.id, { type: 'cancel' });
+      return true;
+    }
+    const prompt = adapter?.exitPrompt?.() ?? null;
+    if (!prompt || prompt.options.length === 0) return false;
+    setExitError(null);
+    setExitPrompt(prompt);
+    return true;
+  };
+  const back = useRef(onBack);
+  useEffect(() => {
+    back.current = onBack;
+  });
+  useEffect(() => {
+    if (!running) return;
+    return setNavigationBlocker(() => back.current());
+  }, [running]);
 
   const toggleFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
@@ -231,7 +281,7 @@ function GameShell({ gameId }: { gameId: string }) {
       return true;
     }
     if (command === SHELL_COMMAND.palette) {
-      setMenuOpen(true);
+      setMenu('commands');
       return true;
     }
     if (command === SHELL_COMMAND.keyboard) {
@@ -310,7 +360,7 @@ function GameShell({ gameId }: { gameId: string }) {
         <button
           type="button"
           className="tool-button tool-button--primary"
-          onClick={() => setMenuOpen(true)}
+          onClick={() => setMenu('preferences')}
           aria-haspopup="dialog"
           aria-label="Menu"
         >
@@ -412,18 +462,52 @@ function GameShell({ gameId }: { gameId: string }) {
           </>
         ) : null}
 
-        {phase === 'loading' ? (
+        {interruption === 'crashed' ? (
+          <CrashedView
+            game={game}
+            onContinue={(chosen) => {
+              clearMarker();
+              setInterruption(null);
+              setStart((current) => ({ ...current, settings: chosen }));
+            }}
+            onLeave={() => {
+              clearMarker();
+              leaveTo('/');
+            }}
+          />
+        ) : phase === 'loading' ? (
           <LoadingView
             title={game.title}
             status={session.status}
-            onCancel={() => navigate(`/games/${game.id}`)}
+            note={
+              interruption === 'discarded'
+                ? 'The browser had closed the game while it was in the background.'
+                : undefined
+            }
+            onCancel={toGamePage}
+          />
+        ) : null}
+        {phase === 'elsewhere' || phase === 'moved' ? (
+          <OtherTabView
+            title={game.title}
+            moved={phase === 'moved'}
+            onTakeOver={() => setStart((last) => ({ ...last, attempt: last.attempt + 1, takeOver: true }))}
+            onLeave={toGamePage}
           />
         ) : null}
         {phase === 'error' && session.error ? (
           <ErrorView
             error={session.error}
-            onRetry={() => setAttempt((n) => n + 1)}
-            onExit={() => navigate('/')}
+            onRetry={() => setStart((last) => ({ ...last, attempt: last.attempt + 1, takeOver: false }))}
+            onExit={() => {
+              clearMarker();
+              leaveTo('/');
+            }}
+            onExport={
+              adapter && runtime && adapter.capabilities.saveExport && session.error.wasRunning
+                ? () => exportSaves(game, adapter, runtime)
+                : undefined
+            }
           />
         ) : null}
         {exitPrompt && !leaving ? (
@@ -433,10 +517,7 @@ function GameShell({ gameId }: { gameId: string }) {
             busy={exitBusy}
             error={exitError}
             onChoose={(id) => void chooseExit(id)}
-            onCancel={() => {
-              setExitPrompt(null);
-              focusGame();
-            }}
+            onCancel={closeExit}
           />
         ) : null}
         {leaving ? (
@@ -452,7 +533,7 @@ function GameShell({ gameId }: { gameId: string }) {
           hapticsEnabled={hapticsEnabled}
           onAnswer={session.answerSheet}
           onKey={(input) => adapter.sendInput(input)}
-          onMenu={() => setMenuOpen(true)}
+          onMenu={() => setMenu('preferences')}
           onClosed={focusGame}
         />
       ) : null}
@@ -469,9 +550,9 @@ function GameShell({ gameId }: { gameId: string }) {
       ) : null}
       {running && runtime ? (
         <ShellMenu
-          open={menuOpen}
+          section={menu}
           onClose={() => {
-            setMenuOpen(false);
+            setMenu(null);
             focusGame();
           }}
           onExit={requestLeave}
@@ -479,6 +560,7 @@ function GameShell({ gameId }: { gameId: string }) {
           adapter={adapter}
           runtime={runtime}
           settings={session.settings}
+          onSetting={session.changeSetting}
           palette={session.touchLayout?.palette}
         />
       ) : null}

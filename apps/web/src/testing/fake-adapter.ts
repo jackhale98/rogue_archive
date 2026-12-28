@@ -4,6 +4,7 @@ import {
   type GameEvent,
   type GameHost,
   type GameInput,
+  type GameSettingDescriptor,
   type GameSheet,
   type InitializeOptions,
   type SaveFile,
@@ -32,12 +33,27 @@ export class FakeAdapter implements GameAdapter {
     { id: 'north', label: 'North', shortcut: 'k', category: 'Movement' },
   ];
   readonly touchLayout = { actions: ['inventory', 'rest'], palette: ['inventory', 'rest'] };
-  readonly settings = [SHEET_SETTING];
+  readonly settings: readonly GameSettingDescriptor[] = [
+    SHEET_SETTING,
+    {
+      key: 'display',
+      label: 'Display',
+      default: 'tiles',
+      options: [
+        { value: 'tiles', label: 'Tiles' },
+        { value: 'text', label: 'Text' },
+      ],
+      appliesOn: 'next-launch',
+      lowMemory: 'text',
+    },
+  ];
 
   /** Everything sendInput was given. */
   readonly inputs: GameInput[] = [];
   /** Lifecycle and persistence calls, in order. */
   readonly calls: string[] = [];
+  /** The settings it was started with. */
+  startedWith: Record<string, unknown> = {};
   /** What exitPrompt answers: null for "nothing in progress". */
   inProgress = false;
   saves = new Map<string, SaveFile>();
@@ -46,6 +62,7 @@ export class FakeAdapter implements GameAdapter {
   initialize(host: GameHost, options: InitializeOptions): Promise<void> {
     this.calls.push('initialize');
     this.#host = host;
+    this.startedWith = options.settings;
     const canvas = document.createElement('div');
     canvas.tabIndex = 0;
     canvas.className = 'fake-screen';

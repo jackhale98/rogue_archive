@@ -4,7 +4,7 @@ import type {
   TouchAction,
   TouchControlLayout,
 } from '@rogue-archive/game-api';
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 
 /**
  * Game-agnostic touch controls. The adapter supplies command ids and labels
@@ -16,6 +16,32 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 const REPEAT_DELAY_MS = 380;
 const REPEAT_INTERVAL_MS = 150;
 const LONG_PRESS_MS = 340;
+
+/** Room kept between an open fan and the edges of the screen. */
+const FAN_MARGIN = 8;
+
+/** Moves a fan that would reach past the edge of the screen back onto it. */
+function keepOnScreen(fan: HTMLElement): void {
+  fan.style.translate = '';
+  const origin = fan.offsetParent?.getBoundingClientRect();
+  // The options themselves (they can wrap into a second column outside the
+  // list's own box), where they will be once they have grown into place.
+  const options = [...fan.children] as HTMLElement[];
+  if (!origin || options.length === 0) return;
+  const x0 = origin.left + fan.offsetLeft;
+  const y0 = origin.top + fan.offsetTop;
+  const left = x0 + Math.min(...options.map((option) => option.offsetLeft));
+  const right = x0 + Math.max(...options.map((option) => option.offsetLeft + option.offsetWidth));
+  const top = y0 + Math.min(...options.map((option) => option.offsetTop));
+  const bottom = y0 + Math.max(...options.map((option) => option.offsetTop + option.offsetHeight));
+  // (Not window.innerWidth: on Android that grows with whatever sticks out.)
+  const { clientWidth, clientHeight } = document.documentElement;
+  const shift = (low: number, high: number, size: number) =>
+    low < FAN_MARGIN ? FAN_MARGIN - low : Math.min(0, size - FAN_MARGIN - high);
+  const x = Math.round(shift(left, right, clientWidth));
+  const y = Math.round(shift(top, bottom, clientHeight));
+  if (x !== 0 || y !== 0) fan.style.translate = `${x}px ${y}px`;
+}
 
 type Slot = 'nw' | 'n' | 'ne' | 'w' | 'e' | 'sw' | 's' | 'se';
 /** Clockwise from east, matching Math.atan2 sectors (screen y grows downwards). */
@@ -251,6 +277,12 @@ export function ActionDock({
     return element?.dataset.fanOption ?? null;
   };
 
+  const fanRef = useRef<HTMLUListElement>(null);
+  const fanOwner = fan?.owner;
+  useLayoutEffect(() => {
+    if (fanOwner !== undefined && fanRef.current) keepOnScreen(fanRef.current);
+  }, [fanOwner]);
+
   useEffect(() => {
     if (!fan) return;
     // Tapping anywhere outside an open fan closes it.
@@ -366,7 +398,7 @@ export function ActionDock({
               {alternates.length > 0 ? <span className="dock-button__more" aria-hidden="true" /> : null}
             </button>
             {isOpen ? (
-              <ul className="action-fan" role="menu" aria-label={`${label} options`}>
+              <ul ref={fanRef} className="action-fan" role="menu" aria-label={`${label} options`}>
                 {fan.options.map((option, i) => {
                   const optionCommand = describe(adapter.commands, option);
                   return (
