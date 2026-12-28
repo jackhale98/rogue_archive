@@ -10,7 +10,9 @@
 #    compiler wrappers that call Emscripten, for the headless WebTiles build.
 #    Upstream generates its sources and tile sheets with host tools as usual.
 # 4. Relinks the game objects with port/rogue-archive-platform.cc (which
-#    replaces the WebTiles socket with the Web Worker) for the browser, and
+#    replaces the WebTiles socket with the Web Worker) and
+#    port/rogue-archive-state.cc (what the page reads from the game, and
+#    saving when the page is hidden) for the browser, and
 #    once more for Node (the conformance harness, not deployed).
 # 5. Packs the game data (upstream's install-data layout) and the upstream
 #    WebTiles client into games/dcss/dist with runtime-manifest.json.
@@ -148,6 +150,11 @@ for lib in "${LIBS[@]}"; do
 done
 PLATFORM_OBJ="$WORK/rogue-archive-platform.o"
 em++ -fexceptions -O2 -std=c++17 -c "$GAME_DIR/port/rogue-archive-platform.cc" -o "$PLATFORM_OBJ"
+# The state the page reads (port/rogue-archive-state.cc) uses the game's own
+# headers, so it is compiled with exactly the flags upstream's objects were.
+STATE_OBJ="$WORK/rogue-archive-state.o"
+STATE_FLAGS="$(upstream_make_var STDFLAG) $(upstream_make_var ALL_CFLAGS)"
+(cd "$CRAWL" && eval "em++ -fexceptions $STATE_FLAGS -c \"$GAME_DIR/port/rogue-archive-state.cc\" -o \"$STATE_OBJ\"")
 
 # Game data, laid out by upstream's install-data rule, packed for the browser.
 STAGE="$WORK/stage"
@@ -176,7 +183,7 @@ COMMON_LDFLAGS=(
 # uses it to compare against a native build. Not deployed.
 HARNESS="$WORK/harness-$UPSTREAM_COMMIT"
 rm -rf "$HARNESS" && mkdir -p "$HARNESS"
-em++ "$PLATFORM_OBJ" "${OBJECTS[@]}" "${LINK_LIBS[@]}" "${COMMON_LDFLAGS[@]}" \
+em++ "$PLATFORM_OBJ" "$STATE_OBJ" "${OBJECTS[@]}" "${LINK_LIBS[@]}" "${COMMON_LDFLAGS[@]}" \
   -sENVIRONMENT=node -sEXIT_RUNTIME=1 -sFORCE_FILESYSTEM=1 -lnodefs.js \
   -sEXPORTED_RUNTIME_METHODS=FS,NODEFS \
   --pre-js "$GAME_DIR/tests/conformance/replay-hooks.js" \
@@ -206,7 +213,7 @@ rm -rf "$OUT" && mkdir -p "$OUT"
   --preload "$CACHEGEN/saves/db@/crawl/cache/db" \
   --js-output="$WORK/crawl-data.js" --no-node --export-name=Module > /dev/null)
 
-em++ "$PLATFORM_OBJ" "${OBJECTS[@]}" "${LINK_LIBS[@]}" "${COMMON_LDFLAGS[@]}" \
+em++ "$PLATFORM_OBJ" "$STATE_OBJ" "${OBJECTS[@]}" "${LINK_LIBS[@]}" "${COMMON_LDFLAGS[@]}" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createCrawl \
   -sENVIRONMENT=worker -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
   -sFORCE_FILESYSTEM=1 -lidbfs.js \

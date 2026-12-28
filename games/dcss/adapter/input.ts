@@ -19,7 +19,9 @@ import {
   type TouchAction,
   type TouchControlLayout,
 } from '@rogue-archive/game-api';
+import { hintLabel, isNavigation, keyFor, parseTitle, type KeyHint } from './keyhelp.ts';
 import { plainText } from './messages.ts';
+import type { Prompt } from './prompts.ts';
 import { MenuFlag, NO_MAP_CONTEXT, type MapContext, type MenuInfo, type Underfoot } from './state.ts';
 
 export type KeyInput = Extract<GameInput, { type: 'key' }>;
@@ -699,6 +701,143 @@ export const DCSS_COMMANDS: readonly DcssCommand[] = [
     keys: key('_'),
     category: 'Keys',
   },
+  // Level map (X) and look cursor (x) keys: cmd-keys.h CMD_MAP_*, CMD_TARGET_*.
+  {
+    id: 'cursor-altar',
+    label: 'Next altar',
+    shortLabel: 'Altar',
+    shortcut: '_',
+    keys: key('_'),
+    category: 'Keys',
+  },
+  {
+    id: 'cursor-portal',
+    label: 'Next portal or shop',
+    shortLabel: 'Portal',
+    shortcut: '\\',
+    keys: key('\\'),
+    category: 'Keys',
+  },
+  {
+    id: 'cursor-trap',
+    label: 'Next trap',
+    shortLabel: 'Trap',
+    shortcut: '^',
+    keys: key('^'),
+    category: 'Keys',
+  },
+  {
+    id: 'cursor-item',
+    label: 'Next item',
+    shortLabel: 'Item',
+    shortcut: "'",
+    keys: key("'"),
+    category: 'Keys',
+  },
+  {
+    id: 'cursor-exclusion',
+    label: 'Next travel exclusion',
+    shortLabel: 'Excluded',
+    shortcut: 'E',
+    keys: key('E'),
+    category: 'Keys',
+  },
+  {
+    id: 'cursor-waypoint',
+    label: 'Next waypoint',
+    shortLabel: 'Waypoint',
+    shortcut: 'W',
+    keys: key('W'),
+    category: 'Keys',
+  },
+  {
+    id: 'cursor-you',
+    label: 'Back to you',
+    shortLabel: 'You',
+    shortcut: '@',
+    keys: key('@'),
+    category: 'Keys',
+  },
+  {
+    id: 'exclude',
+    label: 'Travel exclusion: keep away from here',
+    shortLabel: 'Exclude',
+    shortcut: 'e',
+    keys: key('e'),
+    category: 'Keys',
+  },
+  {
+    id: 'exclude-radius',
+    label: 'Change the exclusion’s size',
+    shortLabel: 'Size',
+    shortcut: 'R',
+    keys: key('R'),
+    category: 'Keys',
+  },
+  {
+    id: 'waypoint-add',
+    label: 'Set a waypoint here',
+    shortLabel: 'Set waypoint',
+    shortcut: 'w',
+    keys: key('w'),
+    category: 'Keys',
+  },
+  {
+    id: 'level-previous',
+    label: 'Map of the level above',
+    shortLabel: 'Level ▲',
+    shortcut: '[',
+    keys: key('['),
+    category: 'Keys',
+  },
+  {
+    id: 'level-next',
+    label: 'Map of the level below',
+    shortLabel: 'Level ▼',
+    shortcut: ']',
+    keys: key(']'),
+    category: 'Keys',
+  },
+  {
+    id: 'level-go',
+    label: 'Map of another level',
+    shortLabel: 'Other level',
+    shortcut: 'G',
+    keys: key('G'),
+    category: 'Keys',
+  },
+  {
+    id: 'category-previous',
+    label: 'Previous category',
+    shortLabel: '◀',
+    shortcut: '←',
+    keys: key('ArrowLeft'),
+    category: 'Keys',
+  },
+  {
+    id: 'category-next',
+    label: 'Next category',
+    shortLabel: '▶',
+    shortcut: '→',
+    keys: key('ArrowRight'),
+    category: 'Keys',
+  },
+  {
+    id: 'god-join',
+    label: 'Join this religion',
+    shortLabel: 'Join',
+    shortcut: 'J',
+    keys: key('J'),
+    category: 'Keys',
+  },
+  {
+    id: 'god-pane',
+    label: 'Overview, powers, wrath',
+    shortLabel: 'More ▸',
+    shortcut: '!',
+    keys: key('!'),
+    category: 'Keys',
+  },
   { id: 'always', label: 'Always', shortLabel: 'Always', shortcut: 'A', keys: key('A'), category: 'Keys' },
   { id: 'stat-str', label: 'Strength', shortLabel: 'Str', shortcut: 'S', keys: key('S'), category: 'Keys' },
   {
@@ -773,6 +912,8 @@ export type DcssContext =
   /** A direction (TARGET_DIR). */
   | 'direction'
   | 'level-map'
+  /** The skill menu (a dialog of the shell's: upstream's client has no drawing of it). */
+  | 'skills'
   | 'busy'
   /** After death or quitting: the inventory, then "Goodbye" with the scores. */
   | 'game-over';
@@ -793,6 +934,14 @@ export interface ControlState {
   escape?: boolean;
   /** Whether the character has spells, once known. */
   caster?: boolean | null;
+  /** What the engine says of itself: items to pick up here, what is underfoot, what can be used. */
+  here?: { items?: number; feature?: string; memorise?: boolean; abilities?: boolean };
+  /** The innermost popup: its type, the keys it offers, a god's altar, its question. */
+  popup?: { type: string; keys: readonly KeyHint[]; altar?: boolean; asks?: boolean } | null;
+  /** A one-key prompt's choices, from its own words. */
+  prompt?: Prompt | null;
+  /** The spell to confirm ("Casting: Magic Dart"). */
+  casting?: string | null;
   /** The innermost open menu. */
   menu?: MenuInfo | null;
   /** The stat increase prompt. */
@@ -806,8 +955,36 @@ export interface ControlState {
 /** Types a word, then Enter (`type:quit`): a prompt's confirmation word as one button. */
 export const TYPE = 'type:';
 
-/** A key of the game's own, by name (`key:+`, `key:Tab`): character creation's extra keys. */
+/** A key of the game's own, by name (`key:+`, `key:Tab`, `key:Ctrl-F`), read from its own screens. */
 export const KEY = 'key:';
+
+/** The key a `key:` command presses. */
+export function keySpec(commandId: string): KeySpec | null {
+  const found = keyFor(commandId.slice(KEY.length)) ?? { key: commandId.slice(KEY.length) };
+  return found.ctrl ? ctrl(found.key) : key(found.key);
+}
+
+const MAX_LABEL = 22;
+const clip = (label: string) =>
+  label.length > MAX_LABEL ? `${label.slice(0, MAX_LABEL - 1).trimEnd()}…` : label;
+const isEnter = (hint: KeyHint) => hint.key.toLowerCase() === 'enter';
+
+/** Keys of the menus' help with a command of their own here. */
+const HINTED: Record<string, string> = {
+  '!': 'menu-mode',
+  '?': 'describe-selected',
+  tab: 'equip-toggle',
+};
+
+/** The keys a screen's own help names, as buttons (without moving about and closing). */
+function hinted(hints: readonly KeyHint[]): TouchAction[] {
+  return hints
+    .filter((hint) => !isNavigation(hint) && !isEnter(hint))
+    .map((hint) => ({
+      command: HINTED[hint.key.toLowerCase()] ?? `${KEY}${hint.key}`,
+      label: clip(hintLabel(hint)),
+    }));
+}
 
 const a = (command: string, extra: Omit<TouchAction, 'command'> = {}): TouchAction => ({ command, ...extra });
 
@@ -829,7 +1006,7 @@ export function quiverLabel(desc: string | undefined): string | null {
 }
 
 /** The stairs button: what `<`/`>` would do here (main.cc _can_take_stairs), else Travel. */
-function stairsAction(underfoot: Underfoot | null, escape: boolean): TouchAction {
+function stairsAction(underfoot: Underfoot | null, escape: boolean, feature?: string): TouchAction {
   const fan = ['downstairs', 'upstairs', 'travel', 'map', 'search'];
   const make = (command: string, label: string, primary: boolean): TouchAction =>
     a(command, {
@@ -837,6 +1014,9 @@ function stairsAction(underfoot: Underfoot | null, escape: boolean): TouchAction
       alternates: fan.filter((id) => id !== command),
       ...(primary || escape ? { emphasis: 'primary' as const } : {}),
     });
+  // The way out of the dungeon only ends the game, until you have the Orb.
+  if (feature === 'exit_dungeon')
+    return escape ? make('upstairs', 'Leave <', true) : make('travel', 'Travel', false);
   switch (underfoot) {
     case 'down':
     case 'branch':
@@ -869,11 +1049,18 @@ function mapControls(state: ControlState): TouchControlLayout {
     : state.attack
       ? a('attack', { label: 'Attack ⌃', active: true })
       : null;
-  // Non-casters (once the game has said so) lead with abilities.
-  const magic =
-    state.caster === false
-      ? a('abilities', { alternates: ['cast', ...MAGIC_FAN] })
-      : a('cast', { alternates: ['abilities', ...MAGIC_FAN] });
+  // Non-casters lead with learning a spell when they have found one they can,
+  // else their abilities, else what they can evoke.
+  const others = (id: string) => ['abilities', 'cast', ...MAGIC_FAN].filter((other) => other !== id);
+  const magicId =
+    state.caster !== false
+      ? 'cast'
+      : state.here?.memorise
+        ? 'memorise'
+        : state.here?.abilities === false
+          ? 'evoke'
+          : 'abilities';
+  const magic = a(magicId, { alternates: others(magicId) });
   const look = a('look', { alternates: LOOK_FAN });
   const more = a(SHELL_COMMAND.palette, { label: 'More' });
 
@@ -897,14 +1084,22 @@ function mapControls(state: ControlState): TouchControlLayout {
       alternates: ['read', 'evoke', 'inventory', 'equip', 'unequip', 'pickup'],
     });
     const stairsHere =
-      map.underfoot === 'down' ||
-      map.underfoot === 'up' ||
-      map.underfoot === 'branch' ||
-      map.underfoot === 'exit';
+      (map.underfoot === 'down' ||
+        map.underfoot === 'up' ||
+        map.underfoot === 'branch' ||
+        map.underfoot === 'exit') &&
+      (state.here?.feature !== 'exit_dungeon' || !!state.escape);
     const actions: TouchAction[] = !perilous
       ? [fight, fire, magic, quaff, look, more]
       : stairsHere
-        ? [{ ...stairsAction(map.underfoot, true), emphasis: 'primary' }, quaff, fight, fire, magic, more]
+        ? [
+            { ...stairsAction(map.underfoot, true, state.here?.feature), emphasis: 'primary' },
+            quaff,
+            fight,
+            fire,
+            magic,
+            more,
+          ]
         : [quaff, fight, fire, magic, look, more];
     return { directionPad: PAD, actions: latch ? [latch, ...actions] : actions, palette: PALETTE };
   }
@@ -915,19 +1110,25 @@ function mapControls(state: ControlState): TouchControlLayout {
     (wounded
       ? a('rest', { emphasis: 'primary', alternates: ['explore', ...fan] })
       : a('explore', { alternates: ['rest', ...fan] }));
-  const stairs = stairsAction(map.underfoot, !!state.escape);
+  const stairs = stairsAction(map.underfoot, !!state.escape, state.here?.feature);
+  // Things here to pick up (what autopickup leaves).
+  const pickup = state.here?.items
+    ? [a('pickup', { alternates: ['inspect-floor', 'autopickup', 'drop'] })]
+    : [];
   const pack = a('inventory', {
     alternates: ['pickup', 'equip', 'unequip', 'quaff', 'read', 'drop', 'inspect-floor'],
   });
   return {
     directionPad: PAD,
     // With the Orb, or with Zot approaching, leaving the level comes first.
-    actions: state.escape ? [stairs, lead, magic, pack, look, more] : [lead, stairs, magic, pack, look, more],
+    actions: state.escape
+      ? [stairs, lead, magic, pack, look, more]
+      : [lead, ...pickup, stairs, magic, pack, look, more],
     palette: PALETTE,
   };
 }
 
-/** Menus, by the tag DCSS gives them. */
+/** Menus: the keys their own help names, and paging. */
 function menuControls(menu: MenuInfo | null | undefined): TouchControlLayout {
   const close = a('cancel', { label: 'Close' });
   const type = a(SHELL_COMMAND.keyboard, { label: 'Type' });
@@ -946,55 +1147,121 @@ function menuControls(menu: MenuInfo | null | undefined): TouchControlLayout {
       palette: PALETTE,
     };
   }
-  // Multi-select menus (pick up, drop): select items, then accept.
-  if (menu && (menu.tag === 'pickup' || menu.flags & MenuFlag.MULTISELECT)) {
+  const keys = menu ? [...parseTitle(menu.title).keys, ...menu.keys] : [];
+  const enter = keys.find((hint) => isEnter(hint) && hint.label);
+  const many = !!menu && (menu.tag === 'pickup' || !!(menu.flags & MenuFlag.MULTISELECT));
+  const confirm = a('confirm', {
+    label: enter ? clip(enter.label) : many ? 'Accept' : 'Select',
+    emphasis: 'primary',
+  });
+  const hints = hinted(keys).slice(0, 4);
+  // The pack and the drop list show one kind of item at a time.
+  const categories = menu?.categories
+    ? [a('category-previous', { label: '◀ Category' }), a('category-next', { label: 'Category ▶' })]
+    : [];
+  const page = a('page-down', { alternates: ['page-up', 'line-down', 'line-up'] });
+  // Lists to act on (pick up, drop, quaff, read, equip...): the choice nearest the thumb.
+  if (many || menu?.tag === 'use_item') {
     return {
       actions: [
-        a('confirm', { label: 'Accept', emphasis: 'primary' }),
-        a('select-all'),
-        a('page-down', { alternates: ['page-up', 'line-down', 'line-up'] }),
+        confirm,
+        ...(many ? [a('select-all')] : []),
+        ...categories.slice().reverse(),
+        ...hints,
+        page,
         close,
         type,
       ],
-      palette: PALETTE,
-    };
-  }
-  // Item menus (quaff, read, equip...): describe the selected item, and the
-  // modes their key help offers, labelled with the mode each switches to.
-  if (menu?.tag === 'use_item') {
-    const keys = menu.keys;
-    const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-    const actions: TouchAction[] = [a('confirm', { label: 'Select', emphasis: 'primary' })];
-    if (keys?.describe) actions.push(a('describe-selected'));
-    if (keys?.nextMode) actions.push(a('menu-mode', { label: `→ ${capitalise(keys.nextMode)}` }));
-    if (keys?.nextEquip) actions.push(a('equip-toggle', { label: `→ ${capitalise(keys.nextEquip)}` }));
-    actions.push(a('page-down', { alternates: ['page-up', 'line-down', 'line-up'] }), close, type);
-    return { actions, palette: PALETTE };
-  }
-  // Spells and abilities: "!" switches between using and describing.
-  if (menu?.tag === 'spell' || menu?.tag === 'ability') {
-    return {
-      actions: [
-        type,
-        a('confirm', { label: 'Select', emphasis: 'primary' }),
-        a('menu-mode'),
-        a('page-up', { alternates: ['line-up'] }),
-        a('page-down', { alternates: ['line-down'] }),
-        close,
-      ],
-      reading: true,
       palette: PALETTE,
     };
   }
   return {
     actions: [
+      ...categories,
+      ...hints,
       type,
-      a('confirm', { label: 'Select', emphasis: 'primary' }),
-      a('page-up', { alternates: ['line-up'] }),
-      a('page-down', { alternates: ['line-down'] }),
+      confirm,
+      ...(hints.length + categories.length > 1
+        ? [page]
+        : [a('page-up', { alternates: ['line-up'] }), a('page-down', { alternates: ['line-down'] })]),
       close,
     ],
     reading: true,
+    palette: PALETTE,
+  };
+}
+
+/** Descriptions, god screens and pages of text: what they say can be done, and paging. */
+function popupControls(popup: ControlState['popup']): TouchControlLayout {
+  const close = a('cancel', { label: 'Close' });
+  if (popup?.asks)
+    return {
+      actions: [a('yes', { emphasis: 'primary' }), a('no'), a('cancel', { label: 'Cancel' })],
+      palette: PALETTE,
+    };
+  const actions = hinted(popup?.keys ?? []);
+  if (popup?.type === 'describe-god') {
+    if (popup.altar) actions.push(a('god-join', { emphasis: 'primary' }));
+    actions.push(a('god-pane'));
+  }
+  return {
+    actions: actions.length
+      ? [...actions.slice(0, 8), a('page-down', { alternates: ['page-up', 'line-down', 'line-up'] }), close]
+      : [
+          a(SHELL_COMMAND.keyboard, { label: 'Type' }),
+          a('confirm', { label: 'Select', emphasis: 'primary' }),
+          a('page-up', { alternates: ['line-up'] }),
+          a('page-down', { alternates: ['line-down'] }),
+          close,
+        ],
+    reading: true,
+    palette: PALETTE,
+  };
+}
+
+/** One-key prompts: the keys their own words name. */
+function promptControls(state: ControlState): TouchControlLayout {
+  const cancel = a('cancel', { label: 'Cancel' });
+  const type = a(SHELL_COMMAND.keyboard, { label: 'Type' });
+  if (state.casting)
+    return {
+      actions: [
+        a('confirm', { label: clip(`Cast ${state.casting}`), emphasis: 'primary' }),
+        a('list', { label: 'Other spell' }),
+        cancel,
+      ],
+      palette: PALETTE,
+    };
+  const prompt = state.prompt;
+  if (prompt?.quantity)
+    return {
+      actions: [
+        ...(prompt.quantity.all ? [a('confirm', { label: 'All', emphasis: 'primary' })] : []),
+        type,
+        cancel,
+      ],
+      palette: PALETTE,
+    };
+  if (prompt?.choices.length)
+    return {
+      actions: [
+        ...prompt.choices
+          .slice(0, 8)
+          .map((choice) => a(`${KEY}${choice.key}`, { label: clip(choice.label) })),
+        ...(prompt.choices.length > 8 ? [type] : []),
+        cancel,
+      ],
+      reading: true,
+      palette: PALETTE,
+    };
+  // "Quaff which item?" and similar: the choices are a key away, or typed.
+  return {
+    actions: [
+      a('list', { label: 'Choices', emphasis: 'primary' }),
+      type,
+      a('confirm', { label: 'OK' }),
+      cancel,
+    ],
     palette: PALETTE,
   };
 }
@@ -1063,16 +1330,7 @@ export function controlsFor(context: DcssContext, state: ControlState): TouchCon
           palette: PALETTE,
         };
       }
-      // "Quaff which item?" and similar: the choices are a key away, or typed.
-      return {
-        actions: [
-          a('list', { label: 'Choices', emphasis: 'primary' }),
-          a(SHELL_COMMAND.keyboard, { label: 'Type' }),
-          a('confirm', { label: 'OK' }),
-          a('cancel', { label: 'Cancel' }),
-        ],
-        palette: PALETTE,
-      };
+      return promptControls(state);
     case 'text':
       // "Are you sure you want to abandon this character? (Confirm with "quit".)": the word as a button.
       if (state.confirmWord)
@@ -1106,17 +1364,10 @@ export function controlsFor(context: DcssContext, state: ControlState): TouchCon
     case 'menu':
       return menuControls(state.menu);
     case 'popup':
-      return {
-        actions: [
-          a(SHELL_COMMAND.keyboard, { label: 'Type' }),
-          a('confirm', { label: 'Select', emphasis: 'primary' }),
-          a('page-up', { alternates: ['line-up'] }),
-          a('page-down', { alternates: ['line-down'] }),
-          a('cancel', { label: 'Close' }),
-        ],
-        reading: true,
-        palette: PALETTE,
-      };
+      return popupControls(state.popup);
+    case 'skills':
+      // Its dialog has its own buttons (sheets.ts).
+      return { actions: [a('cancel', { label: 'Close' })], palette: PALETTE };
     case 'aim':
       return {
         directionPad: PAD,
@@ -1132,9 +1383,13 @@ export function controlsFor(context: DcssContext, state: ControlState): TouchCon
       return {
         directionPad: PAD,
         actions: [
-          a('confirm', { label: 'Select', emphasis: 'primary', alternates: ['target-here'] }),
-          a('next-target', { alternates: ['previous-target'] }),
+          a('confirm', { label: 'Select', emphasis: 'primary', alternates: ['target-here', 'exclude'] }),
+          a('next-target', { alternates: ['previous-target', 'cursor-item'] }),
           a('describe-target', { label: 'Info' }),
+          a('downstairs', {
+            label: 'Stairs',
+            alternates: ['upstairs', 'cursor-altar', 'cursor-portal', 'cursor-trap'],
+          }),
           a('cancel', { label: 'Cancel' }),
         ],
         palette: PALETTE,
@@ -1146,7 +1401,23 @@ export function controlsFor(context: DcssContext, state: ControlState): TouchCon
         directionPad: PAD,
         actions: [
           a('confirm', { label: 'Travel', emphasis: 'primary' }),
-          a('downstairs', { label: '>', alternates: ['upstairs'] }),
+          a('downstairs', {
+            label: 'Stairs >',
+            alternates: [
+              'upstairs',
+              'cursor-altar',
+              'cursor-portal',
+              'cursor-trap',
+              'cursor-item',
+              'cursor-you',
+            ],
+          }),
+          a('level-next', { alternates: ['level-previous', 'level-go'] }),
+          a('describe-target', {
+            label: 'Info',
+            alternates: ['annotate', 'waypoint-add', 'cursor-waypoint'],
+          }),
+          a('exclude', { alternates: ['exclude-radius', 'cursor-exclusion'] }),
           a('cancel', { label: 'Close' }),
         ],
         palette: PALETTE,

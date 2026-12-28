@@ -7,7 +7,9 @@
  * controls can offer the right actions.
  */
 import type { DcssContext } from './input.ts';
+import { parseActions, parseKeyHelp, type KeyHint } from './keyhelp.ts';
 import { plainText } from './messages.ts';
+import { readPrompt, type Prompt } from './prompts.ts';
 
 /** upstream enums.js mouse_mode (input_mode messages). */
 export const InputMode = {
@@ -55,49 +57,100 @@ export interface PlayerState {
 /** upstream menu.h MenuFlag (enums.js menu_flag). */
 export const MenuFlag = { MULTISELECT: 0x0004 } as const;
 
-/** An open menu (the "menu" message): its tag, flags and what the dock needs to know. */
+/** One line of a menu (menu.cc webtiles_write_item). */
+export interface MenuItem {
+  /** A formatted string, laid out in columns for a fixed-width font. */
+  text: string;
+  hotkeys?: number[];
+  /** 0 title, 1 heading, 2 something to choose. */
+  level?: number;
+  colour?: number;
+  q?: number;
+}
+
+/** An open menu (the "menu" message, kept up to date): what it says of itself. */
 export interface MenuInfo {
+  /** New for each menu opened. */
+  id: number;
   tag: string;
   flags: number;
+  title: string;
+  items: MenuItem[];
+  /** Its key help line, as DCSS writes it (a formatted string). */
+  more: string;
+  /** The keys the key help offers. */
+  keys: KeyHint[];
+  /** The line Enter would take, or -1. */
+  hovered: number;
   /** A yes/no menu that offers "Always" (prompt.cc yesno() with ask_always). */
   always: boolean;
-  /** The keys the menu's key help lists (item menus: describe, modes). */
-  keys?: MenuKeyHelp;
+  /** A yes/no menu that has refused Escape: "[Y]es or [N]o only, please." */
+  insists: boolean;
+  /** It shows one category at a time, and Left and Right change it (invent.cc MF_PAGED_INVENTORY). */
+  categories: boolean;
 }
 
-/**
- * What an item menu's key help (its "more" line, item-use.cc
- * UseItemMenu::get_keyhelp) offers: "[?] describe selected", "[!] equip|wield|wear"
- * (the current mode in white) and "[tab] equip|unequip".
- */
-export interface MenuKeyHelp {
-  describe: boolean;
-  /** The mode `!` switches to, or null. */
-  nextMode: string | null;
-  /** The mode Tab switches to (equip or unequip), or null. */
-  nextEquip: string | null;
+/** A text field (init_input: cio.cc line_reader), or a popup that is one (message.cc msgwin_get_line). */
+export interface TextInput {
+  id: number;
+  tag: string;
+  prompt: string;
+  prefill: string;
+  maxlen: number;
+  popup: boolean;
 }
 
-/** The modes listed after a key in the key help, and the one after the current (white) one. */
-function nextListed(more: string, key: string): string | null {
-  const tag = '(?:<[a-z]+>)*';
-  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = new RegExp(`\\[${tag}${escaped}${tag}\\]\\s*(.*?)(?=\\s{2,}|\\n|$)`, 'i').exec(more);
-  if (!match) return null;
-  const modes = match[1]!.split('|');
-  if (modes.length < 2) return null;
-  const current = modes.findIndex((mode) => /<white>/i.test(mode));
-  const next = modes[(current + 1) % modes.length]!;
-  return plainText(next).trim() || null;
+/** What the engine says of itself each time it waits (port/rogue-archive-state.cc). */
+export interface EngineState {
+  /** It waits for a command: the turn is over, and the game can be saved. */
+  command: boolean;
+  /** Things underfoot that can be picked up, and the name of a single one. */
+  items?: number;
+  item?: string;
+  /** What is underfoot, by DCSS's name for it ("exit_dungeon"). */
+  feature?: string;
+  /** Spells memorised; whether another can be; whether there is any ability to use. */
+  spells?: number;
+  memorise?: boolean;
+  abilities?: boolean;
+  /** False while no skill is being trained (DCSS insists on one). */
+  training?: boolean;
+  skills?: SkillMenuState;
 }
 
-export function menuKeyHelp(more: unknown): MenuKeyHelp {
-  const text = typeof more === 'string' ? more : '';
-  return {
-    describe: /\[(?:<[a-z]+>)*\?(?:<[a-z]+>)*\]\s*describe/i.test(text),
-    nextMode: nextListed(text, '!'),
-    nextEquip: nextListed(text, 'tab'),
-  };
+/** The open skill menu, as skill-menu.cc holds it. */
+export interface SkillMenuState {
+  title: string;
+  help: string;
+  /** What the third column shows ("Train", "Cost", "Target"). */
+  column?: string;
+  /** Spending a potion of experience, or a miscast's... (SKMF_EXPERIENCE). */
+  experience: boolean;
+  /** A skill chosen now is described, or given a target. */
+  describing: boolean;
+  targeting: boolean;
+  /** Its three buttons' texts ("[=] set a skill target"), empty when off. */
+  describe: string;
+  target: string;
+  clear: string;
+  training: boolean;
+  switches: { id: string; key: number; choices: string[]; current: string }[];
+  skills: SkillRow[];
+}
+
+export interface SkillRow {
+  name: string;
+  /** Its letter; 0 when it cannot be chosen (mastered). */
+  key: number;
+  level: string;
+  value: string;
+  aptitude: string;
+  /** 0 not trained, 1 trained, 2 focused. */
+  train: number;
+  trainable: boolean;
+  mastered: boolean;
+  /** 1 raised by something temporary, -1 lowered. */
+  change: number;
 }
 
 /** What the player stands on, when it is something to use with `<` or `>`. */
@@ -139,6 +192,11 @@ const STAT_PROMPT = /Increase \(S\)trength, \(I\)ntelligence, or \(D\)exterity\?
 const CONFIRM_WORD = /\(Confirm with "([^"]+)"\.\)\s*$/;
 /** Casting or listing spells with none memorised (MSG_NO_SPELLS). */
 const NO_SPELLS = "You don't know any spells.";
+/** "Casting: Magic Dart (safe)", asked again with "Confirm with . or Enter" (spl-cast.cc). */
+const CASTING = /^Casting: (.+?)(?: \([^()]*\))?$/;
+const CONFIRM_CAST = /^Confirm with \. or Enter/;
+/** Left and Right change what a menu shows. */
+const CATEGORIES = /Left\/Right to switch category/;
 
 export interface WebTilesMessage {
   msg: string;
@@ -192,6 +250,8 @@ export class GameTracker {
   layer = '';
   /** Open popups (ui-push), by type, innermost last. */
   popups: string[] = [];
+  /** What each says of itself (ui-push), with its later changes (ui-state). */
+  #popupData: Record<string, unknown>[] = [];
   /**
    * Character creation's extra keys (the popup's "sub-items": Recommended,
    * Random, list aptitudes...), as buttons: label and key.
@@ -199,8 +259,22 @@ export class GameTracker {
   startKeys: { label: string; key: string }[] = [];
   /** Open menus (menu / close_menu), innermost last. */
   menuStack: MenuInfo[] = [];
-  /** A text field the game asked for (init_input / close_input). */
-  textInput = false;
+  /** The text field the game asked for (init_input / close_input). */
+  input: TextInput | null = null;
+  /** What the engine says of itself, from the last time it waited. */
+  engine: EngineState | null = null;
+  /** The engine waits for the player's next key (and has had every one sent to it). */
+  waiting = false;
+  /** What it printed since the last key: a one-key prompt writes its keys there. */
+  #printed: string[] = [];
+  /** The prompt those lines make, kept while it waits for a better answer. */
+  prompt: Prompt | null = null;
+  /** Counts menus and fields, so that a sheet knows a new one. */
+  #opened = 0;
+  /** The last answer was Escape. */
+  #escaped = false;
+  /** Counts the player's answers, so that a question's sheet knows a new one. */
+  asked = 0;
   more = false;
   /** Whether a character exists (the game has drawn the map at least once). */
   inGame = false;
@@ -221,7 +295,46 @@ export class GameTracker {
    * once the spell menu has opened, false once it said "You don't know any
    * spells."; null until then.
    */
-  caster: boolean | null = null;
+  #caster: boolean | null = null;
+
+  /** The same, counted by the engine itself where it says so. */
+  get caster(): boolean | null {
+    return this.engine?.spells === undefined ? this.#caster : this.engine.spells > 0;
+  }
+
+  /** A text field is open. */
+  get textInput(): boolean {
+    return this.input !== null;
+  }
+
+  /** The innermost popup's own data ("actions", "prompt", "is_altar"...). */
+  get popup(): Record<string, unknown> | null {
+    return this.#popupData[this.#popupData.length - 1] ?? null;
+  }
+
+  /** The keys a description offers: "(w)ield, (d)rop, or (=)adjust." */
+  get popupActions(): KeyHint[] {
+    return parseActions(this.popup?.actions);
+  }
+
+  /** The open skill menu, once the engine has said what is in it. */
+  get skills(): SkillMenuState | null {
+    return this.menu?.tag === 'skills' ? (this.engine?.skills ?? null) : null;
+  }
+
+  /** The spell `z` asks about again ("Casting: Magic Dart ... Confirm"), while it does. */
+  get casting(): string | null {
+    if (this.inputMode !== InputMode.PROMPT && !this.#keyWait) return null;
+    const lines = this.#printed;
+    if (!lines.some((line) => CONFIRM_CAST.test(line))) return null;
+    const line = lines.find((text) => CASTING.test(text));
+    return line ? CASTING.exec(line)![1]!.trim() : null;
+  }
+
+  /** A key is read outside every mode the game announces (getchm, getch_ck). */
+  get #keyWait(): boolean {
+    return this.waiting && this.inGame && this.inputMode === InputMode.NORMAL && !this.engine?.command;
+  }
 
   /** Tags of the open menus, innermost last. */
   get menus(): string[] {
@@ -256,15 +369,41 @@ export class GameTracker {
     this.uiState = UiState.NORMAL;
     this.layer = '';
     this.popups = [];
+    this.#popupData = [];
     this.startKeys = [];
     this.menuStack = [];
-    this.textInput = false;
+    this.input = null;
+    this.engine = null;
+    this.waiting = false;
+    this.#printed = [];
+    this.prompt = null;
     this.more = false;
     this.inGame = false;
     this.gameOver = false;
     this.confirmWord = null;
     this.#statAsked = false;
-    this.caster = null;
+    this.#caster = null;
+  }
+
+  /** The player answered: what the game prints from here on is new. */
+  sent(escape = false): void {
+    this.waiting = false;
+    this.#escaped = escape;
+    this.asked++;
+    this.#printed = [];
+  }
+
+  /** The engine waits, and says what of itself the page cannot see otherwise. */
+  engineWaits(state: EngineState): void {
+    this.engine = state;
+    this.waiting = true;
+    const prompt = readPrompt(this.#printed);
+    // (An answer it does not take, "Huh?", leaves the same choices.)
+    if (prompt) this.prompt = prompt;
+    else if (state.command || this.context() !== 'prompt') this.prompt = null;
+    // Some have no way out (Nemelex's triple draw, a stat to raise): Escape leaves them open.
+    if (this.prompt && this.#escaped && !state.command && this.context() === 'prompt')
+      this.prompt = { ...this.prompt, insists: true };
   }
 
   /** Applies one message; returns true if anything the shell shows may have changed. */
@@ -279,6 +418,7 @@ export class GameTracker {
         // answered once the game leaves it.
         if (this.inputMode === InputMode.PROMPT && mode !== InputMode.PROMPT) this.#statAsked = false;
         this.inputMode = mode;
+        if (mode === InputMode.COMMAND) this.prompt = null;
         return true;
       }
       case 'ui_state':
@@ -295,28 +435,59 @@ export class GameTracker {
         return false;
       case 'ui-push':
         this.popups.push(String(message.type ?? 'popup'));
+        this.#popupData.push({ ...message });
         if (message.type === 'newgame-choice') this.startKeys = newgameKeys(message);
         return true;
+      case 'ui-state': {
+        const popup = this.popup;
+        if (!popup) return false;
+        Object.assign(popup, message);
+        return true;
+      }
       case 'ui-pop':
         this.popups.pop();
+        this.#popupData.pop();
         this.confirmWord = null;
         return true;
       case 'dump':
         this.gameOver = true;
         return true;
       case 'menu': {
-        const menu = menuInfo(message);
+        const menu = describeMenu({
+          id: ++this.#opened,
+          tag: String(message.tag ?? 'menu'),
+          flags: Number(message.flags ?? 0),
+          title: titleOf(message) ?? '',
+          items: itemsOf(message),
+          more: typeof message.more === 'string' ? message.more : '',
+          hovered: Number(message.last_hovered ?? -1),
+        });
         // "replace" swaps the innermost menu (upstream menu.js open_menu).
         if (message.replace) this.menuStack.pop();
         this.menuStack.push(menu);
-        if (menu.tag === 'spell') this.caster = true;
+        if (menu.tag === 'spell') this.#caster = true;
         return true;
       }
-      case 'update_menu': {
-        // A mode switch in an item menu rewrites its key help.
+      // Changes to the innermost one: its title, key help (a mode switched), items.
+      case 'update_menu':
+      case 'update_menu_items':
+      case 'menu_scroll': {
         const top = this.menuStack[this.menuStack.length - 1];
-        if (!top || typeof message.more !== 'string') return false;
-        this.menuStack[this.menuStack.length - 1] = { ...top, keys: menuKeyHelp(message.more) };
+        if (!top) return false;
+        const items = [...top.items];
+        if (typeof message.total_items === 'number')
+          items.length = Math.min(items.length, message.total_items);
+        if (Array.isArray(message.items)) {
+          const start = Number(message.chunk_start ?? 0);
+          itemsOf(message).forEach((item, i) => (items[start + i] = item));
+        }
+        this.menuStack[this.menuStack.length - 1] = describeMenu({
+          ...top,
+          items,
+          title: titleOf(message) ?? top.title,
+          more: typeof message.more === 'string' ? message.more : top.more,
+          hovered: Number(message.last_hovered ?? top.hovered),
+        });
         return true;
       }
       case 'close_menu':
@@ -326,10 +497,17 @@ export class GameTracker {
         this.menuStack = [];
         return true;
       case 'init_input':
-        this.textInput = true;
+        this.input = {
+          id: ++this.#opened,
+          tag: String(message.tag ?? ''),
+          prompt: plainText(String(message.prompt ?? '')).trim(),
+          prefill: String(message.prefill ?? '').trim(),
+          maxlen: Number(message.maxlen ?? 0),
+          popup: false,
+        };
         return true;
       case 'close_input':
-        this.textInput = false;
+        this.input = null;
         this.confirmWord = null;
         return true;
       case 'msgs': {
@@ -338,6 +516,7 @@ export class GameTracker {
         for (const entry of messages) {
           if (typeof entry?.text !== 'string') continue;
           const text = plainText(entry.text);
+          this.#printed.push(...text.split('\n'));
           if (STAT_PROMPT.test(text)) this.#statAsked = changed = true;
           const confirm = CONFIRM_WORD.exec(text);
           if (confirm) {
@@ -345,7 +524,7 @@ export class GameTracker {
             changed = true;
           }
           if (text.includes(NO_SPELLS)) {
-            this.caster = false;
+            this.#caster = false;
             changed = true;
           }
         }
@@ -360,6 +539,16 @@ export class GameTracker {
     }
   }
 
+  /** The last line printed that asks something: a text field's question ("Search for what?"). */
+  get question(): string {
+    return (
+      [...this.#printed]
+        .reverse()
+        .find((line) => line.trim())
+        ?.trim() ?? ''
+    );
+  }
+
   context(): DcssContext {
     const top = this.popups[this.popups.length - 1];
     // The end of a game: the inventory (a menu), then "Goodbye" (a popup).
@@ -369,9 +558,12 @@ export class GameTracker {
     if (top === 'newgame-random-combo') return 'yesno';
     if (top === 'msgwin-get-line') return 'text';
     if (top) return 'popup';
+    // The skill menu, which upstream does not draw here (port/rogue-archive-state.cc).
+    if (this.menu?.tag === 'skills') return this.textInput ? 'text' : 'skills';
     // Yes/no questions are small menus tagged "prompt" (prompt.cc yesno()).
     if (this.menu?.tag === 'prompt') return 'yesno';
-    if (this.menu) return 'menu';
+    // A shop or an acquirement asks in its own key help line ("Purchase items for 120 gold? (y/N)").
+    if (this.menu) return this.inputMode === InputMode.YESNO ? 'yesno' : 'menu';
     if (this.textInput) return 'text';
     switch (this.inputMode) {
       case InputMode.MORE:
@@ -396,17 +588,35 @@ export class GameTracker {
     if (this.layer === 'crt' || this.uiState === UiState.CRT) return this.inGame ? 'popup' : 'start';
     if (!this.inGame) return 'loading';
     if (this.inputMode === InputMode.COMMAND) return 'map';
-    return 'busy';
+    return this.#keyWait ? 'prompt' : 'busy';
   }
 }
 
-function menuInfo(message: WebTilesMessage): MenuInfo {
-  const items = Array.isArray(message.items) ? (message.items as { hotkeys?: unknown }[]) : [];
+function titleOf(message: WebTilesMessage): string | null {
+  const title = message.title as { text?: unknown } | undefined;
+  return typeof title?.text === 'string' ? title.text : null;
+}
+
+function itemsOf(message: WebTilesMessage): MenuItem[] {
+  if (!Array.isArray(message.items)) return [];
+  return (message.items as Partial<MenuItem>[]).map((item) => ({ ...item, text: String(item?.text ?? '') }));
+}
+
+type RawMenu = Pick<MenuInfo, 'id' | 'tag' | 'flags' | 'title' | 'items' | 'more' | 'hovered'>;
+
+function describeMenu(menu: RawMenu): MenuInfo {
   return {
-    tag: String(message.tag ?? 'menu'),
-    flags: Number(message.flags ?? 0),
+    id: menu.id,
+    tag: menu.tag,
+    flags: menu.flags,
+    title: menu.title,
+    items: menu.items,
+    more: menu.more,
+    hovered: menu.hovered,
+    keys: parseKeyHelp(menu.more),
     // Its first hotkey is the item's key (menu.cc webtiles_write_item).
-    always: items.some((item) => Array.isArray(item?.hotkeys) && item.hotkeys[0] === 'A'.charCodeAt(0)),
-    keys: menuKeyHelp(message.more),
+    always: menu.items.some((item) => item.hotkeys?.[0] === 'A'.charCodeAt(0)),
+    insists: /\bonly, please\./.test(plainText(menu.more)),
+    categories: CATEGORIES.test(plainText(menu.title)),
   };
 }

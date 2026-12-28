@@ -3,6 +3,15 @@
  * Rogue Archive adjustments to upstream's WebTiles client styles. The client
  * fills the frame; the shell draws its own controls around it.
  */
+/* The shell's colours (apps/web/src/styles/tokens.css, dark: games always play
+   in it): this page is a document of its own, so it has its own copy. */
+:root {
+  --ink-0: #08090a;
+  --surface: #15181a;
+  --line: #2c3236;
+  --line-strong: #5d6670;
+}
+
 html,
 body {
   margin: 0;
@@ -45,12 +54,14 @@ textarea {
    status band, a message line and the controls, and the stats panel opens
    as a drawer. ---- */
 
+/* (Upstream's client shows and hides the column itself, with inline styles:
+   after the level map it would come back over the map.) */
 html.compact #right_column {
-  display: none;
+  display: none !important;
 }
 
 html.compact.drawer #right_column {
-  display: block;
+  display: block !important;
   position: fixed;
   z-index: 50;
   top: 8px;
@@ -61,9 +72,8 @@ html.compact.drawer #right_column {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 10px 12px;
-  border: 1px solid rgba(224, 170, 74, 0.35);
-  border-radius: 14px;
-  background: rgba(10, 9, 7, 0.97);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
 }
 
@@ -71,7 +81,7 @@ html.compact.drawer #right_column {
    band). The stats column becomes an invisible full-frame backdrop that only
    shows the minimap; tapping the backdrop closes it. */
 html.compact.minimap-open #right_column {
-  display: flex;
+  display: flex !important;
   visibility: hidden;
   position: fixed;
   z-index: 60;
@@ -93,9 +103,8 @@ html.compact.minimap-open #minimap_block {
   visibility: visible;
   position: relative;
   padding: 6px;
-  border: 1px solid rgba(224, 170, 74, 0.45);
-  border-radius: 12px;
-  background: #050403;
+  border: 1px solid var(--line-strong);
+  background: var(--ink-0);
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
 }
 
@@ -215,10 +224,17 @@ html.compact .newgame-choice .descriptions {
   overflow-y: auto;
   margin-top: 8px;
   padding: 8px 10px;
-  border-top: 1px solid rgb(224 170 74 / 0.6);
-  background: #0b0a08;
+  border-top: 1px solid var(--line-strong);
+  background: var(--surface);
   white-space: normal;
 }
 html.compact .newgame-choice .descriptions:empty {
   display: none;
+}
+
+/* The shell shows this menu, question or field as its own dialog (adapter
+   sheets.ts): upstream's stays open, unseen, underneath. */
+html.sheet #ui-stack,
+html.sheet #message_pane input {
+  visibility: hidden;
 }

@@ -13,6 +13,7 @@ import {
   type ControlState,
   type DcssContext,
 } from '../../adapter/input.ts';
+import { parseKeyHelp } from '../../adapter/keyhelp.ts';
 
 const source = readFileSync(join(process.argv[2]!, 'cmd-keys.h'), 'utf8');
 
@@ -104,6 +105,34 @@ const EXPECTED: Record<string, string> = {
   'macro-add': 'CMD_MACRO_ADD',
   'select-all': 'CMD_MENU_SELECT_ALL',
   'menu-mode': 'CMD_MENU_CYCLE_MODE',
+  'category-previous': 'CMD_MENU_LEFT',
+  'category-next': 'CMD_MENU_RIGHT',
+  // The level map; the look cursor binds the same keys (see BOTH below).
+  'cursor-altar': 'CMD_MAP_FIND_ALTAR',
+  'cursor-portal': 'CMD_MAP_FIND_PORTAL',
+  'cursor-trap': 'CMD_MAP_FIND_TRAP',
+  'cursor-item': 'CMD_MAP_FIND_STASH',
+  'cursor-exclusion': 'CMD_MAP_FIND_EXCLUDED',
+  'cursor-waypoint': 'CMD_MAP_FIND_WAYPOINT',
+  'cursor-you': 'CMD_MAP_FIND_YOU',
+  exclude: 'CMD_MAP_EXCLUDE_AREA',
+  'exclude-radius': 'CMD_MAP_EXCLUDE_RADIUS',
+  'waypoint-add': 'CMD_MAP_ADD_WAYPOINT',
+  'level-previous': 'CMD_MAP_PREV_LEVEL',
+  'level-next': 'CMD_MAP_NEXT_LEVEL',
+  'level-go': 'CMD_MAP_GOTO_LEVEL',
+};
+/** Commands offered in more than one mode: the key must mean the same in each. */
+const BOTH: Record<string, string[]> = {
+  downstairs: ['CMD_MAP_FIND_DOWNSTAIR', 'CMD_TARGET_FIND_DOWNSTAIR'],
+  upstairs: ['CMD_MAP_FIND_UPSTAIR', 'CMD_TARGET_FIND_UPSTAIR'],
+  'cursor-altar': ['CMD_TARGET_FIND_ALTAR'],
+  'cursor-portal': ['CMD_TARGET_FIND_PORTAL'],
+  'cursor-trap': ['CMD_TARGET_FIND_TRAP'],
+  'cursor-item': ['CMD_TARGET_OBJ_CYCLE_FORWARD'],
+  exclude: ['CMD_TARGET_EXCLUDE'],
+  'describe-target': ['CMD_MAP_DESCRIBE'],
+  annotate: ['CMD_MAP_ANNOTATE_LEVEL'],
 };
 /**
  * Keys that a prompt reads itself, not through cmd-keys.h: the source file
@@ -120,6 +149,8 @@ const PROMPT_KEYS: Record<string, [file: string, code: RegExp]> = {
     /if \(keyin == '\?' && item_type_filter != OSEL_UNIDENT\)\s*return CMD_MENU_EXAMINE/,
   ],
   'equip-toggle': ['item-use.cc', /else if \(key == CK_TAB && _equip_oper\(oper\)\)/],
+  'god-join': ['describe-god.cc', /else if \(\(keyin == 'J' \|\| keyin == CK_ENTER\) && step == SHOW\)/],
+  'god-pane': ['describe-god.cc', /keyin == '!'/],
   'stat-str': [
     'player-stats.cc',
     /case 'S':\s*for \(int i = 0; i < statgain; i\+\+\)\s*modify_stat\(STAT_STR/,
@@ -149,7 +180,13 @@ const NOT_A_BINDING = new Set([
   'list',
 ]);
 
-const NAMED: Record<string, string> = { Tab: "CONTROL('I')", Enter: 'CK_ENTER', Escape: 'ESCAPE' };
+const NAMED: Record<string, string> = {
+  Tab: "CONTROL('I')",
+  Enter: 'CK_ENTER',
+  Escape: 'ESCAPE',
+  ArrowLeft: 'CK_LEFT',
+  ArrowRight: 'CK_RIGHT',
+};
 function token(command: (typeof DCSS_COMMANDS)[number]): string {
   const { key, ctrl } = command.keys;
   if (ctrl) return `CONTROL('${key.toUpperCase()}')`;
@@ -183,10 +220,11 @@ for (const command of DCSS_COMMANDS) {
     continue;
   }
   const bound = bindings.get(token(command));
-  if (!bound?.has(expected))
-    problems.push(
-      `${command.id}: ${token(command)} is bound to ${bound ? [...bound].join(', ') : 'nothing'}, not ${expected}`,
-    );
+  for (const wanted of [expected, ...(BOTH[command.id] ?? [])])
+    if (!bound?.has(wanted))
+      problems.push(
+        `${command.id}: ${token(command)} is bound to ${bound ? [...bound].join(', ') : 'nothing'}, not ${wanted}`,
+      );
 }
 
 // Every command offered by any dock is a known command (no dangling ids).
@@ -211,6 +249,7 @@ const contexts: DcssContext[] = [
   'look',
   'direction',
   'level-map',
+  'skills',
   'busy',
 ];
 const map = { hostiles: 0, adjacent: 0, maxThreat: -1, underfoot: null };
@@ -218,12 +257,32 @@ const states: ControlState[] = [
   { hp: 10, hpMax: 10, run: false },
   { hp: 1, hpMax: 10, run: true },
   { hp: 10, hpMax: 10, run: false, attack: true, map: { ...map, hostiles: 2, adjacent: 1 }, caster: false },
+  {
+    hp: 10,
+    hpMax: 10,
+    run: false,
+    caster: false,
+    here: { items: 2, feature: 'exit_dungeon', memorise: true, abilities: false },
+    popup: { type: 'describe-god', keys: [], altar: true },
+  },
   { hp: 10, hpMax: 10, run: false, statPrompt: true, escape: true, map: { ...map, underfoot: 'altar' } },
   ...['travel', 'pickup', 'spell', 'ability', 'inventory', 'prompt', 'use_item'].map((tag) => ({
     hp: 10,
     hpMax: 10,
     run: false,
-    menu: { tag, flags: 0, always: true, keys: { describe: true, nextMode: 'wield', nextEquip: 'unequip' } },
+    menu: {
+      id: 1,
+      tag,
+      flags: 0,
+      title: '',
+      items: [],
+      more: '',
+      keys: parseKeyHelp('[?] describe selected  [!] <w>equip</w>|wield  [Tab] <w>equip</w>|unequip'),
+      hovered: -1,
+      always: true,
+      insists: false,
+      categories: true,
+    },
   })),
 ];
 for (const context of contexts) {

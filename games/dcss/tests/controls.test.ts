@@ -1,14 +1,15 @@
 import type { TouchAction, TouchControlLayout } from '@rogue-archive/game-api';
 import { describe, expect, it } from 'vitest';
+import { nextMode, parseKeyHelp } from '../adapter/keyhelp.ts';
 import { controlsFor, latchedMove, quiverLabel, type ControlState } from '../adapter/input.ts';
 import {
   GameTracker,
   InputMode,
   NO_MAP_CONTEXT,
-  menuKeyHelp,
   parseLines,
   underfootHere,
   type MapContext,
+  type MenuInfo,
 } from '../adapter/state.ts';
 
 const apply = (tracker: GameTracker, messages: object[]) => {
@@ -17,6 +18,20 @@ const apply = (tracker: GameTracker, messages: object[]) => {
 };
 
 const base: ControlState = { hp: 20, hpMax: 20, run: false };
+const menuInfo = (extra: Partial<MenuInfo>): MenuInfo => ({
+  id: 1,
+  tag: 'menu',
+  flags: 0,
+  title: '',
+  items: [],
+  more: '',
+  keys: parseKeyHelp(extra.more),
+  hovered: -1,
+  always: false,
+  insists: false,
+  categories: false,
+  ...extra,
+});
 const map = (extra: Partial<MapContext>): MapContext => ({ ...NO_MAP_CONTEXT, ...extra });
 const actions = (layout: TouchControlLayout) => layout.actions as TouchAction[];
 const commands = (layout: TouchControlLayout) => actions(layout).map((action) => action.command);
@@ -124,6 +139,7 @@ describe('DCSS prompt and menu docks', () => {
       'confirm',
       'next-target',
       'describe-target',
+      'downstairs',
       'cancel',
     ]);
     expect(actions(controlsFor('look', base))[0]!.label).toBe('Select');
@@ -134,7 +150,7 @@ describe('DCSS prompt and menu docks', () => {
 
   it('offers menu keys by tag', () => {
     const menu = (tag: string, flags = 0) =>
-      commands(controlsFor('menu', { ...base, menu: { tag, flags, always: false } }));
+      commands(controlsFor('menu', { ...base, menu: menuInfo({ tag, flags }) }));
     expect(menu('travel')).toEqual([
       'downstairs',
       'upstairs',
@@ -145,18 +161,13 @@ describe('DCSS prompt and menu docks', () => {
     ]);
     expect(menu('pickup')).toContain('select-all');
     expect(menu('inventory', 0x4)).toContain('select-all');
-    expect(menu('spell')).toContain('menu-mode');
-    expect(menu('ability')).toContain('menu-mode');
     // Read top to bottom: Page up above Page down, Close nearest the thumb.
     expect(menu('inventory')).toEqual(['shell:keyboard', 'confirm', 'page-up', 'page-down', 'cancel']);
-    expect(
-      controlsFor('menu', { ...base, menu: { tag: 'inventory', flags: 0, always: false } }).reading,
-    ).toBe(true);
+    expect(controlsFor('menu', { ...base, menu: menuInfo({ tag: 'inventory' }) }).reading).toBe(true);
     // Item menus: describe, and the modes their key help offers.
-    const keys = { describe: true, nextMode: 'wield', nextEquip: 'unequip' };
-    const item = actions(
-      controlsFor('menu', { ...base, menu: { tag: 'use_item', flags: 0, always: false, keys } }),
-    );
+    const more =
+      '<lightgrey>[<white>?<lightgrey>] describe selected\n[<white>!<lightgrey>] <white>equip<lightgrey>|wield|wear          [<white>tab<lightgrey>] <white>equip<lightgrey>|unequip  ';
+    const item = actions(controlsFor('menu', { ...base, menu: menuInfo({ tag: 'use_item', more }) }));
     expect(item.map((action) => action.command)).toEqual([
       'confirm',
       'describe-selected',
@@ -171,12 +182,7 @@ describe('DCSS prompt and menu docks', () => {
     const quaff = commands(
       controlsFor('menu', {
         ...base,
-        menu: {
-          tag: 'use_item',
-          flags: 0,
-          always: false,
-          keys: { describe: true, nextMode: null, nextEquip: null },
-        },
+        menu: menuInfo({ tag: 'use_item', more: '[<white>?<lightgrey>] describe selected' }),
       }),
     );
     expect(quaff).not.toContain('menu-mode');
@@ -185,7 +191,7 @@ describe('DCSS prompt and menu docks', () => {
 
   it('offers Always when the question has it', () => {
     expect(commands(controlsFor('yesno', base))).toEqual(['yes', 'no', 'cancel']);
-    const always = controlsFor('yesno', { ...base, menu: { tag: 'prompt', flags: 0, always: true } });
+    const always = controlsFor('yesno', { ...base, menu: menuInfo({ tag: 'prompt', always: true }) });
     expect(commands(always)).toEqual(['yes', 'no', 'always', 'cancel']);
   });
 
@@ -229,22 +235,27 @@ describe('DCSS item menu key help', () => {
   it('reads describe and the next modes from the key help, and follows mode switches', () => {
     const more =
       '<lightgrey>          [<white>?<lightgrey>] describe selected\n[<white>!<lightgrey>] <white>equip<lightgrey>|wield|wear          [<white>tab<lightgrey>] <white>equip<lightgrey>|unequip  ';
-    expect(menuKeyHelp(more)).toEqual({ describe: true, nextMode: 'wield', nextEquip: 'unequip' });
+    const modes = (text: string) =>
+      parseKeyHelp(text).map((hint) => [hint.key, nextMode(hint) ?? hint.label]);
+    expect(modes(more)).toEqual([
+      ['?', 'Describe selected'],
+      ['!', 'wield'],
+      ['tab', 'unequip'],
+    ]);
     const unequip =
       '<lightgrey>          [<white>?<lightgrey>] describe selected\n[<white>!<lightgrey>] <white>unequip<lightgrey>|take off          [<white>tab<lightgrey>] equip|<white>unequip<lightgrey>  ';
-    expect(menuKeyHelp(unequip)).toEqual({ describe: true, nextMode: 'take off', nextEquip: 'equip' });
-    expect(menuKeyHelp('<lightgrey>[<white>?<lightgrey>] describe selected')).toEqual({
-      describe: true,
-      nextMode: null,
-      nextEquip: null,
-    });
-    expect(menuKeyHelp(undefined)).toEqual({ describe: false, nextMode: null, nextEquip: null });
+    expect(modes(unequip)).toEqual([
+      ['?', 'Describe selected'],
+      ['!', 'take off'],
+      ['tab', 'equip'],
+    ]);
+    expect(parseKeyHelp(undefined)).toEqual([]);
 
     const tracker = new GameTracker();
     apply(tracker, [{ msg: 'menu', tag: 'use_item', flags: 0, more, items: [] }]);
-    expect(tracker.menu?.keys?.nextEquip).toBe('unequip');
+    expect(nextMode(tracker.menu!.keys[2]!)).toBe('unequip');
     apply(tracker, [{ msg: 'update_menu', more: unequip }]);
-    expect(tracker.menu?.keys).toMatchObject({ nextMode: 'take off', nextEquip: 'equip' });
+    expect(tracker.menu!.keys.map(nextMode)).toEqual([null, 'take off', 'equip']);
   });
 });
 
@@ -332,7 +343,7 @@ describe('the end of a game', () => {
     ]);
     const inventory = controlsFor('game-over', {
       ...base,
-      menu: { tag: 'inventory', flags: 0, always: false },
+      menu: menuInfo({ tag: 'inventory' }),
     }).actions as TouchAction[];
     expect(inventory[0]).toMatchObject({ command: 'cancel', label: 'Continue', emphasis: 'primary' });
     expect(inventory.map((action) => action.command)).toEqual(['cancel', 'page-up', 'page-down']);

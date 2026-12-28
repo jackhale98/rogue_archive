@@ -12,17 +12,19 @@
  */
 import {
   GAME_API_VERSION,
+  SHEET_SETTING,
+  wantsSheets,
   type GameAdapter,
-  type GameExitPrompt,
   type GameHost,
   type GameInput,
   type GameModule,
   type GameSettingDescriptor,
+  type GameSheet,
+  type GameSheetAnswer,
   type InitializeOptions,
   type Presentation,
   type RuntimeFile,
   type SaveFile,
-  waitUntil,
 } from '@rogue-archive/game-api';
 import { DcssHud } from './hud.ts';
 import { DcssLauncher } from './launcher.ts';
@@ -34,14 +36,24 @@ import {
   KEY,
   TYPE,
   keyInput,
+  keySpec,
   latchedMove,
   type ControlState,
   type DcssContext,
   type KeyInput,
 } from './input.ts';
+import { parseKeyHelp, parseTextKeys } from './keyhelp.ts';
 import { MessageLog, type GameMessage } from './messages.ts';
-import type { FromWorker, SavedCharacter, ToWorker } from './protocol.ts';
-import { GameTracker, NO_MAP_CONTEXT, parseLines, underfootHere, type MapContext } from './state.ts';
+import { isAnswer, type FromWorker, type SavedCharacter, type ToWorker } from './protocol.ts';
+import { replyFor, sheetFor } from './sheets.ts';
+import {
+  GameTracker,
+  NO_MAP_CONTEXT,
+  parseLines,
+  underfootHere,
+  type EngineState,
+  type MapContext,
+} from './state.ts';
 
 export const GAME_ID = 'dcss';
 const FLUSH_TIMEOUT_MS = 8000;
@@ -82,6 +94,12 @@ export interface DcssDebugState {
   map: MapContext;
   /** The latched modifier for the next direction. */
   latch: 'run' | 'attack' | null;
+  /** The native dialog on show. */
+  sheet: GameSheet | null;
+  /** Waiting for a command: the point at which the game in progress can be saved. */
+  atCommand: boolean;
+  /** What the engine last said of itself (port/rogue-archive-state.cc). */
+  engine: EngineState | null;
   /** The client's document (same origin), for tests. */
   document(): Document | null;
   /** Visible text of the client (map excluded), for tests. */
@@ -109,6 +127,7 @@ class DcssAdapter implements GameAdapter {
   readonly commands = DCSS_COMMANDS;
   readonly touchLayout = DCSS_TOUCH_LAYOUT;
   readonly settings: readonly GameSettingDescriptor[] = [
+    SHEET_SETTING,
     {
       key: 'displayMode',
       label: 'Map display',
@@ -125,7 +144,7 @@ class DcssAdapter implements GameAdapter {
   /** DCSS saves (.cs) load in desktop DCSS of the same version, and back. */
   readonly nativeSaveExtensions = ['.cs'] as const;
   readonly resumeHint =
-    'DCSS saves when you change level and when you save with S. Pick your character on the start menu to continue.';
+    'Your game is kept when you leave or close the page: pick your character on the start menu to go on. S saves it and ends the session, as on a desktop.';
 
   #host: GameHost | null = null;
   #worker: Worker | null = null;
@@ -155,6 +174,13 @@ class DcssAdapter implements GameAdapter {
   #drawer = false;
   /** A latched modifier for the next direction. */
   #latch: 'run' | 'attack' | null = null;
+  /** The skill menu, lists and questions as native dialogs. */
+  #sheet: GameSheet | null = null;
+  #sheetSignature = '';
+  /** In a shop: the next item tapped goes on the shopping list. */
+  #listing = false;
+  /** Leaving: prompts are answered here, nothing is shown. */
+  #leaving = false;
   /** Monsters in view and what is underfoot, read by the client host. */
   #map: MapContext = NO_MAP_CONTEXT;
   #cleanup: (() => void)[] = [];
@@ -166,6 +192,13 @@ class DcssAdapter implements GameAdapter {
       map: NO_MAP_CONTEXT,
       latch: null,
       context: null,
+      sheet: null,
+      get atCommand() {
+        return tracker.waiting && !!tracker.engine?.command;
+      },
+      get engine() {
+        return tracker.engine;
+      },
       get inGame() {
         return tracker.inGame;
       },
@@ -249,7 +282,7 @@ class DcssAdapter implements GameAdapter {
       'position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000';
     const clientReady = new Promise<void>((resolve) => {
       const bridge: ClientBridge = {
-        send: (text) => this.#post({ type: 'send', text }),
+        send: (text) => this.#send(text),
         ready: (api) => {
           this.#client = api;
           resolve();
@@ -296,6 +329,8 @@ class DcssAdapter implements GameAdapter {
   }
 
   #launch(name: string): void {
+    this.#leaving = false;
+    this.#listing = false;
     this.#launcher?.showPreparing(name);
     this.#launchName = name;
     this.#playing = true;
@@ -319,8 +354,39 @@ class DcssAdapter implements GameAdapter {
     this.#focusClient();
   }
 
+  /** A control message for the game, as upstream's client would send it. */
+  #send(text: string): void {
+    if (isAnswer(text)) this.#tracker.sent(/"keycode":\s*27\b/.test(text));
+    this.#post({ type: 'send', text });
+  }
+
+  /** The player's answer in a native dialog, as the keys (or the typed line) DCSS reads. */
+  #answerSheet(sheetId: string, answer: GameSheetAnswer): void {
+    const sheet = this.#sheet;
+    if (!sheet || sheet.id !== sheetId) return;
+    const reply = replyFor(sheet, answer, this.#listing);
+    if (!reply) return;
+    if ('listing' in reply) {
+      this.#listing = reply.listing;
+      this.#publishSheet();
+      return;
+    }
+    this.#listing = false;
+    if ('line' in reply) {
+      // As textinput.js does it: clear the field, then the line with its Enter.
+      for (const keycode of [21, 11]) this.#send(JSON.stringify({ msg: 'key', keycode }));
+      this.#send(JSON.stringify({ msg: 'text_input', text: `${reply.line}\r` }));
+      return;
+    }
+    for (const keycode of reply.keys) this.#send(JSON.stringify({ msg: 'key', keycode }));
+  }
+
   sendInput(input: GameInput): void {
     if (!this.#playing) return;
+    if (input.type === 'sheet') {
+      this.#answerSheet(input.sheetId, input.answer);
+      return;
+    }
     if (input.type === 'key') {
       this.#press(input);
       return;
@@ -340,7 +406,8 @@ class DcssAdapter implements GameAdapter {
       return;
     }
     if (input.commandId.startsWith(KEY)) {
-      this.#press(keyInput({ key: input.commandId.slice(KEY.length) }));
+      const spec = keySpec(input.commandId);
+      if (spec) this.#press(keyInput(spec));
       return;
     }
     if (input.commandId.startsWith(TYPE)) {
@@ -367,32 +434,18 @@ class DcssAdapter implements GameAdapter {
     this.#client.key(input);
   }
 
-  exitPrompt(): GameExitPrompt | null {
-    if (!this.#playing || !this.#tracker.inGame) return null;
-    return {
-      message:
-        'DCSS saves your character when you change level. Save and leave keeps everything up to now; leaving without saving goes back to that save.',
-      options: [
-        { id: 'save', label: 'Save and leave', primary: true },
-        { id: 'leave', label: 'Leave without saving', destructive: true },
-      ],
-    };
-  }
-
-  /** Save and leave: DCSS's own save and exit (`S`, then yes), back at the start screen. */
-  async exitWith(optionId: string): Promise<void> {
-    if (optionId !== 'save') return;
-    const context = () => this.#tracker.context();
-    // Back to the map first: close --more--, menus, popups and prompts.
-    for (let i = 0; i < 12 && context() !== 'map'; i++) {
-      if (context() !== 'busy') this.sendInput({ type: 'command', commandId: 'cancel' });
-      await new Promise((resolve) => setTimeout(resolve, 250));
+  /**
+   * To a point where DCSS waits for a command, and can save: menus, questions
+   * and descriptions are left with Escape, --more-- continued.
+   */
+  async #toCommand(): Promise<boolean> {
+    this.#leaving = true;
+    this.#publishSheet();
+    for (let i = 0; i < 20 && this.#playing && !this.debug.atCommand; i++) {
+      if (this.#tracker.waiting) this.#send('{"msg":"key","keycode":27}');
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    if (context() !== 'map') throw new Error('DCSS is not ready for a command.');
-    this.sendInput({ type: 'command', commandId: 'save' });
-    await waitUntil(() => context() === 'yesno', 10_000, "DCSS's save question");
-    this.sendInput({ type: 'command', commandId: 'yes' });
-    await waitUntil(() => !this.#playing, 30_000, 'Saving');
+    return this.debug.atCommand;
   }
 
   async persist(): Promise<void> {
@@ -409,6 +462,7 @@ class DcssAdapter implements GameAdapter {
   setPresentation(presentation: Presentation): void {
     this.#presentation = presentation;
     this.#applyPresentation();
+    if (this.#tracker.waiting) this.#publishSheet();
   }
 
   /** Phone layout: the status band on top, the client in the space the controls leave. */
@@ -448,9 +502,39 @@ class DcssAdapter implements GameAdapter {
       frame.style.width = `calc(100% - ${left + right}px)`;
       frame.style.height = `calc(100% - ${top + bottom}px)`;
     }
+    this.#setClasses();
+  }
+
+  /** What the client's styles follow: phone layout, the stats drawer, a native dialog over its own. */
+  #setClasses(): void {
+    const compact = !!this.#presentation?.compact;
     this.#client?.setClasses(
-      [compact ? 'compact' : '', compact && this.#drawer ? 'drawer' : ''].filter(Boolean),
+      [compact ? 'compact' : '', compact && this.#drawer ? 'drawer' : '', this.#sheet ? 'sheet' : ''].filter(
+        Boolean,
+      ),
     );
+  }
+
+  /** Dialogs for lists and questions are on (the setting, or a phone's default). */
+  #sheets(): boolean {
+    return wantsSheets(
+      this.#settings[SHEET_SETTING.key] ?? SHEET_SETTING.default,
+      this.#presentation?.compact ?? false,
+    );
+  }
+
+  /** Shows, updates or closes the native dialog for what the game waits for. */
+  #publishSheet(): void {
+    const sheet =
+      this.#playing && !this.#leaving ? sheetFor(this.#tracker, this.#sheets(), this.#listing) : null;
+    const signature = sheet ? JSON.stringify(sheet) : '';
+    if (signature === this.#sheetSignature) return;
+    const covered = !!this.#sheet !== !!sheet;
+    this.#sheetSignature = signature;
+    this.#sheet = sheet;
+    this.debug.sheet = sheet;
+    if (covered) this.#setClasses();
+    this.#host?.emit({ type: 'sheet', sheet });
   }
 
   /** Phones: the stats panel opens over the map; the client re-fits around it. */
@@ -462,6 +546,7 @@ class DcssAdapter implements GameAdapter {
 
   applySetting(key: string, value: string | number): void {
     this.#settings = { ...this.#settings, [key]: value };
+    if (key === SHEET_SETTING.key && this.#tracker.waiting) this.#publishSheet();
   }
 
   async exportSaves(): Promise<SaveFile[]> {
@@ -490,6 +575,8 @@ class DcssAdapter implements GameAdapter {
     if (!worker) return;
     if (this.#started) {
       try {
+        // The game in progress is kept as it is now.
+        if (this.#playing && this.#tracker.inGame && !this.#tracker.gameOver) await this.#toCommand();
         await this.persist();
       } catch (error) {
         this.#host?.logger.warn('Could not persist before shutdown', error);
@@ -546,6 +633,12 @@ class DcssAdapter implements GameAdapter {
           this.#backlog.push(...message.lines);
         }
         break;
+      case 'waiting':
+        this.#tracker.engineWaits(message.state);
+        if (this.#tracker.context() !== 'menu') this.#listing = false;
+        this.#publishContext();
+        this.#publishSheet();
+        break;
       case 'game-over':
         this.#tracker.apply({ msg: 'dump' });
         this.#publishContext();
@@ -561,6 +654,8 @@ class DcssAdapter implements GameAdapter {
         this.#tracker.reset();
         this.#map = NO_MAP_CONTEXT;
         this.#latch = null;
+        this.#playing = false;
+        this.#publishSheet();
         this.#client?.restart();
         this.#characters = message.characters;
         this.#showLauncher(message.reason);
@@ -620,7 +715,11 @@ class DcssAdapter implements GameAdapter {
     const context = this.#playing ? this.#tracker.context() : 'launcher';
     clearTimeout(this.#busyTimer);
     if (context === 'busy' && !force) {
-      this.#busyTimer = setTimeout(() => this.#emitContext('busy'), BUSY_DELAY_MS);
+      this.#busyTimer = setTimeout(() => {
+        this.#emitContext('busy');
+        // (The game has gone on: nothing it asked is still open.)
+        this.#publishSheet();
+      }, BUSY_DELAY_MS);
       return;
     }
     this.#emitContext(context, force);
@@ -659,10 +758,28 @@ class DcssAdapter implements GameAdapter {
       quiver: player.quiver_desc,
       escape: tracker.orb || tracker.zotLow,
       caster: tracker.caster,
+      ...(tracker.engine?.command ? { here: tracker.engine } : {}),
+      popup: this.#popupState(),
+      prompt: tracker.prompt,
+      casting: tracker.casting,
       menu: tracker.menu,
       statPrompt: tracker.statPrompt,
       startKeys: tracker.startKeys,
       confirmWord: tracker.confirmWord,
+    };
+  }
+
+  /** What the innermost popup offers: its "actions", or the keys its page names. */
+  #popupState(): ControlState['popup'] {
+    const tracker = this.#tracker;
+    const popup = tracker.popup;
+    const type = tracker.popups[tracker.popups.length - 1];
+    if (!popup || !type) return null;
+    return {
+      type,
+      keys: [...tracker.popupActions, ...parseKeyHelp(popup.more), ...parseTextKeys(popup.text)],
+      altar: popup.is_altar === true,
+      asks: type === 'describe-god' && typeof popup.prompt === 'string' && popup.prompt !== '',
     };
   }
 

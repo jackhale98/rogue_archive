@@ -12,25 +12,25 @@ import type { PlayerState } from './state.ts';
 const STYLE = `
 .dcss-hud{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;box-sizing:border-box;
   padding:6px calc(var(--reserve,0px) + 8px) 6px 8px;padding-top:max(6px,env(safe-area-inset-top));
-  background:linear-gradient(rgba(10,9,7,.96),rgba(10,9,7,.9));border-bottom:1px solid rgba(236,227,207,.12);
-  font:13px/1.25 var(--font-body,system-ui,sans-serif);color:#ece3cf;z-index:1}
+  background:var(--surface);border-bottom:1px solid var(--line);
+  font:13px/1.25 var(--font-body,system-ui,sans-serif);color:var(--text);z-index:1}
 .dcss-hud__status{flex:1;display:flex;align-items:center;gap:8px;min-height:34px;min-width:0;padding:0 10px 0 6px;
-  border:1px solid rgba(236,227,207,.16);border-radius:999px;background:rgba(30,26,21,.9);color:inherit;font:inherit;
+  border:1px solid var(--line-strong);border-radius:0;background:var(--surface-raised);color:inherit;font:inherit;
   cursor:pointer;overflow:hidden}
-.dcss-hud__status[aria-expanded=true]{border-color:#e0aa4a}
+.dcss-hud__status[aria-expanded=true]{border-color:var(--accent)}
 .dcss-hud__map[hidden]{display:none}
-.dcss-hud__map{flex:none;display:grid;place-items:center;width:40px;height:36px;margin-left:8px;border-radius:999px;
-  border:1px solid rgba(236,227,207,.16);background:rgba(30,26,21,.9);color:inherit;cursor:pointer}
-.dcss-hud__map[aria-pressed=true]{border-color:#e0aa4a;color:#e0aa4a}
-.dcss-hud__bar{position:relative;flex:none;width:64px;height:10px;border-radius:999px;background:rgba(255,255,255,.1);overflow:hidden}
+.dcss-hud__map{flex:none;display:grid;place-items:center;width:40px;height:36px;margin-left:8px;border-radius:0;
+  border:1px solid var(--line-strong);background:var(--surface-raised);color:inherit;cursor:pointer}
+.dcss-hud__map[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.dcss-hud__bar{position:relative;flex:none;width:64px;height:10px;border-radius:0;background:rgba(255,255,255,.1);overflow:hidden}
 .dcss-hud__bar>i{position:absolute;inset:0 auto 0 0;width:calc(var(--v,1)*100%);border-radius:inherit;
   background:hsl(calc(var(--v,1)*110) 62% 48%)}
 .dcss-hud__bar[data-kind=mp]{width:36px}
 .dcss-hud__bar[data-kind=mp]>i{background:#5e78ff}
 .dcss-hud__num{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
-.dcss-hud__place{color:#b3a88f;white-space:nowrap}
+.dcss-hud__place{color:var(--text-muted);white-space:nowrap}
 .dcss-hud__lights{display:flex;gap:4px;min-width:0;overflow:hidden}
-.dcss-hud__light{flex:none;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,.08);font-size:11px;font-weight:700;
+.dcss-hud__light{flex:none;padding:1px 6px;border-radius:0;background:rgba(255,255,255,.08);font-size:11px;font-weight:700;
   white-space:nowrap}
 `;
 

@@ -2,6 +2,7 @@
 // Typed messages between the DCSS adapter (main thread) and its Web Worker.
 
 import type { GameError, RuntimeFile, RuntimeStatus, SaveFile } from '@rogue-archive/game-api';
+import type { EngineState } from './state.ts';
 
 export interface VerifiedFile {
   url: string;
@@ -14,6 +15,12 @@ export interface SavedCharacter {
   /** Path relative to the save directory. */
   path: string;
   modifiedAt: number;
+}
+
+/** Messages from the client that are the player's answer, not the client keeping in step. */
+const ANSWER = /"msg":\s*"(?:key|text_input|input|click_\w+)"/;
+export function isAnswer(text: string): boolean {
+  return ANSWER.test(text);
 }
 
 export type ToWorker =
@@ -32,6 +39,8 @@ export type FromWorker =
   | { type: 'ready'; characters: SavedCharacter[] }
   /** WebTiles messages from the game for the client, in order (JSON text each). */
   | { type: 'messages'; lines: string[] }
+  /** The game waits for the player, with what the engine says of itself (after the messages above). */
+  | { type: 'waiting'; state: EngineState }
   /**
    * The game is over: it wrote the character's morgue file (end.cc end_game's
    * "dump" message, meant for a server); its last screens follow.

@@ -13,12 +13,22 @@
  * client; the few that matter without a server are handled here.
  *
  * Saves: SAVEDIR (/saves) is an IDBFS mount with autoPersist, so every file the
- * game writes reaches IndexedDB right away. When a game ends, the process
+ * game writes reaches IndexedDB when it closes it. While a game goes on, its
+ * save is brought up to date with DCSS's own "save before pause"
+ * (port/rogue-archive-state.cc ra_save) whenever the player pauses, and stored
+ * when the page is hidden, so a closed page loses nothing. When a game ends, the process
  * exits like a real DCSS process; the worker then prepares a fresh one, which
  * starts when the player picks a character (like a WebTiles lobby).
  */
 import type { RuntimeFile, SaveFile } from '@rogue-archive/game-api';
-import type { FromWorker, SavedCharacter, ToWorker, VerifiedFile } from './protocol.ts';
+import {
+  isAnswer,
+  type FromWorker,
+  type SavedCharacter,
+  type ToWorker,
+  type VerifiedFile,
+} from './protocol.ts';
+import type { EngineState } from './state.ts';
 
 const SAVE_DIR = '/saves';
 /** Regenerable caches DCSS keeps in its save directory; not part of exports. */
@@ -33,6 +43,15 @@ const SHIPPED_CACHE = '/crawl/cache';
  */
 const DATA_MTIME = 1_000_000_000;
 const ATTACH = '{"msg":"attach","primary":true}';
+
+/** A pause this long at the map brings the save up to date... */
+const PAUSE_MS = 400;
+/** ...this often at most... */
+const CHECKPOINT_MS = 3000;
+/** ...and without a pause, before the next command, this often. */
+const CHECKPOINT_LATEST_MS = 30_000;
+/** The save is stored (IndexedDB) when the page is hidden, and this often while playing. */
+const STORE_MS = 30_000;
 
 interface EmscriptenFS {
   mkdir(path: string): void;
@@ -57,6 +76,10 @@ interface CrawlModule {
   FS: EmscriptenFS;
   IDBFS: unknown;
   callMain(args: string[]): number;
+  /** port/rogue-archive-state.cc: hands the engine's state to raState. */
+  _ra_state(): void;
+  /** Saves the game in progress if it waits for a command; whether it did. */
+  _ra_save(): number;
 }
 
 type ModuleFactory = (options: Record<string, unknown>) => Promise<CrawlModule>;
@@ -89,6 +112,63 @@ let partial: Uint8Array[] = [];
 let outbox: string[] = [];
 let outboxScheduled = false;
 let exitReason = { type: 'unknown', message: '' };
+
+/** What the engine said of itself when it last began to wait. */
+let engine: EngineState = { command: false };
+/** The player has done something since the save was last brought up to date. */
+let dirty = false;
+let savedAt = 0;
+let storedAt = 0;
+let checkpointTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Brings the save file up to date with the game in progress, if it waits for a
+ * command. Otherwise the file stays as the last checkpoint left it.
+ */
+function checkpoint(): void {
+  if (!mod || !running || !wake || !engine.command || !dirty) return;
+  try {
+    if (mod._ra_save() !== 1) return;
+    dirty = false;
+    savedAt = Date.now();
+  } catch (error) {
+    post({ type: 'log', level: 'warn', text: `The game in progress was not saved: ${String(error)}` });
+  }
+}
+
+/** While the player pauses at the map: the save, and now and then its copy in IndexedDB. */
+function scheduleCheckpoint(): void {
+  clearTimeout(checkpointTimer);
+  if (!engine.command || !dirty) return;
+  checkpointTimer = setTimeout(
+    () => {
+      checkpoint();
+      if (Date.now() - storedAt < STORE_MS) return;
+      storedAt = Date.now();
+      syncFs().catch(() => undefined);
+    },
+    Math.max(PAUSE_MS, savedAt + CHECKPOINT_MS - Date.now()),
+  );
+}
+
+/** The game waits: what it says of itself goes to the page after everything it has drawn. */
+function waits(): void {
+  postOutbox();
+  if (!mod) return;
+  mod._ra_state();
+  post({ type: 'waiting', state: engine });
+  scheduleCheckpoint();
+}
+
+/** A message from the page. */
+function send(text: string): void {
+  if (isAnswer(text)) {
+    clearTimeout(checkpointTimer);
+    if (Date.now() - savedAt > CHECKPOINT_LATEST_MS) checkpoint();
+    dirty = true;
+  }
+  deliver(text);
+}
 
 function deliver(text: string): void {
   inbox.push(encoder.encode(text));
@@ -225,7 +305,8 @@ function reportFatal(error: unknown): void {
     integrity: 'Reload the page to fetch a fresh copy of the game.',
     'out-of-memory': 'Close other tabs or apps and try again.',
     storage: 'Check that site storage is allowed for this page (private browsing can block it).',
-    crash: 'Return to the library and launch the game again. DCSS saves when you change level or save.',
+    crash:
+      'Return to the library and launch the game again. Your character goes on from its last save, a little before this.',
   };
   post({
     type: 'error',
@@ -277,6 +358,10 @@ async function instantiate(): Promise<void> {
   if (!factory || !wasmBinary || !dataPackage) return;
   inbox.length = 0;
   partial = [];
+  wake = null;
+  clearTimeout(checkpointTimer);
+  engine = { command: false };
+  dirty = false;
   exitReason = { type: 'unknown', message: '' };
   const data = dataPackage;
   mod = await factory({
@@ -287,7 +372,10 @@ async function instantiate(): Promise<void> {
     getPreloadedPackage: () => data,
     print: (text: string) => post({ type: 'log', level: 'info', text }),
     printErr: (text: string) => post({ type: 'log', level: 'warn', text }),
-    onAbort: (what: unknown) => reportFatal(new Error(`DCSS stopped unexpectedly: ${String(what)}`)),
+    onAbort: (what: unknown) => {
+      running = false;
+      reportFatal(new Error(`DCSS stopped unexpectedly: ${String(what)}`));
+    },
     onExit: (status: number) => void exited(status),
     raSend(bytes: Uint8Array) {
       receiveBytes(bytes);
@@ -297,10 +385,13 @@ async function instantiate(): Promise<void> {
     },
     raWait(): Promise<void> {
       if (inbox.length > 0) return Promise.resolve();
-      postOutbox();
+      waits();
       return new Promise<void>((resolve) => {
         wake = resolve;
       });
+    },
+    raState(json: string) {
+      engine = JSON.parse(json) as EngineState;
     },
     raTake(): Uint8Array {
       return inbox.shift() ?? new Uint8Array();
@@ -372,6 +463,8 @@ function removeTree(FS: EmscriptenFS, path: string): void {
 function start(): void {
   if (!mod || running) return;
   running = true;
+  // (Loading a character leaves its save as it is: the first checkpoint comes after a move.)
+  savedAt = storedAt = Date.now();
   post({ type: 'status', status: { stage: 'running' } });
   // The client attaches first, like a WebTiles server connecting the player.
   deliver(ATTACH);
@@ -429,6 +522,8 @@ async function flush(id: number): Promise<void> {
   // The game only yields to this worker while it waits for input, when no
   // file is half-written; syncing now captures a consistent state.
   try {
+    checkpoint();
+    storedAt = Date.now();
     await syncFs();
     post({ type: 'flushed', id });
   } catch (error) {
@@ -519,12 +614,13 @@ scope.onmessage = (event: MessageEvent<ToWorker>) => {
       start();
       break;
     case 'send':
-      deliver(message.text);
+      send(message.text);
       break;
     case 'flush':
       void flush(message.id);
       break;
     case 'export':
+      checkpoint();
       syncFs()
         .then(() => post({ type: 'exported', id: message.id, files: listSaveFiles() }))
         .catch((error: unknown) =>
