@@ -23,7 +23,16 @@ function open(
 ) {
   const shown = askSheet({ playing: true, ...ask }, { ...local, ...extra });
   if (!shown) throw new Error('No dialog');
-  return shown;
+  // An answer has to fit the screen it answers, whatever the game asks there.
+  return {
+    ...shown,
+    answer(answer: GameSheetAnswer): Reaction | null {
+      const reaction = shown.answer(answer);
+      const first = reaction && 'steps' in reaction ? reaction.steps[0] : null;
+      if (first) expect(stepEvents(first, { playing: true, ...ask })).not.toBeNull();
+      return reaction;
+    },
+  };
 }
 const steps = (reaction: Reaction | null) => (reaction && 'steps' in reaction ? reaction.steps : null);
 const events = (reaction: Reaction | null) =>
@@ -212,9 +221,25 @@ describe('questions and texts', () => {
     });
     expect(shown.sheet.title).toBe('Pick up a Pistol?');
     expect(shown.sheet.text).toEqual(['There is a trap here.']);
-    expect(shown.sheet.actions!.map(({ label }) => label)).toEqual(['Unload', 'No', 'Yes']);
+    expect(shown.sheet.actions!.map(({ label }) => label)).toEqual(['Unload', 'Yes']);
+    expect(shown.sheet.cancel).toBe('No');
     expect(events(shown.answer(action('u')))).toEqual([keyEvent('u')]);
+    expect(events(shown.answer(action('y')))).toEqual([keyEvent('y')]);
     expect(events(shown.answer(cancel))).toEqual([keyEvent('n')]);
+  });
+
+  it('shows the message history with its texts whole', () => {
+    const shown = open({
+      screen: 'page',
+      kind: 'messages',
+      title: 'Message history',
+      text: [
+        line('I stand at the end of a cobbled forest path, before me lies a shunned and'),
+        line('decrepit old church building.'),
+        line('A Rat is in my view.'),
+      ],
+    });
+    expect(shown.sheet.text).toHaveLength(2);
   });
 
   it('shows a text with one way on', () => {

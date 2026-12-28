@@ -22,6 +22,7 @@ import {
   type EngineEvent,
   type GameCmd,
 } from './input.ts';
+import { goesOn } from './history.ts';
 
 /** A piece of text and its colour, as the game has them. */
 export type Run = readonly [text: string, color: string];
@@ -263,8 +264,8 @@ interface Local {
 
 /** The next step of a plan, once the game waits again; null: the plan does not fit any more. */
 export function stepEvents(step: Step, ask: Ask): readonly EngineEvent[] | null {
-  if (ask.query) return null;
-  if (step.on && (step.on !== ask.screen || (step.kind && step.kind !== ask.kind))) return null;
+  // (A question asked over a screen is not that screen: only its own answer fits.)
+  if (step.on && (ask.query || step.on !== ask.screen || (step.kind && step.kind !== ask.kind))) return null;
   if ('events' in step) return step.events;
   const index = (ask.items ?? []).findIndex((item) => item.id === step.item);
   return index < 0 ? null : [pickEvent(index)];
@@ -642,13 +643,29 @@ function spells(ask: Ask, local: Local): Sheet {
   };
 }
 
+/** The message history with the texts the game cut into lines whole again. */
+function whole(lines: readonly Line[]): Line[] {
+  const texts: Run[] = [];
+  let before: Run | undefined;
+  for (const [run] of lines) {
+    if (!run) continue;
+    const last = texts.at(-1);
+    if (last && goesOn(before, run)) texts[texts.length - 1] = [`${last[0]} ${run[0]}`, last[1]];
+    else texts.push(run);
+    before = run;
+  }
+  return texts.map((run) => [run]);
+}
+
 /** Pages whose columns line up. */
 const TABLES = new Set(['character', 'summary', 'score', 'manual']);
 
 function reading(ask: Ask): Sheet {
   const table = TABLES.has(ask.kind ?? '');
   const isNote = ask.screen === 'note';
-  const text = table ? trimmed(ask.text ?? []).map(runs) : prose(ask.text);
+  const text = table
+    ? trimmed(ask.text ?? []).map(runs)
+    : prose(ask.kind === 'messages' ? whole(ask.text ?? []) : ask.text);
   return {
     sheet: {
       id: '',
@@ -667,8 +684,8 @@ function typed(ask: Ask, local: Local): Sheet {
   const numeric = ask.screen === 'number';
   const value = String(numeric ? (ask.value ?? '') : (ask.value ?? ''));
   const suggestions = numeric
-    ? [...new Set([ask.default, ask.max])]
-        .filter((entry): entry is number => entry !== undefined && entry > 0)
+    ? [...new Set([1, ask.default, ask.max])]
+        .filter((entry): entry is number => entry !== undefined && entry > 0 && entry <= (ask.max ?? entry))
         .map(String)
     : local.names;
   return {
@@ -718,7 +735,6 @@ function yesNo(ask: Ask): Sheet {
       text: question.slice(0, -1),
       actions: [
         ...(ask.special ? [{ id: ask.special, label: specialLabel(ask.special), key: ask.special }] : []),
-        { id: 'n', label: 'No', key: 'n' },
         { id: 'y', label: 'Yes', key: 'y', primary: true },
       ],
       cancel: 'No',

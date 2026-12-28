@@ -570,9 +570,12 @@ export function controlsFor(
 /** The third answer some questions have: only unloading a weapon (src/pickup.cpp). */
 export const specialLabel = (key: string): string => (key === 'u' ? 'Unload' : key.toUpperCase());
 
-/** "(N)o" → "No", as the game marks the key of a choice in its words. */
+/** "(N)o" → "No", "(w) Treat wound" → "Treat wound": the game marks the key of a choice in its words. */
 export function plainLabel(label: string | undefined): string {
-  return (label ?? '').replace(/^\((.)\)/, '$1').trim();
+  return (label ?? '')
+    .replace(/^\(.\) +/, '')
+    .replace(/^\((.)\)/, '$1')
+    .trim();
 }
 
 const NAMED: Record<string, number> = {

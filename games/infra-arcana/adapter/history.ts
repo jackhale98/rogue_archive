@@ -17,9 +17,23 @@ const same = (a: Run | undefined, b: Run | undefined): boolean =>
 /** "It hits me (x2)." → without the count, which grows while the message repeats. */
 const base = (run: Run | undefined): string => (run?.[0] ?? '').replace(/\s*\(x\d+\)/g, '');
 
+/**
+ * Whether a line goes on with the one before it. The game cuts the texts of
+ * its popups to the width of the desktop window before it puts them in the
+ * history; its messages are sentences of their own.
+ */
+export const goesOn = (before: Run | undefined, line: Run): boolean =>
+  !!before &&
+  before[1] === line[1] &&
+  before[0].length >= 40 &&
+  !/[.!?:…"”)\]]\s*$/.test(before[0]) &&
+  /^\S/.test(line[0]);
+
 export class History {
   /** The game's history as it was sent last. */
   #lines: Run[] = [];
+  /** The entry each of these lines is in: a text cut into lines is one entry. */
+  #entryOf: LogEntry[] = [];
   #entries: LogEntry[] = [];
   #id = 0;
 
@@ -48,6 +62,7 @@ export class History {
         known.slice(gone, -1).every((line, i) => same(line, lines[i]));
       if (fits) {
         this.#lines = known.slice(gone);
+        this.#entryOf = this.#entryOf.slice(gone);
         return this.#append(kept - 1, lines.slice(kept - 1));
       }
     }
@@ -55,33 +70,41 @@ export class History {
   }
 
   #start(lines: readonly Run[]): { reset: boolean; entries: LogEntry[] } {
-    this.#lines = [...lines];
-    this.#entries = lines.map((line) => this.#entry(line));
-    return { reset: true, entries: [...this.#entries] };
+    this.#lines = [];
+    this.#entryOf = [];
+    this.#entries = [];
+    return { ...this.#append(0, lines), reset: true };
   }
 
   #append(first: number, lines: readonly Run[]): { reset: boolean; entries: LogEntry[] } {
-    const changed: LogEntry[] = [];
+    const changed = new Set<LogEntry>();
     const before = this.#lines.length;
     lines.forEach((line, i) => {
       const at = first + i;
       if (at < before) {
         if (same(this.#lines[at], line)) return;
         // The message on top was repeated: its entry gets the new count.
-        const entry = this.#entries[this.#entries.length - (before - at)];
+        const entry = this.#entryOf[at]!;
         this.#lines[at] = line;
-        if (!entry) return;
         entry.runs = [{ text: line[0], color: line[1] }];
-        changed.push({ ...entry });
+        changed.add(entry);
         return;
       }
+      const last = this.#entryOf.at(-1);
+      let entry: LogEntry;
+      if (last && goesOn(this.#lines.at(-1), line)) {
+        entry = last;
+        entry.runs = [{ text: `${last.runs[0]!.text} ${line[0]}`, color: line[1] }];
+      } else {
+        entry = this.#entry(line);
+        this.#entries.push(entry);
+      }
       this.#lines.push(line);
-      const entry = this.#entry(line);
-      this.#entries.push(entry);
-      changed.push({ ...entry });
+      this.#entryOf.push(entry);
+      changed.add(entry);
     });
     if (this.#entries.length > KEEP) this.#entries.splice(0, this.#entries.length - KEEP);
-    return { reset: false, entries: changed };
+    return { reset: false, entries: [...changed].map((entry) => ({ ...entry })) };
   }
 
   #entry([text, color]: Run): LogEntry {

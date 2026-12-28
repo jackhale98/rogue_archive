@@ -130,6 +130,24 @@ describe('the message log', () => {
     expect(again.entries[0]!.id).toBe(next.entries[0]!.id);
   });
 
+  it('keeps a text whole that the game cut into lines', () => {
+    const history = new History();
+    history.update(0, [run('The story so far...')]);
+    const story = history.update(1, [
+      run('I stand at the end of a cobbled forest path, before me lies a shunned and'),
+      run('decrepit old church building. This is the access point to the domains of'),
+      run('the abhorred "Cult of Starry Wisdom".'),
+      run('A Rat is in my view.'),
+    ]);
+    expect(words(story.entries)).toEqual([
+      'I stand at the end of a cobbled forest path, before me lies a shunned and decrepit old church building. This is the access point to the domains of the abhorred "Cult of Starry Wisdom".',
+      'A Rat is in my view.',
+    ]);
+    const again = history.update(4, [run('A Rat is in my view. (x2)')]);
+    expect(again.entries.map(({ id }) => id)).toEqual([story.entries[1]!.id]);
+    expect(words(history.entries)).toHaveLength(3);
+  });
+
   it('starts over with another game', () => {
     const history = new History();
     history.update(0, [run('one'), run('two'), run('three')]);

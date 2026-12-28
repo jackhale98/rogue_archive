@@ -14,6 +14,7 @@
 // the game asks what to do there; at most 400 events).
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <deque>
 #include <fstream>
 #include <random>
@@ -245,6 +246,18 @@ bool step_to_stairs(ra::Event& event)
 }
 
 }  // namespace
+
+// The date, which a save holds: the same in both builds, whenever they run.
+extern "C" time_t time(time_t* const out)
+{
+    const time_t now = (time_t)1767225600 + (time_t)(s_ticks / 1000);
+
+    if (out) {
+        *out = now;
+    }
+
+    return now;
+}
 
 namespace ra::host
 {

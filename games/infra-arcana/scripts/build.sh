@@ -46,10 +46,13 @@ rm -rf "$OUT" && mkdir -p "$OUT"
 wrap_flags=()
 for name in "${IA_WRAPPED[@]}"; do wrap_flags+=("-Wl,--wrap=$name"); done
 
+# Functions with one caller stay functions if they are large. Inlined, a new
+# game was one function of 196 KB, and Safari took 230 MB to optimise it.
 em++ "${IA_OBJECTS[@]}" -O2 "${wrap_flags[@]}" \
+  -sBINARYEN_EXTRA_PASSES=--one-caller-inline-max-function-size=400 \
   --js-library "$GAME_DIR/port/host-web.js" \
   -sASYNCIFY=1 -sASYNCIFY_STACK_SIZE="${IA_ASYNCIFY_STACK:-65536}" \
-  -sSTACK_SIZE=1048576 -sINITIAL_MEMORY="${IA_MEMORY:-33554432}" -sALLOW_MEMORY_GROWTH=1 \
+  -sSTACK_SIZE=1048576 -sINITIAL_MEMORY="${IA_MEMORY:-16777216}" -sALLOW_MEMORY_GROWTH=1 \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createInfraArcana \
   -sENVIRONMENT=worker -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 -sFORCE_FILESYSTEM=1 \
   -sEXPORTED_FUNCTIONS=_main,_sbrk \
@@ -61,6 +64,7 @@ em++ "${IA_OBJECTS[@]}" -O2 "${wrap_flags[@]}" \
 
 mkdir -p "$OUT/licenses"
 cp "$SRC/installed_files/LICENSE.txt" "$OUT/licenses/InfraArcana-AGPL-3.0.txt"
+cp "$SRC/installed_files/credits.txt" "$OUT/licenses/InfraArcana-credits.txt"
 cp "$SRC/third_party/tinyxml2/LICENSE.txt" "$OUT/licenses/tinyxml2-LICENSE.txt"
 cp "$SRC/third_party/mINI-0.9.17/LICENSE" "$OUT/licenses/mINI-LICENSE.txt"
 

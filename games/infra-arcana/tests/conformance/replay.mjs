@@ -42,13 +42,8 @@ function play(build, name, args, from) {
   return { dir, lines: comparable(out) };
 }
 
-// An item's id is its address, and a finished game has the time in its name.
-function comparable(out) {
-  return out
-    .replace(/"id":-?\d+/g, '"id":0')
-    .replace(/\d{4}-\d\d-\d\d[ _]\d\d[:_-]\d\d([:_-]\d\d)?/g, 'TIME')
-    .split('\n');
-}
+// An item's id is its address.
+const comparable = (out) => out.replace(/"id":-?\d+/g, '"id":0').split('\n');
 
 function compare(name, a, b) {
   const at = a.findIndex((line, i) => line !== b[i]);
