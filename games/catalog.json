@@ -10,7 +10,7 @@
         "Brian Walker released Brogue in 2009 and developed it up to version 1.7.5. Brogue: Community Edition carries the game on, with the stated aims of fixing bugs, adding quality-of-life features and keeping the gameplay exciting. The goal is the fabled Amulet of Yendor on the 26th level of the Dungeons of Doom, past monsters and trap-ridden terrain, with weapons, potions and artifacts to find on the way. As the README puts it: “You will make sacrifices, narrow escapes, and maybe even some friends along the way.”",
         "This port compiles the official Brogue CE source to WebAssembly without changing any game code. The screen is drawn from Brogue's own tile sheet in text, tiles or hybrid mode, and the keyboard and mouse controls are the desktop game's."
       ],
-      "notice": "Brogue 1.16 is on its way here. It can't open games in progress from 1.15.1, so finish yours before it arrives.",
+      "notice": "Brogue 1.16 arrives here on January 11. It can't open games in progress from 1.15.1, so finish yours before then.",
       "status": "playable",
       "priority": 0,
       "effort": "medium",
@@ -896,7 +896,7 @@
       "title": "DRL",
       "subtitle": "Formerly DoomRL",
       "description": "A 90s shooter turned into a turn-based roguelike, with shotguns, chainsaws and demons from the moons of Mars down to Hell. A run fits in a coffee break.",
-      "notice": "DRL 0.10.13 is on its way here. It can't open games in progress from 0.10.12, so finish yours before it arrives.",
+      "notice": "DRL 0.10.13 arrives here on January 11. It can't open games in progress from 0.10.12, so finish yours before then.",
       "status": "experimental",
       "priority": 7,
       "effort": "medium-high",
