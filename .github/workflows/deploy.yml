@@ -83,7 +83,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: games/drl/dist
-          key: runtime-drl-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/drl/upstream.env', 'games/drl/toolchain.env', 'games/drl/scripts/**', 'games/drl/port/**', 'games/drl/patches/**', 'games/drl/licenses/**', 'games/drl/tests/conformance/**', 'games/drl/adapter/input.ts', '!games/drl/**/*.md') }}
+          key: runtime-drl-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/drl/upstream.env', 'games/drl/toolchain.env', 'games/drl/scripts/**', 'games/drl/port/**', 'games/drl/patches/**', 'games/drl/licenses/**', 'games/drl/tests/conformance/**', 'games/drl/adapter/engine.ts', 'games/drl/adapter/input.ts', '!games/drl/**/*.md') }}
       - name: Restore Cataclysm DDA runtime
         id: cdda
         uses: actions/cache/restore@v4
