@@ -11,8 +11,12 @@ import type { SaveFile } from '@rogue-archive/game-api';
 export const SAVE_ARCHIVE_FORMAT = 'rogue-archive-saves';
 export const SAVE_ARCHIVE_FORMAT_VERSION = 1;
 export const SAVE_ARCHIVE_EXTENSION = '.roguearchive';
-const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
-const MAX_FILES = 512;
+/**
+ * The same limits for export and import, so that what one device writes
+ * another can read. A Cataclysm world alone can be thousands of small files.
+ */
+export const MAX_ARCHIVE_BYTES = 200 * 1024 * 1024;
+export const MAX_ARCHIVE_FILES = 10_000;
 
 export interface SaveArchiveMeta {
   gameId: string;
@@ -61,8 +65,13 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function fromBase64(text: string): Uint8Array {
-  const binary = atob(text);
+function fromBase64(text: string, path: string): Uint8Array {
+  let binary: string;
+  try {
+    binary = atob(text);
+  } catch {
+    throw new SaveArchiveError(`${path} cannot be read; the export may be damaged.`);
+  }
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
@@ -73,6 +82,8 @@ export async function encodeSaveArchive(
   files: SaveFile[],
   now = new Date(),
 ): Promise<Uint8Array> {
+  if (files.length > MAX_ARCHIVE_FILES)
+    throw new SaveArchiveError(`There are too many files for one export (${files.length}).`);
   const encoded: EncodedFile[] = [];
   for (const file of files) {
     if (!isSafeSavePath(file.path))
@@ -92,7 +103,9 @@ export async function encodeSaveArchive(
     exportedAt: now.toISOString(),
     files: encoded,
   };
-  return new TextEncoder().encode(JSON.stringify(doc, null, 1));
+  const bytes = new TextEncoder().encode(JSON.stringify(doc));
+  if (bytes.length > MAX_ARCHIVE_BYTES) throw new SaveArchiveError('The saves are too large for one export.');
+  return bytes;
 }
 
 function req<T>(value: unknown, check: (v: unknown) => v is T, field: string): T {
@@ -122,17 +135,20 @@ export async function decodeSaveArchive(bytes: Uint8Array, expectedGameId: strin
     throw new SaveArchiveError(`These saves belong to "${gameId}", not "${expectedGameId}".`);
   }
   const rawFiles = req(doc.files, Array.isArray, 'files') as unknown[];
-  if (rawFiles.length > MAX_FILES) throw new SaveArchiveError('Archive contains too many files.');
+  if (rawFiles.length === 0) throw new SaveArchiveError('There are no saved files in this export.');
+  if (rawFiles.length > MAX_ARCHIVE_FILES) throw new SaveArchiveError('Archive contains too many files.');
 
   const seen = new Set<string>();
   const files: SaveFile[] = [];
   for (const raw of rawFiles) {
+    if (typeof raw !== 'object' || raw === null)
+      throw new SaveArchiveError('Invalid entry in the list of files.');
     const entry = raw as Record<string, unknown>;
     const path = req(entry.path, isString, 'files[].path');
     if (!isSafeSavePath(path)) throw new SaveArchiveError(`Unsafe file path in archive: ${path}`);
     if (seen.has(path)) throw new SaveArchiveError(`Duplicate file in archive: ${path}`);
     seen.add(path);
-    const data = fromBase64(req(entry.data, isString, 'files[].data'));
+    const data = fromBase64(req(entry.data, isString, 'files[].data'), path);
     if (data.length !== req(entry.size, isNumber, 'files[].size')) {
       throw new SaveArchiveError(`Size mismatch for ${path}`);
     }

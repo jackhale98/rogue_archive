@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 
 export type Route =
   | { name: 'library' }
@@ -10,7 +10,14 @@ export type Route =
 
 /** Hash routes keep deep links working on GitHub Pages without a server fallback. */
 export function parseRoute(hash: string): Route {
-  const path = decodeURIComponent(hash.replace(/^#/, '')) || '/';
+  const raw = hash.replace(/^#/, '');
+  let path: string;
+  try {
+    path = decodeURIComponent(raw) || '/';
+  } catch {
+    // "%" without two digits after it: no page of ours has such an address.
+    return { name: 'not-found', path: raw };
+  }
   const parts = path.split('/').filter(Boolean);
   if (parts.length === 0) return { name: 'library' };
   if (parts[0] === 'games' && parts[1] && parts.length === 2) return { name: 'game', id: parts[1] };
@@ -28,12 +35,69 @@ export function navigate(path: string): void {
   window.location.hash = path;
 }
 
+/** Kept with each history entry of ours: the page before it. */
+interface EntryState {
+  raFrom?: string;
+}
+
+const listeners = new Set<() => void>();
+let held = typeof window === 'undefined' ? '' : window.location.hash;
+let route = parseRoute(held);
+let blocker: (() => boolean) | null = null;
+
+function show(hash: string): void {
+  held = hash;
+  route = parseRoute(hash);
+  for (const listener of listeners) listener();
+}
+
+/**
+ * While set, leaving the page through the browser (Back, iOS's swipe, a
+ * changed address) asks `stay` first: if it returns true the page stays, and
+ * so does its place in the history.
+ */
+export function setNavigationBlocker(stay: () => boolean): () => void {
+  blocker = stay;
+  return () => {
+    if (blocker === stay) blocker = null;
+  };
+}
+
+function onHashChange(): void {
+  const next = window.location.hash;
+  if (next === held) return;
+  if (blocker?.()) {
+    window.history.pushState({ raFrom: next } satisfies EntryState, '', held || '#/');
+    return;
+  }
+  if (window.history.state === null) window.history.replaceState({ raFrom: held } satisfies EntryState, '');
+  show(next);
+}
+
+if (typeof window !== 'undefined') window.addEventListener('hashchange', onHashChange);
+
+/**
+ * Leaves this page for good (a finished game): Back must not lead into it
+ * again. Goes back if `path` is where the player came from, otherwise takes
+ * this page's place in the history.
+ */
+export function leaveTo(path: string): void {
+  blocker = null;
+  const hash = href(path);
+  const from = (window.history.state as EntryState | null)?.raFrom;
+  if (from !== undefined && (from || '#/') === hash) {
+    window.history.back();
+    return;
+  }
+  window.history.replaceState(window.history.state, '', hash);
+  show(hash);
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 export function useRoute(): Route {
-  const [route, setRoute] = useState(() => parseRoute(window.location.hash));
-  useEffect(() => {
-    const onChange = () => setRoute(parseRoute(window.location.hash));
-    window.addEventListener('hashchange', onChange);
-    return () => window.removeEventListener('hashchange', onChange);
-  }, []);
-  return route;
+  return useSyncExternalStore(subscribe, () => route);
 }

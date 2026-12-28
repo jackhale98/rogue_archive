@@ -3,21 +3,20 @@
  * game pages and Settings.
  *
  * Status comes from Cache Storage only (the cached runtime manifest and the
- * files it lists), so showing it never downloads anything. Downloads fetch
- * every runtime file through the service worker, which keeps them; they run
- * one at a time, so "Download all" is a queue.
+ * files it lists), so showing it never downloads anything; it is read again
+ * whenever a page shows it. Downloads run one at a time, so "Download all" is
+ * a queue.
  */
 import { isLaunchable, type CatalogGame } from '@rogue-archive/catalog';
-import type { RuntimeManifest } from '@rogue-archive/game-api';
-import { useEffect, useSyncExternalStore } from 'react';
-import { assetUrl } from '../../app/catalog.ts';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { loadRuntime, runtimeDownloadSize } from '../game-shell/runtime.ts';
 import {
-  downloadForOffline,
+  cachedRuntime,
+  cachedUrls,
+  downloadRuntime,
+  forgetRuntime,
   offlineSupported,
-  removeOfflineCopy,
-  RUNTIME_CACHE,
-} from '../game-details/offline.ts';
-import { loadRuntime, runtimeDownloadSize, type LoadedRuntime } from '../game-shell/runtime.ts';
+} from './runtime-cache.ts';
 
 export type OfflineStatus =
   | { kind: 'checking' }
@@ -25,14 +24,16 @@ export type OfflineStatus =
   | { kind: 'none' }
   | { kind: 'partial' }
   | { kind: 'queued' }
+  /** In bytes. */
   | { kind: 'downloading'; done: number; total: number }
   | { kind: 'downloaded'; bytes: number }
+  /** An older build is here; the site has a newer one. */
+  | { kind: 'outdated'; bytes: number }
   | { kind: 'error'; message: string };
 
 const CHECKING: OfflineStatus = { kind: 'checking' };
 let statuses = new Map<string, OfflineStatus>();
 const listeners = new Set<() => void>();
-const checked = new Set<string>();
 let queue: Promise<void> = Promise.resolve();
 
 function setStatus(gameId: string, status: OfflineStatus): void {
@@ -45,55 +46,48 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function manifestUrl(game: CatalogGame): string | null {
-  return game.runtimeManifest ? new URL(assetUrl(game.runtimeManifest), window.location.href).href : null;
+/** The build this deployment serves, if known (not in unit tests). */
+function servedBuild(gameId: string): string | undefined {
+  return typeof __RUNTIME_BUILDS__ === 'undefined' ? undefined : __RUNTIME_BUILDS__[gameId];
 }
 
-/** The runtime as last cached by the service worker, if any (no network). */
-async function cachedRuntime(game: CatalogGame): Promise<LoadedRuntime | null> {
-  const url = manifestUrl(game);
-  if (!url || !('caches' in window)) return null;
-  const cache = await caches.open(RUNTIME_CACHE);
-  const response = await cache.match(url, { ignoreVary: true });
-  if (!response) return null;
-  try {
-    const manifest = (await response.json()) as RuntimeManifest;
-    if (manifest.gameId !== game.id || !Array.isArray(manifest.files)) return null;
-    return { manifest, baseUrl: new URL(manifest.baseUrl, url).href };
-  } catch {
-    return null;
-  }
-}
-
-async function cachedStatus(game: CatalogGame): Promise<OfflineStatus> {
+async function cachedStatus(game: CatalogGame, urls?: ReadonlySet<string>): Promise<OfflineStatus> {
   if (!offlineSupported()) return { kind: 'unsupported' };
-  const runtime = await cachedRuntime(game);
-  if (!runtime) return { kind: 'none' };
-  const cache = await caches.open(RUNTIME_CACHE);
-  const urls = runtime.manifest.files.map((file) => new URL(file.path, runtime.baseUrl).href);
-  const hits = (await Promise.all(urls.map((url) => cache.match(url, { ignoreVary: true })))).filter(
-    Boolean,
-  ).length;
-  if (hits === urls.length) return { kind: 'downloaded', bytes: runtimeDownloadSize(runtime.manifest) };
-  return hits === 0 ? { kind: 'none' } : { kind: 'partial' };
+  const runtime = await cachedRuntime(game.id, urls);
+  if (!runtime || runtime.present === 0) return { kind: 'none' };
+  if (runtime.present < runtime.needed) return { kind: 'partial' };
+  const served = servedBuild(game.id);
+  const bytes = runtimeDownloadSize(runtime.manifest);
+  return served !== undefined && served !== runtime.manifest.buildId
+    ? { kind: 'outdated', bytes }
+    : { kind: 'downloaded', bytes };
 }
 
-/** Re-reads a game's status from the cache (unless it is downloading). */
-export async function refreshOffline(game: CatalogGame): Promise<void> {
-  const current = statuses.get(game.id)?.kind;
-  if (current === 'queued' || current === 'downloading') return;
-  setStatus(game.id, await cachedStatus(game).catch(() => ({ kind: 'none' }) as const));
+function isBusy(game: CatalogGame): boolean {
+  const kind = statuses.get(game.id)?.kind;
+  return kind === 'queued' || kind === 'downloading';
+}
+
+/** Re-reads the games' statuses from the cache (except of those downloading, or whose download failed). */
+export async function refreshOffline(games: readonly CatalogGame[]): Promise<void> {
+  const urls = offlineSupported() ? await cachedUrls().catch(() => undefined) : undefined;
+  await Promise.all(
+    games.map(async (game) => {
+      const status = await cachedStatus(game, urls).catch(() => ({ kind: 'none' }) as const);
+      const failed = statuses.get(game.id)?.kind === 'error' && status.kind !== 'downloaded';
+      if (!isBusy(game) && !failed) setStatus(game.id, status);
+    }),
+  );
 }
 
 /** Downloads a game for offline play (after any download already running). */
 export function downloadOffline(game: CatalogGame): Promise<void> {
-  const current = statuses.get(game.id)?.kind;
-  if (current === 'queued' || current === 'downloading') return queue;
+  if (isBusy(game)) return queue;
   setStatus(game.id, { kind: 'queued' });
   queue = queue.then(async () => {
     try {
       const runtime = await loadRuntime(game);
-      await downloadForOffline(runtime, (done, total) =>
+      await downloadRuntime(runtime, (done, total) =>
         setStatus(game.id, { kind: 'downloading', done, total }),
       );
       setStatus(game.id, await cachedStatus(game));
@@ -113,45 +107,28 @@ export function downloadAllOffline(games: readonly CatalogGame[]): Promise<void>
 }
 
 export async function removeOffline(game: CatalogGame): Promise<void> {
-  const runtime = await cachedRuntime(game);
-  if (runtime) await removeOfflineCopy(runtime);
+  await forgetRuntime(game.id);
   setStatus(game.id, await cachedStatus(game));
 }
 
-/** The offline status of each game, checked from the cache on first use. */
+/** The offline status of each game, checked from the cache whenever a page shows it. */
 export function useOfflineStatuses(games: readonly CatalogGame[]): ReadonlyMap<string, OfflineStatus> {
   const snapshot = useSyncExternalStore(subscribe, () => statuses);
+  // Callers may pass a new array of the same games.
+  const latest = useRef(games);
   useEffect(() => {
-    const check = () => {
-      for (const game of games) {
-        if (!isLaunchable(game) || checked.has(game.id)) continue;
-        checked.add(game.id);
-        void refreshOffline(game);
-      }
-    };
+    latest.current = games;
+  });
+  useEffect(() => {
+    const check = () => void refreshOffline(latest.current.filter(isLaunchable));
     check();
     // On a first visit the service worker takes control a moment after load.
-    const recheck = () => {
-      for (const game of games) checked.delete(game.id);
-      check();
-    };
-    navigator.serviceWorker?.addEventListener('controllerchange', recheck);
-    return () => navigator.serviceWorker?.removeEventListener('controllerchange', recheck);
-  }, [games]);
+    navigator.serviceWorker?.addEventListener('controllerchange', check);
+    return () => navigator.serviceWorker?.removeEventListener('controllerchange', check);
+  }, []);
   return snapshot;
 }
 
 export function useOfflineStatus(game: CatalogGame): OfflineStatus {
-  const games = stableList(game);
-  return useOfflineStatuses(games).get(game.id) ?? CHECKING;
-}
-
-const lists = new WeakMap<CatalogGame, readonly CatalogGame[]>();
-function stableList(game: CatalogGame): readonly CatalogGame[] {
-  let list = lists.get(game);
-  if (!list) {
-    list = [game];
-    lists.set(game, list);
-  }
-  return list;
+  return useOfflineStatuses([game]).get(game.id) ?? CHECKING;
 }

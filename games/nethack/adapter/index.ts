@@ -653,6 +653,11 @@ class NetHackAdapter implements GameAdapter {
     return reply.files;
   }
 
+  /** An imported character whose name is taken gets a new one; the score files are replaced (worker.ts). */
+  replacesOnImport(path: string): boolean {
+    return /(^|\/)(record|logfile|xlogfile|livelog)$/.test(path);
+  }
+
   async importSaves(files: SaveFile[]): Promise<void> {
     const reply = await this.#request<'imported'>(
       (id) => ({ type: 'import', id, files }),

@@ -81,6 +81,13 @@
   background: var(--accent);
   color: var(--accent-ink);
 }
+@media (pointer: coarse) {
+  .tool-button,
+  .play__back {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
 
 .play__stage {
   grid-row: 2;
@@ -158,11 +165,12 @@
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: radial-gradient(circle, rgb(22 19 15 / 0.35) 0 34%, rgb(22 19 15 / 0.72) 35%);
-  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
-  box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.04),
-    0 6px 20px rgb(0 0 0 / 0.35);
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--ink-1) 35%, transparent) 0 34%,
+    color-mix(in srgb, var(--ink-1) 74%, transparent) 35%
+  );
+  border: 1px solid var(--line-strong);
 }
 .thumb-pad__dir,
 .thumb-pad__center {
@@ -229,8 +237,8 @@
   left: 34%;
   top: 34%;
   border-radius: 50%;
-  border: 1px solid rgb(236 227 207 / 0.18);
-  background: rgb(30 26 21 / 0.82);
+  border: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--ink-2) 86%, transparent);
   font-family: var(--font-mono);
   font-size: 0.85rem;
   color: var(--text-muted);
@@ -291,16 +299,15 @@
   width: 100%;
   min-width: 6.25rem;
   min-height: 3rem;
-  padding: 0 0.85rem 0 1rem;
-  border: 1px solid rgb(236 227 207 / 0.16);
-  border-radius: 999px;
-  background: rgb(22 19 15 / 0.82);
+  padding: 0 0.75rem 0 0.85rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--ink-1) 86%, transparent);
   color: var(--text);
-  font: inherit;
-  font-size: 0.95rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  box-shadow: 0 6px 18px rgb(0 0 0 / 0.32);
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -319,9 +326,7 @@
 .dock-button--active {
   border-color: var(--accent);
   color: var(--accent);
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent),
-    0 6px 18px rgb(0 0 0 / 0.32);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .dock-button--primary {
   background: var(--accent);
@@ -332,7 +337,7 @@
   justify-content: center;
   min-width: 12rem;
   min-height: 3.25rem;
-  font-size: 1.05rem;
+  font-size: 1rem;
 }
 .dock-button__key {
   font-size: 0.72rem;
@@ -369,17 +374,22 @@
   flex-wrap: wrap;
   align-content: flex-start;
   /* Short landscape screens: wrap into a second column instead of running off the top. */
-  max-height: calc(100dvh - 7rem);
+  max-height: calc(100dvh - 1rem);
 }
 .play[data-hand='left'] .action-dock--vertical .action-fan {
   left: auto;
   right: calc(100% + 0.6rem);
 }
-/* Horizontal dock (portrait): fan opens upward. */
+/* Horizontal dock (portrait): fan opens upward, from the side of the screen the dock is on. */
 .action-dock--horizontal .action-fan {
   left: 0;
   bottom: calc(100% + 0.6rem);
   flex-direction: column-reverse;
+  align-items: stretch;
+}
+.play[data-hand='left'] .action-dock--horizontal .action-fan {
+  left: auto;
+  right: 0;
 }
 .action-fan li {
   animation: fan-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
@@ -404,17 +414,18 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+  width: 100%;
   min-width: 11rem;
   min-height: 2.9rem;
   padding: 0 0.9rem 0 1.1rem;
-  border: 1px solid rgb(236 227 207 / 0.2);
-  border-radius: 999px;
-  background: rgb(30 26 21 / 0.96);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  background: var(--ink-2);
   color: var(--text);
-  font: inherit;
-  font-size: 0.95rem;
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
   white-space: nowrap;
-  box-shadow: 0 10px 28px rgb(0 0 0 / 0.45);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.45);
   transition:
     background 90ms ease-out,
     transform 90ms ease-out;
@@ -430,7 +441,7 @@
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
-  transform: translateX(0.25rem) scale(1.04);
+  transform: scale(1.03);
 }
 
 /* Rails (tablets) ------------------------------------------------------- */
@@ -455,22 +466,42 @@
   z-index: 2;
 }
 .play__float--tools {
-  top: max(0.4rem, env(safe-area-inset-top));
-  right: max(0.4rem, env(safe-area-inset-right));
+  top: max(0.25rem, env(safe-area-inset-top));
+  right: max(0.25rem, env(safe-area-inset-right));
   display: flex;
-  gap: 0.25rem;
 }
-.play__float--tools .tool-button,
-.play__float--tools .play__back,
-.play__rail-tools .tool-button,
-.play__rail-tools .play__back {
-  min-width: 2.25rem;
-  min-height: 2.25rem;
+/* A finger has the full 44 px (40 held sideways, where four share the rail);
+   what shows is smaller, so that it covers less of the game. */
+.play__float--tools :is(.tool-button, .play__back),
+.play__rail-tools :is(.tool-button, .play__back) {
+  position: relative;
+  isolation: isolate;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   padding: 0;
   justify-content: center;
-  border-radius: 999px;
-  border: 1px solid rgb(236 227 207 / 0.14);
-  background: rgb(22 19 15 / 0.8);
+  border: 0;
+  background: transparent;
+}
+.play__rail-tools :is(.tool-button, .play__back) {
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+}
+.play__float--tools :is(.tool-button, .play__back)::before,
+.play__rail-tools :is(.tool-button, .play__back)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0.25rem;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--ink-1) 86%, transparent);
+}
+.play__rail-tools :is(.tool-button, .play__back)::before {
+  inset: 0.125rem;
+}
+.play .tool-button[data-attention='true']::before {
+  border-color: var(--accent);
+  background: var(--accent);
 }
 .play__float--tools .tool-button__label,
 .play__float--tools .play__back-label,
@@ -545,7 +576,6 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.25rem;
 }
 /* A long dock fits the rail's height: the buttons give up a little height. */
 .play--rails .play__rail .action-dock {
@@ -584,10 +614,15 @@
 
 @media (orientation: portrait) {
   .play--compact .play__dock {
-    max-width: calc(100% - 11rem);
+    /* Beside the pad (its size, see .thumb-pad, and a margin). */
+    max-width: calc(100% - clamp(10rem, 40vmin, 12rem) - 1rem);
   }
+  /* Two buttons side by side in every game, with Large text too. */
   .play--compact .dock-button {
     min-width: 0;
+    gap: 0.4rem;
+    padding: 0 0.55rem 0 0.6rem;
+    font-size: clamp(14px, 0.84rem, 15px);
   }
 }
 
@@ -596,14 +631,18 @@
 .shell-overlay {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
-  padding: var(--space-4);
+  display: flex;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: max(var(--space-4), env(safe-area-inset-top)) max(var(--space-4), env(safe-area-inset-right))
+    max(var(--space-4), env(safe-area-inset-bottom)) max(var(--space-4), env(safe-area-inset-left));
   background: color-mix(in srgb, var(--ink-0) 88%, transparent);
   z-index: 2;
 }
 .shell-panel {
   width: min(28rem, 100%);
+  /* Centered while it fits; taller than the screen, it scrolls from its top. */
+  margin: auto;
   padding: var(--space-6);
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
@@ -611,7 +650,8 @@
   box-shadow: var(--shadow-panel);
 }
 .shell-panel__title {
-  font-size: 1.8rem;
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
 }
 .shell-panel__actions {
   display: flex;
@@ -622,6 +662,47 @@
 .shell-panel__actions--stack {
   flex-direction: column;
   align-items: stretch;
+}
+.shell-dialog {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--text);
+}
+.shell-dialog::backdrop {
+  background: color-mix(in srgb, var(--ink-0) 80%, transparent);
+}
+/* Phones held sideways: wider and lower, with the choices side by side. */
+@media (max-height: 480px) {
+  .shell-panel {
+    width: min(40rem, 100%);
+    padding: var(--space-4) var(--space-5);
+  }
+  .shell-panel__title {
+    font-size: 1.25rem;
+  }
+  .shell-panel p {
+    margin-bottom: var(--space-3);
+  }
+  .shell-panel__actions,
+  .shell-panel__actions--stack {
+    flex-flow: row wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+  }
+  .shell-panel__actions .button {
+    flex: 1 1 auto;
+  }
+  .shell-panel .stage-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-5);
+    margin: var(--space-2) 0;
+  }
+  .shell-dialog {
+    width: min(40rem, calc(100vw - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    max-height: calc(100dvh - 1rem);
+  }
 }
 /* Above the dock and the thumb pad (and an open fan). */
 .shell-overlay--top {
@@ -667,21 +748,92 @@
 .shell-menu::backdrop {
   background: rgb(0 0 0 / 0.6);
 }
+.shell-menu {
+  --header: 7.25rem;
+  overscroll-behavior: contain;
+}
 .shell-menu__header {
   position: sticky;
   top: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-4) var(--space-5);
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-5) 0;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
   z-index: 1;
 }
 .shell-menu__header h2 {
   margin: 0;
-  font-size: 1.4rem;
+  font-size: 1.25rem;
+  min-width: 0;
+}
+.shell-menu__nav {
+  flex: 1 0 100%;
+  display: flex;
+  gap: var(--space-5);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.shell-menu__nav button {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.shell-menu__nav button:hover {
+  color: var(--text);
+}
+.shell-menu__nav button:focus-visible {
+  outline-offset: -2px;
+}
+@media (max-width: 30rem) {
+  .shell-menu__header {
+    padding: var(--space-3) var(--space-4) 0;
+  }
+  .shell-menu__nav {
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .shell-menu__nav button {
+    font-size: 0.82rem;
+    letter-spacing: -0.03em;
+  }
+}
+/* Phones held sideways: one row, so the commands have the height. */
+@media (max-height: 480px) {
+  .shell-menu {
+    --header: 4rem;
+    max-height: calc(100dvh - 1rem);
+  }
+  .shell-menu__header {
+    flex-wrap: nowrap;
+    padding: var(--space-2) var(--space-4);
+  }
+  .shell-menu__header h2 {
+    order: 0;
+    font-size: 1.05rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .shell-menu__nav {
+    order: 1;
+    flex: 1 1 auto;
+    justify-content: center;
+    gap: var(--space-4);
+  }
+  .shell-menu__header .button {
+    order: 2;
+    flex: none;
+  }
 }
 .shell-menu__section {
   padding: var(--space-5);
@@ -692,18 +844,35 @@
 }
 .shell-menu__section h3 {
   font-size: 1.15rem;
+  scroll-margin-top: calc(var(--header) + var(--space-3));
+}
+.shell-menu__section h3:focus {
+  outline: none;
+}
+.command-search {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  background: var(--field);
+  color: var(--text);
+  font-family: var(--font-mono);
+  /* Below 16 px iOS zooms the page in on the field. */
+  font-size: max(16px, 0.95rem);
+}
+.command-search + p {
+  margin: var(--space-3) 0 0;
 }
 .command-group h4 {
-  font-family: var(--font-body);
-  font-size: 0.78rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 0.82rem;
+  letter-spacing: 0;
   color: var(--text-muted);
   margin: var(--space-4) 0 var(--space-2);
 }
 .command-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
   gap: var(--space-2);
   list-style: none;
   padding: 0;
@@ -717,7 +886,7 @@
   gap: var(--space-2);
   min-height: 2.75rem;
   padding: 0 var(--space-3);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-s);
   background: var(--surface-raised);
   color: var(--text);
@@ -731,9 +900,17 @@
 }
 .import-confirm {
   padding: var(--space-4);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-m);
   margin-bottom: var(--space-3);
+}
+
+.import-confirm__files {
+  max-height: 9rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
 }
 
 /* The on-screen keyboard field must be focusable and >=16px (iOS zooms otherwise), but invisible. */
@@ -833,7 +1010,7 @@
   font-family: var(--font-mono);
   font-size: 0.92rem;
   line-height: 1.5;
-  color: #e8e2d4;
+  color: var(--text);
 }
 .message-log__entry {
   padding: 0.15rem 0;
@@ -841,11 +1018,7 @@
 .message-log__group {
   display: block;
   margin-top: var(--space-3);
-  font-family: var(--font-body);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
   color: var(--text-muted);
 }
 .message-log__empty {

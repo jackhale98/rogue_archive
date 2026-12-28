@@ -411,6 +411,11 @@ class SilAdapter implements GameAdapter {
     return reply.files;
   }
 
+  /** An imported file whose name is taken gets a new one (worker.ts). */
+  replacesOnImport(): boolean {
+    return false;
+  }
+
   async importSaves(files: SaveFile[]): Promise<void> {
     const reply = await this.#request<'imported'>(
       (id) => ({ type: 'import', id, files }),

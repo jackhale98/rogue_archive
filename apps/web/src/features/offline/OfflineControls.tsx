@@ -107,7 +107,9 @@ export function OfflineButton({ game }: { game: CatalogGame }) {
       const label =
         status.kind === 'error'
           ? `Download ${game.title} again for offline play (the last try failed: ${status.message})`
-          : `Download ${game.title} for offline play`;
+          : status.kind === 'outdated'
+            ? `Update the offline copy of ${game.title}`
+            : `Download ${game.title} for offline play`;
       return (
         <button
           type="button"
@@ -133,6 +135,7 @@ export function DownloadAll({ games }: { games: readonly CatalogGame[] }) {
 
   const active = list.find(({ status }) => status?.kind === 'downloading' || status?.kind === 'queued');
   const done = list.filter(({ status }) => status?.kind === 'downloaded');
+  const outdated = list.filter(({ status }) => status?.kind === 'outdated');
   if (active) {
     const current = list.find(({ status }) => status?.kind === 'downloading');
     return (
@@ -167,9 +170,11 @@ export function DownloadAll({ games }: { games: readonly CatalogGame[] }) {
       onClick={() => void downloadAllOffline(launchable)}
     >
       <DownloadIcon />
-      {done.length > 0
-        ? `Download the other ${list.length - done.length} for offline`
-        : 'Download all for offline'}
+      {outdated.length > 0 && done.length + outdated.length === list.length
+        ? `Update ${outdated.length === 1 ? '1 offline game' : `${outdated.length} offline games`}`
+        : done.length > 0
+          ? `Download the other ${list.length - done.length} for offline`
+          : 'Download all for offline'}
     </button>
   );
 }
