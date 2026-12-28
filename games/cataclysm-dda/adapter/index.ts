@@ -742,12 +742,15 @@ class CataclysmAdapter implements GameAdapter {
     this.#presentation = presentation;
     this.#scheduleResize();
     this.#update();
+    // What the game already asks may be a dialog now, or no longer.
+    this.#showSheet();
   }
 
   applySetting(key: string, value: string | number): void {
     if (key !== SHEET_SETTING.key) return;
     this.#menus = value;
     this.#update();
+    this.#showSheet();
   }
 
   // -- Input ---------------------------------------------------------------
