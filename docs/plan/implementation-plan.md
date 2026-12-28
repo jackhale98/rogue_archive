@@ -1191,7 +1191,7 @@ Removed from the roadmap in November 2026: still in beta (last release 0.11.0.0,
 ## 12.12 IVAN and Infra Arcana
 
 - Both use custom engines (C++); assess SDL and filesystem dependencies and runtime size.
-- Infra Arcana requires additional runtime and licensing investigation before any implementation.
+- Infra Arcana was investigated and ported in December 2026, as text and without sound: `docs/games/infra-arcana-feasibility.md`. Its tile set and logo have no stated licence and stay out until their authors allow it.
 
 ## 12.13 Watchlist: ToME and GearHead
 

@@ -11,7 +11,7 @@ The screens players see most are the start of a game (title, character creation,
 - **The end of a game** leads with the way on: Continue through each screen, then **Back to title** (Sil-Q) or **New game** (Angband, HyperRogue). What the game printed after closing its screen (the scores Rogue and NetHack print as they exit, as on a terminal) is shown on the start screen under "game is over".
 - A dead character's savefile, which starts a new character from it, is labelled **New from *name* (dead)** (Angband's savefile menu says so; Sil-Q remembers the tombstone's name), not "Continue".
 - Full-screen text pages (Sil-Q's title, creation and tombstone; Angband's pages) are fitted by the part of the screen in use (`usedRect`), so their text is larger, and start below the shell's tools on an upright phone.
-- Every game has a way to give up by touch in its command list (More): Brogue *Abandon game*, DCSS *Quit*, Sil-Q *Kill character*, Rogue *Quit*, NetHack *Quit without saving*, Angband *Retire*; HyperRogue's *New game* is in Quest's fan.
+- Every game has a way to give up by touch in its command list (More): Brogue *Abandon game*, DCSS *Quit*, Sil-Q *Kill character*, Rogue *Quit*, NetHack *Quit without saving*, Angband *Retire*, Infra Arcana *Quit* (its game menu, `Esc`, has it too); HyperRogue's *New game* is in Quest's fan.
 
 The e2e specs (`e2e/*.mobile.spec.ts`) play each game's new game and its end by touch alone.
 
@@ -392,6 +392,31 @@ The Display setting (the game's settings, applied when DRL next starts) offers D
 - **Taps are DRL's mouse** (`drlbase.pas` `HandleMouseEvent`): a tap is a left click (on the map: walk to a neighbouring cell, travel to an explored one, or use, pick up or open the inventory on the player's own cell; in menus: choose the entry), a long press (half a second) a right click (fire at that cell; reload when out of ammunition or on the player's cell). Drag and pinch do nothing: DRL's camera follows the player, and its tile and font scales are in DRL's own Settings (tile multiplier).
 - **Keys** from the dock and pad reach SDL as keyboard events, each held for two of DRL's own frames (DRL reads key states once a frame); they reach DRL a frame or two later than in the Text display.
 - **Memory:** in WebKit on Linux about 120 MB more than the Text display while playing (about 540 MB for the page's process), 650 MB at its peak (BUILDING.md); not yet measured on an iPhone.
+
+## Infra Arcana
+
+The map is drawn from the game's own drawing calls, in text (`games/infra-arcana/adapter/index.ts`). What the game is asking comes from its own screens and lists as data ([PORTING.md](../../games/infra-arcana/PORTING.md)), so the dock and the dialogs do not depend on reading the picture.
+
+- **Layout on phones:** a status band with health (and a bar), spirit, shock, insanity, depth, level, what is in hand and its ammunition, the lantern, then the conditions the game lists; below it the game's messages. Tapping the band opens the message log. The map has the rest of the screen and follows the character; pinch to zoom, drag to look around.
+- **Taps on the map:** next to the character, a step (or an attack, or opening a door, as walking there does). Further off, the game's look marker goes there and the band says what is seen; a second tap on the same square opens the full description. While aiming or throwing, a tap moves the marker and a second tap on it fires. A long press always looks.
+- **Dialogs:** the main menu, background, religion, trait and name, the inventory and every "which item?" list, spells, medical bag, popups and hints, options, the Tome of Wisdom, character page, message history, descriptions, Graveyard and the summary after death. An item opens to its whole description, with Use, Wear, Throw, Drop and so on as buttons. A trait or background is read before it is taken. With *Menus: as the game draws them* the game's own screens are shown whole instead, with their choices in the dock.
+- **Directions** are always asked with the pad: kicking, closing and disarming, and the centre where the game accepts the character's own square.
+- **Leaving:** Save and leave works anywhere, and a page the browser closed goes on at the last turn. Upstream's own save on the stairs is there as well.
+
+| Context | Dock |
+|---|---|
+| Map, nobody in view | What is here first: Pick up (`g`), Disarm, Close; then Reload when the gun is not full, Heal below half health, Lantern in the dark, **Run** (then a direction on the pad; fan: wait 5 turns, wait), Use (`a`; fan: medical bag, lantern, throw, drop), Cast when a spell is known, Pack (`i`; fan: use, drop, swap, lantern, character), Look (`v`; fan: minimap, log, character), More; the pad with Wait in the centre |
+| Map, a creature in view | **Attack** if it is in reach; else **Fire** with a loaded gun, **Reload** with an empty one, or **Throw** when something is made for it; Swap to a gun held ready; Cast; Pack, Look, More |
+| Map, a lit explosive in hand | **Throw** it, by its name |
+| Looking | Describe (leads when a creature is marked), Next (when there are others), Done; the pad moves the marker |
+| Aiming, throwing | **Fire**, **Attack** or **Throw**, Next, the other way to attack, Cancel; the pad moves the marker |
+| Teleporting, controlling an object | **Teleport** or **Choose**, Cancel where the game allows it |
+| A direction | The pad; Cancel |
+| Yes or no | A dialog with the question; the third answer where there is one (unloading a weapon) |
+| "More" | **Continue**, wide |
+| Minimap | Close; the band holds its legend |
+
+`games/infra-arcana/tests/conformance/key-coverage.ts` checks each command and key against `game_commands.cpp`.
 
 ## Cataclysm: DDA (pending design)
 
