@@ -98,17 +98,23 @@ test('hiding the page at a --MORE-- in the middle of a turn keeps the save loada
   await page.keyboard.press(' ');
   await expect.poll(() => gameContext(page)).toBe('map');
 
-  // Hidden and gone: the save loads, with the turns up to the message.
+  // Hidden and gone: the save loads, with the turns up to the message, or one more
+  // where the closing page still had the time to write the turn just finished.
   await page.reload();
   await waitForScreenText(page, 'New Game');
+  const kept = await storedTurns(page);
+  expect([stored, stored + 1]).toContain(kept);
   await loadGame(page, 'LastGame');
-  // The turn the message interrupted is played again, and hunger interrupts it again.
+  // One turn more. (The turn the message interrupted is played again, and hunger interrupts it again.)
   await page.keyboard.press('s');
   await waitForScreenText(page, 'weak with hunger');
-  await page.keyboard.press(' ');
-  await expect.poll(() => gameContext(page)).toBe('map');
+  if (kept === stored) await expect.poll(() => gameContext(page)).toBe('more');
+  await expect(async () => {
+    if ((await gameContext(page)) === 'more') await page.keyboard.press(' ');
+    expect(await gameContext(page)).toBe('map');
+  }).toPass();
   await hidePage(page);
-  expect(await storedTurns(page)).toBe(stored + 1);
+  expect(await storedTurns(page)).toBe(kept + 1);
 });
 
 test('hiding the page at a question, then answering No, changes nothing', async ({ page }) => {
