@@ -6,8 +6,7 @@
 # 1. Installs/activates the pinned Emscripten SDK (tools/toolchain.env).
 # 2. Fetches the pinned upstream tag and verifies its commit (upstream.env);
 #    applies games/nethack/patches/*.patch.
-# 3. Runs upstream's own web build: `sys/unix/setup.sh hints/linux.501`,
-#    `make fetch-lua` (checked against upstream's checksums) and
+# 3. Runs upstream's own web build: `sys/unix/setup.sh hints/linux.501` and
 #    `make CROSS_TO_WASM=1` (Cross-compiling, "Case sample: Web Assembly"),
 #    which compiles the game with the "shim" window port, the game data
 #    embedded, and Asyncify so the page can answer window calls.
@@ -58,7 +57,7 @@ MAKE_VARS=(CROSS_TO_WASM=1 "EMCC_CFLAGS=$EMCC_CFLAGS" HACKDIR=/)
 
 # A build tree: a copy of the pinned source with the patches applied. Kept
 # between runs (make is incremental) unless the patches, flags or toolchain change.
-STAMP="$(cat "$GAME_DIR"/patches/*.patch <(printf '%s\n' "${MAKE_VARS[@]}" "$EMSDK_VERSION" "$LUA_VERSION") | sha256sum | cut -c1-16)"
+STAMP="$(cat "$GAME_DIR"/patches/*.patch <(printf '%s\n' "${MAKE_VARS[@]}" "$EMSDK_VERSION") | sha256sum | cut -c1-16)"
 if [ ! -f "$BUILD/.ra-stamp" ] || [ "$(cat "$BUILD/.ra-stamp")" != "$STAMP" ]; then
   rm -rf "$BUILD"
   cp -a "$SRC" "$BUILD"
@@ -71,14 +70,6 @@ if [ ! -f "$BUILD/.ra-stamp" ] || [ "$(cat "$BUILD/.ra-stamp")" != "$STAMP" ]; t
   done
   shopt -u nullglob
   (cd "$BUILD/sys/unix" && sh setup.sh hints/linux.501 >/dev/null)
-  # Lua: upstream's own download, checked against its checksum list; kept in
-  # the cache so later builds need no network.
-  if [ -d "$WORK/lua-$LUA_VERSION" ]; then
-    mkdir -p "$BUILD/lib" && cp -a "$WORK/lua-$LUA_VERSION" "$BUILD/lib/"
-  else
-    make --no-print-directory -s -C "$BUILD" fetch-lua LUA_VERSION="$LUA_VERSION"
-    cp -a "$BUILD/lib/lua-$LUA_VERSION" "$WORK/"
-  fi
   echo "$STAMP" > "$BUILD/.ra-stamp"
 fi
 
@@ -130,7 +121,7 @@ cp "$BUILD/targets/wasm/nethack.js" "$OUT/nethack.mjs"
 cp "$BUILD/targets/wasm/nethack.wasm" "$OUT/nethack.wasm"
 cp "$BUILD/dat/license" "$OUT/licenses/NetHack-General-Public-License.txt"
 # Lua's MIT licence is the notice at the end of lua.h.
-sed -n '/^\* Copyright (C)/,/^\*\//p' "$BUILD/lib/lua-$LUA_VERSION/src/lua.h" >"$OUT/licenses/Lua-license.txt"
+sed -n '/^\* Copyright (C)/,/^\*\//p' "$BUILD/nhlua/lua/src/lua.h" >"$OUT/licenses/Lua-license.txt"
 
 node "$ROOT/tools/write-runtime-manifest.mjs" \
   --dir "$OUT" \

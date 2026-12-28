@@ -7,7 +7,7 @@ Never update automatically because upstream has new commits. An update is one re
 1. Pick the new upstream **release** (not a floating branch). Read its changelog for breaking changes, save-format changes and platform-interface changes.
 2. Re-check license files, asset licenses and the contribution policy. Update `LICENSES.md`.
 3. Update `upstream.env` (tag and commit). If needed, update `tools/toolchain.env` in a separate commit, which means rebuilding every game that uses it.
-4. Rebuild, run the game's conformance checks, unit tests and e2e tests, and play a few turns by hand: save, reload, load.
+4. Rebuild as CI will, with nothing left over from the old version (`ROGUE_ARCHIVE_CACHE` set to an empty folder; NetHack 5.0.1 dropped a download step that the old version's cache hid). Run the game's conformance checks, unit tests and e2e tests, and play a few turns by hand: save, reload, load.
 5. Decide what happens to players' saves from the previous version, by opening one in the new build. Where the new version cannot open them, tell players first: put a `notice` in the game's catalog entry (one or two sentences, shown on its card, its page and under "Continue playing"), publish that, and publish the update after players have had time to finish. Remove the notice with the update.
 6. Update the catalog (`version`, `sourceRevision`), docs, sizes and compatibility.
 
