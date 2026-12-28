@@ -16,6 +16,7 @@
 
 #include "curses.h"
 #include "rogue.h"
+#include "rogue-archive.h"
 
 /* The screen: Rogue needs (and plays on) 80x24. */
 #define RA_LINES 24
@@ -81,8 +82,17 @@ EM_JS(void, ra_present, (const unsigned char *cells, int cols, int rows, int cx,
 /* Next key code, or 0 if none is queued. */
 EM_JS(int, ra_poll_key, (void), { return Module.raPollKey(); });
 
-/* Resolves when a key arrives (or a host request needs servicing). */
-EM_ASYNC_JS(void, ra_wait_for_key, (void), { await Module.raWaitForKey(); });
+/* Resolves when a key arrives, a host request needs servicing, or after `ms` (0: no limit). */
+EM_ASYNC_JS(void, ra_wait_for_key, (int ms), { await Module.raWaitForKey(ms); });
+
+/* What Rogue is waiting for, as JSON (rogue-archive.c). */
+EM_JS(void, ra_screen, (const char *json), { Module.raScreen(UTF8ToString(json)); });
+
+/* 1 when the page shows Rogue's lists and texts itself, 0 when Rogue draws them (-1: no page). */
+EM_JS(int, ra_sheets_wanted, (void), { return Module.raSheetsWanted(); });
+
+/* Whether the page is hidden or closing: keep the game in progress now. */
+EM_JS(int, ra_save_wanted, (void), { return Module.raSaveWanted(); });
 
 /* Persists the save directory if the host asked; called while waiting for input. */
 EM_ASYNC_JS(void, ra_service, (void), { await Module.raService(); });
@@ -92,9 +102,17 @@ EM_ASYNC_JS(void, ra_sleep, (int ms), { await Module.raSleep(ms); });
 void ra_present(const unsigned char *cells, int cols, int rows, int cx, int cy, int cursor,
                 const int *st, int stLen);
 int ra_poll_key(void);
-void ra_wait_for_key(void);
+void ra_wait_for_key(int ms);
 void ra_service(void);
 void ra_sleep(int ms);
+#endif
+
+/* The native conformance build has no wrappers (GNU ld and wasm-ld differ
+   in what they redirect), so it goes without rogue-archive.c. */
+#ifdef RA_PLAIN
+void ra_before_wait(void) {}
+void ra_keep_game(void) {}
+int ra_idle_ms(void) { return 0; }
 #endif
 
 /* The type of an object on the floor under the hero (read only, as the
@@ -542,23 +560,30 @@ int meta(WINDOW *win, bool flag)
  * Keys arrive already decoded (curses KEY_* codes for arrows and the like),
  * so there are never escape sequences to wait for: after ESC, Rogue's
  * md_readchar() switches to halfdelay to see whether a sequence follows, and
- * gets ERR at once, which it reads as a plain ESC.
+ * gets ERR at once, which it reads as a plain ESC. (A key already queued
+ * behind the ESC is the next key, not the rest of a sequence.)
  */
 int wgetch(WINDOW *win)
 {
     (void)win;
+    if (half_delay || no_delay)
+        return ERR;
     int key = ra_poll_key();
     if (key)
         return key;
-    if (half_delay || no_delay)
-        return ERR;
     waiting = TRUE;
+    ra_before_wait();
     present();
     do
     {
+        if (ra_save_wanted())
+            ra_keep_game();
         ra_service();
-        ra_wait_for_key();
+        int idle = ra_idle_ms();
+        ra_wait_for_key(idle);
         key = ra_poll_key();
+        if (!key && idle)
+            ra_keep_game();
     } while (!key);
     waiting = FALSE;
     return key;

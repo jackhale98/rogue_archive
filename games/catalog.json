@@ -491,19 +491,19 @@
         }
       ],
       "knownLimitations": [
-        "As in the original, Rogue saves only when you press S, and a saved game is removed when you continue it: closing the page mid-game loses that game's progress.",
+        "As in the original, a saved game is used up when you continue it and gone when you die. The game in progress is kept when you leave or the page closes, up to your last command or a few before it.",
         "No shell escape (!): there is no shell in the browser."
       ],
       "compatibility": [
         {
           "environment": "Chromium desktop (automated, Playwright)",
           "result": "pass",
-          "notes": "New character, moves, inventory, item prompts, message log, save, reload and continue verified by end-to-end tests."
+          "notes": "New character, moves, inventory, item prompts, message log, save, reload, continue and going on after the page is closed mid-game verified by end-to-end tests."
         },
         {
           "environment": "Chromium with touch emulation (automated)",
           "result": "partial",
-          "notes": "Status band, thumb pad, dock, inventory sheet, direction prompt, the Search fan (counts, careful run), one-gesture fight and item lists shown at once exercised by end-to-end tests; not a substitute for a real device."
+          "notes": "Status band, thumb pad, dock, the pack, item questions, options and other dialogs, direction prompt, the Search fan (counts, careful run) and one-gesture fight exercised by end-to-end tests; not a substitute for a real device."
         },
         {
           "environment": "Firefox desktop",

@@ -187,20 +187,24 @@ Sil-Q draws an 80×24 text screen (`games/sil-q/adapter/index.ts`, drawn with `p
 
 Rogue's 80×24 screen is drawn with `packages/term-view` in monochrome (curses standout in reverse video), or with Display: Tiles (RLTiles) or 1-Bit (Kenney's 1-Bit Pack) the map in pictures at a readable size; a start screen (`packages/start-screen`) names the character or continues a saved game.
 
-- **Layout on phones:** a status band (Rogue's status line and its message line; tap for the message log), the map at a readable size following the hero (pinch to zoom, drag to look around), lists (inventory, discoveries) as a sheet with tappable lines; long press on the map identifies the symbol there (`/`).
+- **Layout on phones:** a status band (hit points first, then level, gold, strength, armour and experience, chips for Hungry, Weak, Fainting, Blind, Confused and the like, and up to two lines of Rogue's message; tap for the message log), the map at a readable size following the hero (pinch to zoom, drag to look around); long press on the map identifies the symbol there (`/`).
+- **What Rogue is waiting for** comes from the game itself (`port/rogue-archive.c`), with the data the question is about, not from the text on the screen.
+- **Dialogs:** the pack (an item offers what can be done with it: the likely thing first), item questions (the things that fit; "You have nothing to read." instead of a dead end), the options as one form, naming, Discoveries, the commands, "What is this?", the yes/no questions and the end of a game. Menu → Menus → As the game draws them gives Rogue's own screens with the docks below.
+- **Leaving:** the game is kept when the page is hidden, closed or dropped, and continues at the last command (Rogue's own save on a dropped line). Leaving asks "Save and leave".
 
 | Context | Dock |
 |---|---|
-| Map | Search (fan: rest, search ×10, rest ×10, run, careful run, pick up, step over, identify trap) · Fight (fan: fight in a chosen direction, fight to the death, throw, zap, again) · Pack (fan: eat, quaff, read, wield, wear, take off, ring on/off, drop, call, one item, again) · Stairs (fan: up) · Look (fan: discoveries, last message, weapon, armor, rings, help) · More, plus the pad with Search in the centre. Leads from the snapshot and the map: an object underfoot → Pick up; a monster next to the hero → "Fight ↖B" (`f` and the direction, one tap; only the direction while hallucinating); only a floating eye next to the hero → "Throw →E"; an aquator in sight with armour worn → Take off; Hungry → Eat; on the stairs → Down >; with the Amulet → Up <. A latched Run (⇧) or careful run (⌃, Ctrl+direction) turns the next pad direction into a run; any other action lets go |
+| Map | Search (fan: search ×10, pick up, step over, identify trap) · Rest (fan: rest ×10, search ×10, fight, throw, zap, again) · Pack (fan: eat, quaff, read, wield, wear, take off, ring on/off, drop, call, one item, again) · Run (fan: careful run, again) · Look (fan: discoveries, last message, weapon, armor, rings, help) · More, plus the pad with Search in the centre. Leads: an object underfoot → Pick up; a monster next to the hero → "Fight ↖B" (`f` and the direction, one tap; only the direction while hallucinating); one further off in a straight line, with something made for throwing in the pack → "Throw →K" (the direction and the item, one tap); other monsters in sight → Zap or Throw; only a floating eye next to the hero → "Throw →E"; below half the hit points with nobody about → Rest ×10; an aquator in sight with armour worn → Take off; Hungry with food in the pack → Eat; on the stairs → Down >, with the Amulet Up <. While floating, stairs and things underfoot are out of reach and don't lead. A latched Run (⇧) or careful run (⌃, Ctrl+direction) turns the next pad direction into a run; any other action lets go |
 | `--More--` | By default not shown: Menu → `--More--` prompts → Continue automatically (the default) sends Space as soon as Rogue shows it; the message stays in the band and the log. With Wait for a key (original): Continue, plus the pad: a move or search continues first, then acts (Rogue ignores every key but Space at `--More--`, which in a fight comes after almost every blow) |
-| "Press space to continue", or `--More--` over another window (lists, help, Discoveries, detection overlays; `ST_OVERLAY`) | Close; never continued automatically. A list opened from an item prompt (`*`) offers its items: a tap sends Space (closing the list) and the letter (answering the prompt). In the plain inventory, a tapped line offers that item's actions (Eat, Quaff, Read, Zap, Wield, Wear or Take off, Put on or Remove, Throw, Drop, Call; the likely one first and highlighted): Rogue's lists take only Space, so an action sends Space, the command, and answers the command's item prompt with the letter when it comes (after the direction, for Throw) |
-| Tombstone and scores ("Press return") | Continue (Enter); the top ten Rogue then prints (on a terminal, after its screen closes) is shown on the start screen |
-| "which direction?" | The pad; Cancel |
-| Item prompt ("(* for list)") | Show items, Cancel, Type; with the list shown, its items. A command from the dock or the command list shows the list at once (`*`) |
+| Detected monsters, magic or food over the map | Close; never continued automatically |
+| "Which direction?" | The pad; Cancel |
 | Busy (running, resting, a repeat count) | Nothing: Rogue reads no keys until it is done |
-| Lists over the map | The lettered lines, Close, Cancel |
-| Yes/no ("Really quit?", "Save file?") | Yes, No, Cancel |
-| Typed answers ("call it", "file name") | Type, OK, Cancel |
+| With Rogue's own screens: item question | The things that fit, Show items, Cancel |
+| … the pack | The lettered lines; a tapped one offers what can be done with it; Close |
+| … options, one line at a time | True, False or the style; Next; Back; Stop |
+| … yes/no | No first; Yes |
+| … typed answers | Type, OK, Cancel |
+| … the tombstone and the scores | Continue (Enter); the top ten Rogue then prints is shown on the start screen |
 
 `games/rogue/tests/conformance/key-coverage.ts` checks each command against `command.c`.
 

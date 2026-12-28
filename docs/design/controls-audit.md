@@ -25,6 +25,8 @@ Done in the follow-up (new read-only fields `ST_ON_STAIRS`, `ST_AMULET`, `ST_HUN
 
 Done later: per-item actions in the inventory. A tapped line offers the item's actions; one sends Space (Rogue's lists take only Space), the command, and answers the item prompt with the letter when it comes.
 
+Done in the December 2026 audit: the engine now says what it is waiting for (`port/rogue-archive.c`), so contexts no longer depend on the text on the screen, and its questions, lists and options are dialogs. An item's actions come from its class (a slime-mold is food, whatever it is called). Rest, Run and a throw down a line of sight have buttons; Eat needs food in the pack; the game is kept when the page goes away. The table of docks is in [mobile-play.md](mobile-play.md).
+
 ## Brogue CE
 
 Done (November 2026): all of the list below. Read-only `ST_*` fields for danger, rethrow, food letter and playback; danger and quiet docks; Long search; Go ↓/↑; playback dock; touch commands in the key coverage.

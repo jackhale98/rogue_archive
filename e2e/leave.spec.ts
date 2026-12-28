@@ -35,8 +35,7 @@ async function leaveDialog(page: Page) {
 test('Leaving asks first: Keep playing stays, Save and leave saves (Rogue)', async ({ page }) => {
   await startRogue(page, 'Leaver');
   const dialog = await leaveDialog(page);
-  await expect(dialog).toContainText('keeps no save while you play');
-  await expect(dialog.getByRole('button', { name: 'Leave without saving' })).toBeVisible();
+  await expect(dialog).toContainText('Your game is kept');
   await dialog.getByRole('button', { name: 'Keep playing' }).click();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(/#\/play\/rogue/);
