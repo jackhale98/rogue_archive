@@ -288,10 +288,12 @@ test('Sil-Q phone: the pack, abilities, options and smithing as sheets', async (
   await pastMore(page);
   await expect(dock.getByRole('button', { name: /^Pick up/ }).first()).toBeVisible();
 
-  // Skill points (all 5,000 experience is unspent), then an ability with its price and reasons.
+  // Skill points (all 5,000 experience is unspent, and new sights add some), then an ability with
+  // its price and reasons.
+  const { newExp } = await silState(page);
   await sendCommand(page, 'raise-skills');
   await tapSheet(page, 'Skills', /^Melee/);
-  await tapSheet(page, 'Skills', 'Accept (4,900 left)');
+  await tapSheet(page, 'Skills', `Accept (${(newExp - 100).toLocaleString('en-US')} left)`);
   await waitForContext(page, 'character');
   await dock.getByRole('button', { name: /^Close/ }).tap();
   await waitForContext(page, 'map');
@@ -305,7 +307,7 @@ test('Sil-Q phone: the pack, abilities, options and smithing as sheets', async (
   await expect(sure).toContainText('Power');
   await tapSheet(page, /gain this ability/, /^Yes/);
   await expect(melee).toContainText('In use.');
-  expect((await silState(page)).newExp).toBe(4400);
+  expect((await silState(page)).newExp).toBe(newExp - 600);
   await tapSheet(page, 'Melee abilities', 'Back');
   await tapSheet(page, 'Abilities', 'Close');
   await waitForContext(page, 'map');
