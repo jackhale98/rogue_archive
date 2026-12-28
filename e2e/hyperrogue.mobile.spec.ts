@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { engineMemories } from './memory.ts';
+import { expectNoEngineLeft } from './memory.ts';
 import {
   answer,
   canvasCentre,
@@ -227,5 +227,5 @@ test("HyperRogue phone: the game's own quit leaves, and nothing of the engine is
   await page.evaluate(() => {
     delete (window as unknown as { __rogueArchive?: unknown }).__rogueArchive;
   });
-  await expect.poll(() => engineMemories(page), { timeout: 20_000 }).toEqual([]);
+  await expectNoEngineLeft(page);
 });
