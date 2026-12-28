@@ -26,7 +26,7 @@ The shell is in *compact* mode when touch controls are shown and the viewport's 
 
 The same for every game (`apps/web/src/features/game-shell`):
 
-- **Tools** (top-right): Back to library, Keyboard, Full screen (where the browser has it), Log, Menu. They look small and are 44 px to a finger; the keyboard one is lit while the game wants typed text.
+- **Tools** (top-right): Back to library, Keyboard, Full screen (where the browser has it), Log, Menu. They look small and are 44 px to a finger (40 px wide with the phone held sideways, where four sit side by side over the pad); the keyboard one is lit while the game wants typed text.
 - **More** (dock) opens the menu at the commands, with a field to find one by name or key; **Menu** opens it at the preferences. Links at the top lead to Preferences, Commands, Saves and Leave.
 - **Long-press fans** open toward the middle of the screen for either hand and are moved until they are inside it, with large text and sideways as well; long labels wrap.
 - **Back** (also the swipe) closes the sheet, log or menu that is open, else asks before leaving. The leave dialog, like every panel, scrolls where the screen is too low, and puts its buttons side by side when the phone is held sideways.
