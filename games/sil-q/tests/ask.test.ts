@@ -18,6 +18,7 @@ import { KEYMAP_BYPASS, itemPick, linePick, pointsPick } from '../adapter/input.
 /** The screen a question is drawn on; the colours are named after their index. */
 const screen = (rows: Record<number, string> = {}, extra: Partial<AskScreen> = {}): AskScreen => ({
   row: (y) => rows[y] ?? '',
+  runs: (y, from, to) => (rows[y] ? [{ text: rows[y].slice(from, to) }] : []),
   color: (index) => `colour-${index}`,
   covered: false,
   inDungeon: true,
@@ -476,7 +477,7 @@ describe('Sil-Q menus, options and texts as sheets', () => {
 
   it('leaves directions, targeting and pages of their own to buttons', () => {
     expect(askSheet({ kind: 'key', id: 1, func: 'get_aim_dir', prompt: 'Direction?' }, screen())).toBeNull();
-    expect(askSheet({ kind: 'wait', id: 1, func: 'do_cmd_character_sheet' }, screen())).toBeNull();
+    expect(askSheet({ kind: 'wait', id: 1, func: 'do_cmd_locate' }, screen())).toBeNull();
     expect(askSheet(null, screen())).toBeNull();
   });
 });

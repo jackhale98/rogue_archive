@@ -23,18 +23,20 @@ test('Sil-Q: new character, prompts, message log, save and continue after reload
   await page.keyboard.press('Escape');
   await waitForContext(page, 'map');
 
-  // Walking into walls leaves messages in the shell's log.
-  // (Up to 40 steps north: a tall room takes more than a few to reach its wall.)
-  // The dungeon's edges: a wall, a secret door found, or a locked door.
-  const edge = /wall in the way|You have found|the lock|door/;
-  for (let i = 0; i < 40 && !edge.test(await screenText(page)); i++) {
+  // Walking into a wall leaves a message in the shell's log.
+  // (Up to 40 steps north: a tall room takes more than a few to reach its wall.
+  // Whatever Sil says first ends the walk: a wall, a door, or a monster to stay clear of.)
+  let said = '';
+  for (let i = 0; i < 40 && !said; i++) {
     await page.keyboard.press('ArrowUp');
     await page.waitForTimeout(100);
+    said = /^[^.!?]+[.!?]/.exec((await screenText(page)).split('\n')[0]!.trim())?.[0] ?? '';
     if ((await silContext(page)) !== 'map') await page.keyboard.press('Escape');
   }
+  expect(said).not.toBe('');
   await page.getByRole('button', { name: 'Message log' }).click();
   const log = page.getByRole('dialog', { name: 'Messages' });
-  await expect(log).toContainText(edge);
+  await expect(log).toContainText(said);
   await log.getByRole('button', { name: 'Back to game' }).click();
 
   // Save and quit (Ctrl+X): back at Sil's title menu after the scores.

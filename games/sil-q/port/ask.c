@@ -247,6 +247,9 @@ bool ra_askfor(char *buf, size_t len, bool name)
     bool result;
     struct ask *ask = ask_push(name ? ASK_NAME : ASK_STRING, NULL);
 
+    /* The three lines of a history: asked without a word (birth.c). */
+    if (last_func && streq(last_func, "get_history"))
+        ask->func = last_func;
     prompt_from_screen(ask->prompt, sizeof(ask->prompt));
     ask->value = buf;
     ask->max = (int)len - 1;
@@ -1016,6 +1019,9 @@ static void put_wait(const char *func, struct ask *ask)
     Term_locate(&x, &y);
     put_number("x", x);
     put_number("y", y);
+    /* (The character sheet cuts a long name off.) */
+    if (streq(func, "do_cmd_character_sheet") || streq(func, "show_info"))
+        put_field("name", op_ptr->full_name);
     if (streq(kind, "item"))
     {
         put_field("prompt", ask->prompt);

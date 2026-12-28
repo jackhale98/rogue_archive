@@ -39,6 +39,7 @@ import {
   SHEET_SETTING,
   wantsSheets,
 } from '@rogue-archive/game-api';
+import { FileStore } from './file-store.ts';
 import { HeldAnswers } from './held-answers.ts';
 import { Hud } from './hud.ts';
 import {
@@ -508,6 +509,14 @@ class CataclysmAdapter implements GameAdapter {
 
     this.#buildDom(options.mount);
     this.#layout();
+
+    // The game says here that it wrote a file; upstream's main.cpp puts its own there.
+    Object.defineProperty(window, 'setFsNeedsSync', {
+      configurable: true,
+      get: () => () => this.#store.changed(),
+      set: () => {},
+    });
+    window.addEventListener('beforeunload', this.#onBeforeUnload);
 
     const started = performance.now();
     const elapsed = () => Math.round((performance.now() - started) / 1000);
@@ -1081,6 +1090,8 @@ class CataclysmAdapter implements GameAdapter {
     this.debug.player = state.player ?? null;
     const mod = this.#module!;
     let context = detectContext(state);
+    // The main menu shows before the save is stored: a page left then would lose the game.
+    if (context === 'title' && this.#store.holding) context = 'loading';
     if (context === 'busy' || context === 'loading') {
       // Between two waits: what was there stays, unless it takes long.
       this.#busySince ||= performance.now();
@@ -1252,15 +1263,24 @@ class CataclysmAdapter implements GameAdapter {
 
   // -- Saves -------------------------------------------------------------------
 
-  #sync(): Promise<void> {
-    const mod = this.#module;
-    if (!mod || this.#aborted) return Promise.resolve();
-    return new Promise((resolve, reject) =>
-      mod.FS.syncfs(false, (err) =>
-        err ? reject(err instanceof Error ? err : new Error(String(err))) : resolve(),
-      ),
-    );
-  }
+  /** The browser's copy of the user directory, which survives the page. */
+  readonly #store = new FileStore(
+    () => {
+      const mod = this.#module;
+      if (!mod || this.#aborted) return Promise.resolve();
+      return new Promise((resolve, reject) =>
+        mod.FS.syncfs(false, (err) =>
+          err ? reject(err instanceof Error ? err : new Error(String(err))) : resolve(),
+        ),
+      );
+    },
+    (error) => this.#host?.logger.warn('storing the files failed', error),
+  );
+
+  /** Closing the page: the browser asks first while files are being stored. */
+  readonly #onBeforeUnload = (event: BeforeUnloadEvent): void => {
+    if (this.#store.holding) event.preventDefault();
+  };
 
   exitPrompt(): GameExitPrompt | null {
     const state = this.debug.state;
@@ -1311,13 +1331,13 @@ class CataclysmAdapter implements GameAdapter {
       mod.raHurry = true;
       mod.raWake();
     });
-    await this.#sync();
+    await this.#store.store();
     return true;
   }
 
   async persist(): Promise<void> {
     if (!this.#module || this.#stopped) return;
-    await this.#sync();
+    await this.#store.store();
   }
 
   /** Hidden, a phone may close the page: the game saves, as it does on Android. */
@@ -1371,7 +1391,7 @@ class CataclysmAdapter implements GameAdapter {
       if (parts.length > 1) mod.FS.mkdirTree(`${HOME}/${parts.slice(0, -1).join('/')}`);
       mod.FS.writeFile(`${HOME}/${file.path}`, file.bytes);
     }
-    await this.#sync();
+    await this.#store.store();
   }
 
   #fatal(error: Error & { kind?: string }): void {
@@ -1398,7 +1418,7 @@ class CataclysmAdapter implements GameAdapter {
   async #shutdown(): Promise<void> {
     if (this.#stopped) return;
     try {
-      await this.#sync();
+      await this.#store.store();
     } catch {
       // Best effort: the game syncs after each write.
     }
@@ -1428,6 +1448,7 @@ class CataclysmAdapter implements GameAdapter {
     if (this.#canvas) delete (this.#canvas as Partial<HTMLCanvasElement>).getContext;
     const upstream = window as unknown as UpstreamWindow;
     delete upstream.setFsNeedsSync;
+    window.removeEventListener('beforeunload', this.#onBeforeUnload);
     delete upstream.game_unsaved;
     this.#root = this.#canvas = this.#gestures = null;
     this.#hud = null;

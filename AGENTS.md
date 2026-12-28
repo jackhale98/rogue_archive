@@ -12,7 +12,7 @@ Read this before changing anything. The full plan is [docs/plan/implementation-p
 ## Sequencing
 
 1. `playable` (played on a physical iPhone; Android, Firefox and desktop Safari still untested): Brogue CE, DCSS, Sil-Q, Rogue, HyperRogue.
-2. `experimental`: NetHack, Angband, DRL. In progress: Cataclysm: DDA. Finish these before starting another game.
+2. `experimental`: NetHack, Angband, DRL, Cataclysm: DDA. Finish these before starting another game.
 3. Then follow the order in `games/catalog.json` (`priority`), which also holds each game's current status. ToME and GearHead are watchlist only.
 
 ## Repository map

@@ -19,19 +19,18 @@ test('landing page lists games without downloading any game runtime', async ({ p
   expect(errors).toEqual([]);
 });
 
-test('cards play directly; the full roadmap and watchlist fold away', async ({ page }) => {
+test('cards play directly; the watchlist folds away', async ({ page }) => {
   await page.goto('');
   await expect(page.getByRole('link', { name: 'Play Rogue' })).toHaveAttribute('href', /#\/play\/rogue$/);
   await expect(page.getByRole('link', { name: 'Details about Rogue' })).toHaveAttribute(
     'href',
     /#\/games\/rogue$/,
   );
-  // The next three roadmap games are listed; the rest and the watchlist are folded.
-  await expect(page.getByRole('link', { name: /Cataclysm/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeHidden();
-  await page.getByText(/The full roadmap/).click();
-  await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeVisible();
+  // The next three roadmap games are listed; the watchlist (and any more) is folded.
   await expect(page.getByRole('link', { name: /Infra Arcana/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeHidden();
+  await page.locator('.roadmap-more > summary').click();
+  await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeVisible();
 });
 
 test('recently played games can be continued from the library', async ({ page }) => {
@@ -103,14 +102,14 @@ test('the library searches, filters and sorts', async ({ page }) => {
   await expect(page.getByRole('searchbox')).toBeFocused();
   await page.keyboard.type('1987');
   await expect.poll(titles).toEqual(['NetHack']);
-  await expect(page.getByText(/1 of 8 games/)).toBeVisible();
+  await expect(page.getByText(/1 of 9 games/)).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect.poll(async () => (await titles()).length).toBe(8);
+  await expect.poll(async () => (await titles()).length).toBe(9);
   // Filters: graphical games only, then clear.
   await page.getByRole('radio', { name: 'Graphical' }).check();
   await expect.poll(titles).toEqual(['DRL', 'HyperRogue']);
   await page.getByRole('button', { name: 'Clear filters' }).first().click();
-  await expect.poll(async () => (await titles()).length).toBe(8);
+  await expect.poll(async () => (await titles()).length).toBe(9);
   // Sorting: A–Z, then oldest first (Rogue, 1980).
   await page.getByLabel('Sort').selectOption('title');
   await expect.poll(async () => (await titles())[0]).toBe('Angband');
