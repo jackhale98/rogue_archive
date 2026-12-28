@@ -15,7 +15,7 @@ import type {
   GameSheetItem,
   TextRun,
 } from '@rogue-archive/game-api';
-import { KC, keyEvent, pickEvent, promptKeys, spokenChoices, textToAngband } from './input.ts';
+import { KC, clickEvent, keyEvent, pickEvent, promptKeys, spokenChoices, textToAngband } from './input.ts';
 
 /** A column of a drawn row: where it starts, its colour, its text. */
 export type AskColumn = [x: number, color: number, text: string];
@@ -63,6 +63,8 @@ export interface Ask {
   header?: string;
   /** Keys the menu takes besides its rows'. */
   keys?: string;
+  /** Keys that leave the menu for another list. */
+  switch?: string;
   cursor?: number;
   x?: number;
   y?: number;
@@ -337,7 +339,7 @@ function menuSheet(given: Ask, screen: AskScreen): GameSheet | null {
         ask.depth > 1
           ? []
           : [
-              keyAction('s', home ? 'Leave something here' : 'Sell'),
+              keyAction('s', home ? 'Store something' : 'Sell'),
               keyAction('i', 'Pack'),
               keyAction('e', 'Worn'),
               keyAction('I', 'Examine my things'),
@@ -464,10 +466,10 @@ export function askSheet(ask: Ask | null, screen: AskScreen): GameSheet | null {
       return textSheet(ask, screen);
     case 'quantity': {
       const max = ask.max ?? 1;
+      const title = question((ask.prompt ?? '').replace(/\((?:0-\d+, \*=all|max \d+)\)/g, ''));
       return {
         id,
-        title:
-          question((ask.prompt ?? 'How many?').replace(/\((?:0-\d+, \*=all|max \d+)\)/g, '')) || 'How many?',
+        title: !title || title === 'Quantity' ? 'How many?' : title,
         input: {
           label: `How many (up to ${max})`,
           value: ask.value ?? '1',
@@ -591,11 +593,23 @@ function typedEvents(ask: Ask, text: string): number[] {
   ];
 }
 
+/**
+ * Leaving what is open: Escape, except in the menu for one of a shop's wares
+ * ("Examine, Buy"). That menu has a switch key ('g'), and 4.2.6 takes Escape
+ * for it (menu_select compares only the low byte of the key, which is 0), so
+ * Escape would do what the cursor is on; a right-click leaves, as it says.
+ */
+export function leaveEvent(ask: Ask | null): number {
+  return ask?.kind === 'menu' && ask.scope === 'store' && ask.switch
+    ? clickEvent(0, 0, 2)
+    : keyEvent(KC.ESCAPE);
+}
+
 /** The events for a sheet's answer. */
 export function answerEvents(ask: Ask, answer: GameSheetAnswer): number[] {
   switch (answer.type) {
     case 'cancel':
-      return [keyEvent(KC.ESCAPE)];
+      return [leaveEvent(ask)];
     case 'item':
       return [pickEvent(ask.id, Number(answer.id))];
     case 'action':

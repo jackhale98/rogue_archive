@@ -45,7 +45,16 @@ import {
   type Rect,
   type View,
 } from '@rogue-archive/term-view';
-import { answerEvents, askChoices, askSheet, moreSheet, parseAsk, type Ask, type AskScreen } from './ask.ts';
+import {
+  answerEvents,
+  askChoices,
+  askSheet,
+  leaveEvent,
+  moreSheet,
+  parseAsk,
+  type Ask,
+  type AskScreen,
+} from './ask.ts';
 import {
   ANGBAND_COMMANDS,
   ANGBAND_TOUCH_LAYOUT,
@@ -509,6 +518,8 @@ class AngbandAdapter implements GameAdapter {
   }
 
   #send(events: number[]): void {
+    // Escape by any button or key, where the menu on show would not take it for one.
+    if (events.length === 1 && events[0] === keyEvent(KC.ESCAPE)) events = [leaveEvent(this.#ask)];
     if (events.length) this.#post({ type: 'events', events });
   }
 

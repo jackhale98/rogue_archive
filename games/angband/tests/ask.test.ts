@@ -6,13 +6,14 @@ import {
   askChoices,
   askSheet,
   birthDetail,
+  leaveEvent,
   menuTitle,
   moreSheet,
   parseAsk,
   type Ask,
   type AskScreen,
 } from '../adapter/ask.ts';
-import { KC, keyEvent, pickEvent, promptKeys, spokenChoices } from '../adapter/input.ts';
+import { KC, clickEvent, keyEvent, pickEvent, promptKeys, spokenChoices } from '../adapter/input.ts';
 
 /** The screen a question is drawn on; the colours are named after their index. */
 const screen = (rows: Record<number, string> = {}, extra: Partial<AskScreen> = {}): AskScreen => ({
@@ -232,7 +233,7 @@ describe('what Angband asks, as sheets', () => {
     const { owner: _owner, purse: _purse, ...home } = STORE;
     const left = askSheet({ ...home, store: 'Home', rows: [] }, screen())!;
     expect(left.text).toEqual(['Nothing is stored here.']);
-    expect(left.actions?.[0]?.label).toBe('Leave something here');
+    expect(left.actions?.[0]?.label).toBe('Store something');
     // "Purchase which item?" within it.
     const purchase = askSheet(
       { ...STORE, depth: 2 },
@@ -487,5 +488,17 @@ describe('answers to a sheet', () => {
       'HTML',
       'Forum text',
     ]);
+  });
+
+  it("leaves a ware's menu with a right-click: 4.2.6 takes Escape there for its switch key", () => {
+    const ware: Ask = { kind: 'menu', id: 9, depth: 2, scope: 'store', switch: 'g', rows: [] };
+    expect(answerEvents(ware, { type: 'cancel' })).toEqual([clickEvent(0, 0, 2)]);
+    expect(leaveEvent(null)).toBe(keyEvent(KC.ESCAPE));
+    expect(leaveEvent({ ...ware, scope: 'item', switch: '/|-' })).toBe(keyEvent(KC.ESCAPE));
+  });
+
+  it('asks how many, not "Quantity"', () => {
+    const ask: Ask = { kind: 'quantity', id: 3, depth: 1, prompt: 'Quantity (0-2, *=all): ', max: 2 };
+    expect(askSheet(ask, screen())!.title).toBe('How many?');
   });
 });

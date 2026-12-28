@@ -653,6 +653,7 @@ static void put_menu(struct ask *ask)
 	put_field("header", menu->header);
 	put_field("prompt", *ask->prompt ? ask->prompt : menu->prompt);
 	put_field("keys", menu->cmd_keys);
+	put_field("switch", menu->switch_keys);
 	put_number("cursor", menu->cursor);
 	put_number("x", menu->active.col);
 	put_number("y", menu->active.row);
