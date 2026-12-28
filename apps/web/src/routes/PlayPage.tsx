@@ -247,13 +247,17 @@ function GameShell({ gameId }: { gameId: string }) {
 
   // Give keyboard focus back to the game after shell UI (menu, toolbar) is used,
   // so the next keystroke goes to the game rather than the last button pressed.
+  // (A game with a page of its own is an iframe: it reads its keys itself.)
   const focusGame = () => {
-    mountRef.current?.querySelector<HTMLElement>('canvas, [tabindex]')?.focus({ preventScroll: true });
+    mountRef.current
+      ?.querySelector<HTMLElement>('canvas, iframe, [tabindex]')
+      ?.focus({ preventScroll: true });
   };
 
   const closeExit = () => {
     setExitPrompt(null);
-    focusGame();
+    // Once the dialog is gone: nothing behind it takes the focus before.
+    requestAnimationFrame(focusGame);
   };
 
   // The browser's Back (and iOS's swipe) does what Back means here: it closes
