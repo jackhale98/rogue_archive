@@ -1034,12 +1034,13 @@
       "title": "Cataclysm: Dark Days Ahead",
       "subtitle": "Post-apocalyptic survival",
       "description": "Wake up after the end of the world and try to last the week. Scavenge, craft from thousands of recipes, bolt together your own car and fortify a base against zombies, robots and worse.",
-      "status": "planned",
+      "notice": "Experimental. Needs a recent browser (Chrome or Edge 137, Safari 27, Firefox 153) and about 1 GB of memory: an older phone may close it. It saves whenever you leave.",
+      "status": "experimental",
       "priority": 8,
       "effort": "high",
       "rationale": "Upstream already has an Emscripten build workflow, but large data, memory needs and complex mobile UX keep this high effort.",
       "firstReleased": 2013,
-      "authors": "The Cataclysm: DDA community (CleverRaven), building on Cataclysm by Whales",
+      "authors": "CleverRaven and contributors; building on Cataclysm by Whales",
       "upstream": {
         "name": "Cataclysm: Dark Days Ahead",
         "website": "https://cataclysmdda.org/",
@@ -1069,13 +1070,36 @@
       "runtimeManifest": "runtime/cataclysm-dda/runtime-manifest.json",
       "glyph": "C",
       "about": [
-        "Cataclysm was created by Whales, who released its source in 2010 and stopped working on it around 2012. Its players forked it in early 2013 as Dark Days Ahead and have developed it in the open since, as CleverRaven on GitHub. You wake “with hazy memories of violence and terror from when the world suddenly unravelled around you” in a large, persistent, procedurally generated world. First come food, water and shelter; staying alive after that means learning skills and fighting or avoiding zombies, giant insects, killer robots and much stranger things."
+        "Cataclysm was created by Whales, who released its source in 2010 and stopped working on it around 2012. Its players forked it in early 2013 as Dark Days Ahead and have developed it in the open since, as CleverRaven on GitHub. You wake “with hazy memories of violence and terror from when the world suddenly unravelled around you” in a large, persistent, procedurally generated world. First come food, water and shelter; staying alive after that means learning skills and fighting or avoiding zombies, giant insects, killer robots and much stranger things.",
+        "This port runs the 0.I-1 release's own web build, compiled from its source, with three small patches that save memory. The Display setting chooses between UltimateCataclysm's tiles and text. On a phone its menus, item lists and questions are shown as dialogs, and its buttons follow what the game can do at that moment. It runs entirely in your browser: no server and no account."
+      ],
+      "cover": {
+        "src": "covers/cataclysm-dda.webp",
+        "alt": "Cataclysm: Dark Days Ahead with UltimateCataclysm's tiles: a survivor in a prison canteen, with long tables, a kitchen behind the counter and grass by the fence outside.",
+        "width": 1200,
+        "height": 675
+      },
+      "controlsSummary": [
+        { "keys": "Arrow keys · hjklyubn · numpad", "action": "Move or attack, eight directions" },
+        { "keys": ". · | · $", "action": "Wait a turn, wait longer, sleep" },
+        { "keys": "e · g · o · c · s · B", "action": "Examine, pick up, open, close, smash, butcher" },
+        { "keys": "; · V · m", "action": "Look around, items and creatures nearby, the map" },
+        { "keys": "i · w · W · T · E · a · R", "action": "Inventory, wield, wear, take off, eat, use, read" },
+        { "keys": "f · t · r · Tab", "action": "Fire, throw, reload, attack the nearest" },
+        { "keys": "& · * · (", "action": "Craft, build, take apart" },
+        { "keys": "@ · M · P", "action": "Character, missions, message log" },
+        { "keys": "Enter · Escape · ?", "action": "Every action in a menu, the main menu, the list of keys" },
+        { "keys": "S", "action": "Save and quit" },
+        {
+          "keys": "Phone",
+          "action": "Tap a spot to walk there, long-press to look, drag and pinch the map; thumb pad; a dock that follows the game; menus, item lists and questions as dialogs"
+        }
       ],
       "compatibility": [
         {
           "environment": "Chromium desktop (automated, Playwright)",
           "result": "pass",
-          "notes": "Play Now!, walk, inventory, message log, save, reload and continue verified by end-to-end tests. Not listed in the library yet (status planned); opens at #/play/cataclysm-dda."
+          "notes": "Play Now!, walk, inventory, message log, save, reload and continue verified by end-to-end tests."
         },
         {
           "environment": "Chromium with touch emulation (automated)",
@@ -1088,8 +1112,8 @@
         },
         {
           "environment": "Safari (macOS / iOS)",
-          "result": "untested",
-          "notes": "Needs iOS 27 or Safari 27 (JavaScript Promise Integration). An earlier build ran out of memory on an iPhone during Play Now!; the page now needs about 1.1 GB at its peak instead of 2.1 GB (Playwright’s WebKit). Not yet run again on an iPhone."
+          "result": "partial",
+          "notes": "Needs iOS 27 or Safari 27 (JavaScript Promise Integration). Starts and plays on an iPhone 15 Pro in tiles and in text; long games and late-game screens not tried yet."
         },
         {
           "environment": "Chrome for Android",

@@ -330,9 +330,9 @@ export function LibraryPage() {
           {later.length > 0 || sections.watchlist.length > 0 ? (
             <details className="roadmap-more" open={filtered}>
               <summary>
-                The full roadmap
-                {later.length > 0 ? ` (${later.length} more)` : ''}
-                {sections.watchlist.length > 0 ? ' and the watchlist' : ''}
+                {later.length > 0
+                  ? `The full roadmap (${later.length} more)${sections.watchlist.length > 0 ? ' and the watchlist' : ''}`
+                  : 'The watchlist'}
               </summary>
               {later.length > 0 ? <RoadmapList games={later} /> : null}
               {sections.watchlist.length > 0 ? (

@@ -14,6 +14,7 @@ describe('librarySections', () => {
     expect(sections.playable.map((g) => g.id)).toEqual([
       'angband',
       'brogue-ce',
+      'cataclysm-dda',
       'drl',
       'dcss',
       'hyperrogue',
@@ -21,7 +22,7 @@ describe('librarySections', () => {
       'rogue',
       'sil-q',
     ]);
-    expect(sections.roadmap[0]!.id).toBe('cataclysm-dda');
+    expect(sections.roadmap[0]!.id).toBe('shattered-pixel-dungeon');
     expect(sections.roadmap.map((g) => g.priority)).toEqual(
       [...sections.roadmap.map((g) => g.priority)].sort((a, b) => a - b),
     );
@@ -45,6 +46,7 @@ describe('librarySections', () => {
     expect(touch.playable.map((g) => g.id)).toEqual([
       'angband',
       'brogue-ce',
+      'cataclysm-dda',
       'drl',
       'dcss',
       'hyperrogue',
@@ -63,6 +65,7 @@ describe('library order', () => {
     expect(order('title')).toEqual([
       'angband',
       'brogue-ce',
+      'cataclysm-dda',
       'drl',
       'dcss',
       'hyperrogue',
