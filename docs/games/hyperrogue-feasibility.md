@@ -15,7 +15,7 @@ Status: **port implemented** (catalog status `experimental`). Licensing is repor
 | Item | Value |
 |---|---|
 | Repository | https://github.com/zenorogue/hyperrogue |
-| Pinned release | `v13.1p`, commit `70453170074a0695a52f11ce7a806ac3f782a48c` (the head of `master` on its release date) |
+| Pinned release | `v13.1s`, commit `5f3e6847ec18c314a2b0fe397ab86aeac72f1bb4` (23 December 2026) |
 | Language / build | C++ (about 160,000 lines of game code, plus 100,000 of translations), built as one translation unit; Makefile and `mymake`; generated headers (`makeh`, `langen`) |
 | Dependencies | SDL 1.2 or 2, OpenGL, zlib, optionally SDL_ttf, SDL_mixer, libpng, GLEW |
 | Prior browser work | Upstream's own web version (an online demo with a start menu of highlights, no saving). |

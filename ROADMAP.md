@@ -134,7 +134,7 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [ ] Test on physical phones, Firefox and Safari
 - [x] Promoted to `playable` (played on a physical iPhone, November 2026)
 
-## Phase 6c — HyperRogue 13.1p ✅ playable
+## Phase 6c — HyperRogue 13.1s ✅ playable
 
 - [x] Feasibility report: docs/games/hyperrogue-feasibility.md
 - [x] License/provenance report (GPL-2.0-or-later; built-in font table from DejaVu Sans Bold; music and sounds not shipped)

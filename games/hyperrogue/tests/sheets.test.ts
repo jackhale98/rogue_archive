@@ -347,7 +347,7 @@ describe('the screens HyperRogue draws itself', () => {
   it('sorts the scores here', () => {
     const score = (treasure: number, turns: number, extra = {}) => ({
       now: 0,
-      version: '13.1p',
+      version: '13.1s',
       treasure,
       kills: 1,
       turns,

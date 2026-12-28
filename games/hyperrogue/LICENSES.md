@@ -8,7 +8,7 @@ This report covers every file the HyperRogue port distributes from the public si
 
 | Component | Origin | Version | License | Shipped? | Notes |
 |---|---|---|---|---|---|
-| Game source code (`hyperweb.cpp`, which includes `hyper.cpp` and the whole game) | https://github.com/zenorogue/hyperrogue | `v13.1p` @ `70453170074a0695a52f11ce7a806ac3f782a48c` | GPL-2.0-or-later, © 2011–2026 Zeno Rogue and contributors (file headers; `COPYING`) | Yes, compiled into `hyperrogue.wasm` / `hyperrogue.mjs` | Unmodified; no patches. `COPYING` is shipped as `licenses/HyperRogue-COPYING.txt`. |
+| Game source code (`hyperweb.cpp`, which includes `hyper.cpp` and the whole game) | https://github.com/zenorogue/hyperrogue | `v13.1s` @ `5f3e6847ec18c314a2b0fe397ab86aeac72f1bb4` | GPL-2.0-or-later, © 2011–2026 Zeno Rogue and contributors (file headers; `COPYING`) | Yes, compiled into `hyperrogue.wasm` / `hyperrogue.mjs` | Unmodified; no patches. `COPYING` is shipped as `licenses/HyperRogue-COPYING.txt`. |
 | Generated sources (`autohdr.h`, `language-data.cpp`) | Generated at build time by upstream's own `makeh` and `langen` (built from the same source) | Same | GPL-2.0-or-later (generated from GPL sources) | Compiled in | Upstream's web build leaves translations out (`CAP_TRANS` off), so the translation tables are not used. |
 | Built-in font (`nofont.cpp`) | Same repository | Same | Part of the GPL source; the table is a rendering of HyperRogue's default font, DejaVu Sans Bold (DejaVu fonts licence: Bitstream Vera licence, DejaVu changes public domain) | Compiled in | `licenses/DejaVu Fonts License.txt` from upstream is shipped as `licenses/DejaVu-Fonts-License.txt`. |
 | zlib | https://github.com/madler/zlib | `v1.3.2` @ `da607da739fa6047df13e66a2af6b8bec7c2a498` | zlib licence | Compiled in | Built from the pinned source with the pinned Emscripten (`upstream.env` `ZLIB_*`). Used by one land's generator to unpack its built-in data. |
@@ -37,4 +37,4 @@ This report covers every file the HyperRogue port distributes from the public si
 
 ## Provenance
 
-HyperRogue is developed by Zeno Rogue (Eryk Kopczyński) with contributors since 2011. The pinned tag `v13.1p` is upstream's latest release at the time of porting; its commit is the head of `master` on that date (2026-11-07).
+HyperRogue is developed by Zeno Rogue (Eryk Kopczyński) with contributors since 2011. The pinned tag `v13.1s` (2026-12-23) is upstream's latest release; the port was made with `v13.1p` (2026-11-07).

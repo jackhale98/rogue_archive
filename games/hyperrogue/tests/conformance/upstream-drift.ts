@@ -67,7 +67,7 @@ const WATCHED: { file: string; signature: string; why: string; sha256: string }[
     file: 'dialogs.cpp',
     signature: 'EX void display() {',
     why: "the menus' lines and keys (port ra_items, ra_choose; adapter/sheets.ts)",
-    sha256: '31d7fffce0052482ff214b2d974e76dd810c23d90ecf5dbcdf989c67e57af99f',
+    sha256: '4da3c07927c85d91b1ac20a6be6b5a1632fc04448601e22e7ed01f73e97b3742',
   },
   {
     file: 'menus.cpp',
