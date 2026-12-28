@@ -214,15 +214,58 @@ export const legendColumns = (termX: number): number => Math.min(55, Math.max(28
 
 /** More of it than this covers the map. */
 const MOST_LINES = 12;
+/** Which mod a thing comes from: of no use in the moment. */
+const ORIGIN = /^Origin: /;
+/** The bars of the aiming panel are as wide as it is; so many characters fit a line on a phone. */
+const BAR = 30;
+const shortBar = (line: string) =>
+  line.replace(/\[([^\]]{31,})\]/, (_, bar: string) => {
+    const cells = [...bar];
+    return `[${Array.from({ length: BAR }, (_cell, i) => cells[Math.floor((i * cells.length) / BAR)]).join('')}]`;
+  });
 
 /** The overmap's legend starts with what is under the cursor; its keys follow (draw_om_sidebar). */
 const LEGEND_LINES = 12;
+
+/**
+ * The columns beside the map (`left` or `right` of them), from the screen's
+ * rows; a panel drawn over the sidebar can be wider (the one for aiming is).
+ */
+export function besideTheMap(rows: readonly string[], left: number, right: number): string[] {
+  const first = [...(rows[0] ?? '')];
+  const corner = first.at(-1) === '┐' ? first.lastIndexOf('┌') : -1;
+  return rows.map((row) => {
+    const cells = [...row];
+    if (left > right) return cells.slice(0, left).join('');
+    const from = cells.length - right;
+    return cells.slice(corner >= 0 ? Math.min(corner, from) : from).join('');
+  });
+}
+
+/**
+ * "Smash where? (Direction button or mouse)", which the game writes in the
+ * middle of its first rows, off a phone's screen (action.cpp,
+ * choose_direction); null when it is not there.
+ */
+export function directionPrompt(rows: readonly string[]): string[] | null {
+  for (const row of rows.slice(0, 6)) {
+    const found = /\(Direction button( or mouse)?\)/.exec(row);
+    if (!found) continue;
+    // In the middle: as far from the left as its end is from the right. What is before it is the map.
+    const start = Math.max(0, row.length - found.index - found[0].length - 1);
+    const question = row.slice(start, found.index).replace(/^[^\p{L}"'“‘]+/u, '');
+    return [question.trim(), found[1] ? 'Use the pad, or tap the place.' : 'Use the pad.'];
+  }
+  return null;
+}
 
 /** What the overmap's legend says of the place under the cursor, and where that is (its last line). */
 export function legendText(rows: readonly string[]): string[] {
   const lines = rows.map((row) => row.replace(/│/g, ' ').trim());
   const last = lines.findLastIndex((line) => line !== '');
-  return [...lines.slice(0, Math.min(LEGEND_LINES, last)), lines[last] ?? ''].filter((line) => line !== '');
+  return [...lines.slice(0, Math.min(LEGEND_LINES, last)), lines[last] ?? ''].filter(
+    (line) => line !== '' && !ORIGIN.test(line),
+  );
 }
 
 /**
@@ -244,8 +287,9 @@ export function describedText(
     .filter((line) => !names.some((name) => line.endsWith(` - ${name}`)));
   const before = help ? lines.slice(0, Math.max(0, lines.lastIndexOf(''))) : [];
   return (before.some((line) => line !== '') ? before : lines)
-    .filter((line) => line !== '')
-    .slice(0, MOST_LINES);
+    .filter((line) => line !== '' && !ORIGIN.test(line))
+    .slice(0, MOST_LINES)
+    .map(shortBar);
 }
 
 /** What a keybinding context is about: the map, or a screen of its own. */

@@ -210,7 +210,8 @@ describe('Cataclysm: DDA buttons for its own screens', () => {
       'OK',
     ]);
     expect(buttons.at(-1)).toMatchObject({ command: 'do:CONFIRM', emphasis: 'primary' });
-    expect(commandsSheet(crafting, 'x').items).toHaveLength(9);
+    // Without the ones that always have a button.
+    expect(commandsSheet(crafting, 'x').items).toHaveLength(5);
   });
   it('gives a pad where the screen moves', () => {
     expect(padKind(crafting)).toBe('menu');
