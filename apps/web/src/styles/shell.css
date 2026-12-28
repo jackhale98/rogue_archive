@@ -455,6 +455,17 @@
 .play__rail .action-dock {
   width: clamp(8rem, 20vmin, 10rem);
 }
+/* Tablets held upright: the dock at the edge, where the other hand is. */
+@media (orientation: portrait) {
+  .play:not(.play--compact) .play__rail--actions {
+    justify-content: flex-start;
+    padding-left: var(--space-4);
+  }
+  .play:not(.play--compact)[data-hand='left'] .play__rail--actions {
+    justify-content: flex-end;
+    padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+  }
+}
 
 /* Compact (phones): upright, the game fills the screen and the controls float
    over it; held sideways, they sit in rails beside it (.play--rails). ------ */
@@ -489,9 +500,9 @@
   border: 0;
   background: transparent;
 }
+/* (Four of them side by side over the pad.) */
 .play__rail-tools :is(.tool-button, .play__back) {
   min-width: 2.5rem;
-  min-height: 2.5rem;
 }
 .play__float--tools :is(.tool-button, .play__back)::before,
 .play__rail-tools :is(.tool-button, .play__back)::before {
@@ -503,7 +514,7 @@
   background: color-mix(in srgb, var(--ink-1) 86%, transparent);
 }
 .play__rail-tools :is(.tool-button, .play__back)::before {
-  inset: 0.125rem;
+  inset: 0.25rem 0.125rem;
 }
 .play .tool-button[data-attention='true']::before {
   border-color: var(--accent);
