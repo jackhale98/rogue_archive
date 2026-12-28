@@ -111,3 +111,56 @@ test('a game page leads back to the library, where it was left', async ({ page }
   await page.locator('nav[aria-label="Breadcrumb"]').waitFor({ state: 'detached' });
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrolled / 2);
 });
+
+test('keyboard and screen readers: skip to content, focus and title follow the page', async ({ page }) => {
+  await page.goto('#/settings');
+  await expect(page).toHaveTitle('Settings · Rogue Archive');
+  await page.keyboard.press('Tab');
+  const skip = page.getByRole('button', { name: 'Skip to content' });
+  await expect(skip).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#main')).toBeFocused();
+  // (It used to lead to the not-found page.)
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: 'About', exact: true }).click();
+  await expect(page).toHaveTitle('About · Rogue Archive');
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+});
+
+test('an address that cannot be read shows the not-found page', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('#/games/100%');
+  await expect(page.getByRole('heading', { name: 'Nothing down here' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Library', exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('search and filters are kept while looking at a game', async ({ page }) => {
+  await page.goto('');
+  await page.getByRole('searchbox').fill('rogue');
+  await page.getByRole('radio', { name: 'Text' }).check();
+  await page.getByRole('link', { name: 'Details about Rogue' }).click();
+  await expect(page.getByRole('heading', { name: 'Rogue', level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('searchbox')).toHaveValue('rogue');
+  await expect(page.getByRole('radio', { name: 'Text' })).toBeChecked();
+});
+
+test('the chosen theme is there before the page is drawn', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('#/settings');
+  await page.getByLabel('Theme').selectOption('dark');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  // The theme at the moment the body starts, before the app runs.
+  await page.addInitScript(() => {
+    new MutationObserver((_, observer) => {
+      if (!document.body) return;
+      observer.disconnect();
+      (window as unknown as { early?: string }).early = document.documentElement.dataset.theme;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.reload();
+  await expect(page.getByLabel('Theme')).toHaveValue('dark');
+  expect(await page.evaluate(() => (window as unknown as { early?: string }).early)).toBe('dark');
+});
