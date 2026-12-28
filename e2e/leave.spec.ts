@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { startCharacter as startDcss, dcssContext } from './dcss-helpers.ts';
 import { gameContext, openBrogue, screenText, waitForScreenText, waitInGame } from './helpers.ts';
-import { openHyperRogue, waitForContext as waitHyper } from './hyperrogue-helpers.ts';
+import { openHyperRogue, turns as hyperTurns, waitForContext as waitHyper } from './hyperrogue-helpers.ts';
 import { startRogue } from './rogue-helpers.ts';
 import { newCharacter as newAngband, openAngband, screenText as angbandScreen } from './angband-helpers.ts';
 import { openSil, screenText as silScreen, silContext, waitForContext as waitSil } from './sil-q-helpers.ts';
@@ -88,9 +88,16 @@ test('Save and leave (Sil-Q): "Saving game... done." before leaving', async ({ p
   await expect.poll(() => silScreen(page)).toContain('c) Open saved character');
 });
 
-test('Leaving HyperRogue says the game ends (no Orb of Safety)', async ({ page }) => {
+test('Leaving HyperRogue says the game ends (no Orb of Safety), once a turn was played', async ({ page }) => {
   await openHyperRogue(page);
   await waitHyper(page, 'map');
+  // Nothing done yet: nothing to ask about.
+  await page.getByRole('link', { name: 'Back to library' }).click();
+  await expect(page).toHaveURL(/#\/games\/hyperrogue$/, { timeout: 30_000 });
+  await openHyperRogue(page);
+  await waitHyper(page, 'map');
+  await page.keyboard.press('.');
+  await expect.poll(() => hyperTurns(page), { timeout: 30_000 }).toBeGreaterThan(0);
   const dialog = await leaveDialog(page);
   await expect(dialog).toContainText('leaving ends this game');
   await dialog.getByRole('button', { name: 'End this game and leave' }).click();

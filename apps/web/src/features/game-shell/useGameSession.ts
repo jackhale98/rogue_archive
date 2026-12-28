@@ -351,6 +351,8 @@ export function useGameSession(
     return () => {
       controller.abort();
       stopListening();
+      // The next game's tests must not read this one's.
+      delete (window as unknown as { __rogueArchive?: unknown }).__rogueArchive;
       trackStopping(game.id, stopAndRelease());
     };
   }, [game, mountRef, attempt, takeOver, chosen, enabled]);

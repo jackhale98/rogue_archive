@@ -305,6 +305,14 @@ function useSheetKeys(
         event.preventDefault();
         event.stopPropagation();
       };
+      // The engine has closed this screen, which only fades: every key is the game's already.
+      if (!live.current) {
+        const input = domKeyToInput(event);
+        if (!input) return;
+        take();
+        latest.current.key(input);
+        return;
+      }
       if (event.key === 'Escape') {
         take();
         latest.current.cancel();
@@ -319,8 +327,7 @@ function useSheetKeys(
         return;
       }
       const body = dialog.querySelector<HTMLElement>('.game-sheet__body');
-      // The engine has closed this screen, which only fades: the next key is the game's already.
-      if (live.current && plainKey && body) {
+      if (plainKey && body) {
         const rows = [...dialog.querySelectorAll<HTMLElement>('.sheet-row__main')];
         const choices =
           rows.length > 0 ? rows : [...dialog.querySelectorAll<HTMLElement>('.game-sheet__actions button')];

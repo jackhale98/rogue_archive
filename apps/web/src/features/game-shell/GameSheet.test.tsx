@@ -144,8 +144,11 @@ describe('GameSheetDialog', () => {
     expect(dialog().open).toBe(true);
     press('F');
     press('ArrowLeft');
-    expect(keys).toMatchObject([{ key: 'F' }, { key: 'ArrowLeft' }]);
-    press('Escape');
+    // (A row still has the focus, for Enter; the game's next screen is what Escape is for.)
+    for (const key of ['Enter', 'Tab', 'Escape']) expect(press(key).defaultPrevented).toBe(true);
+    expect(keys).toMatchObject(
+      ['F', 'ArrowLeft', 'Enter', 'Tab', 'Escape'].map((key) => ({ type: 'key', key })),
+    );
     expect(answers).toEqual([]);
   });
 
