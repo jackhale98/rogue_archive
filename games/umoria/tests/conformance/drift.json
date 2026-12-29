@@ -1,0 +1,106 @@
+{
+  "src/version.h": {
+    "sha256": "720e545c506706d2cde86a183482254d8e587df3cd69e86c59d31d7391ad4249",
+    "review": "the version the save files and the splash screen have (scripts/sources.sh)"
+  },
+  "CMakeLists.txt": {
+    "sha256": "1c9ab1ac529c9812fd4b001c789269e7dca8ab61fdd8333693bb66454ab90cff",
+    "review": "the flags scripts/sources.sh repeats"
+  },
+  "src/curses.h": {
+    "sha256": "35953118b65a9355cc43fcb042bdc3b0e806ae544e8616aabcbc06f69a6f70f9",
+    "review": "what port/ncurses.h stands in for"
+  },
+  "src/ui_io.cpp": {
+    "sha256": "c24b6ea051c8792b55113cd3cb33f1e71acb25b2c5669fd4fa0fe9daacf007fe",
+    "review": "the screen and the keyboard: port/curses.cpp stands in for the terminal, port/ask.cpp in front of the questions"
+  },
+  "src/ui.cpp": {
+    "sha256": "ec0cb05a87c4f28713609a9f04e696993db4b7045d527e617a03817ce52c71ef",
+    "review": "the map as it is drawn (shown_tiles in port/ask.cpp), the words of the bottom line and of the character's page (port/scene.cpp)"
+  },
+  "src/ui_inventory.cpp": {
+    "sha256": "8ccecb65117158ff22f65f4e1d24975a5e359214cb377ab07ee2a611769a8001",
+    "review": "the lists of the pack and the questions about them (port/ask.cpp, adapter/plans.ts)"
+  },
+  "src/dungeon.cpp": {
+    "sha256": "72ae2513ce72652e99e94541a2dc5d57726ab9a6bda5e2f342c94de77ef02ada",
+    "review": "caveGetTileSymbol, which remembered_tile() in port/scene.cpp repeats without what lives there"
+  },
+  "src/dungeon_los.cpp": {
+    "sha256": "f9530acf02c3ae78245042dd5f88efad43bdc697136d0a98a1c88b994f5f3ecc",
+    "review": "the words of look, which port/ask.cpp takes apart"
+  },
+  "src/game.cpp": {
+    "sha256": "cc5d8b6005527a8aef3075572bfbd0d479292b5a147e94d02c3bc3b4448e4e13",
+    "review": "the options and the questions for a direction (port/ask.cpp, adapter/sheets.ts)"
+  },
+  "src/game_death.cpp": {
+    "sha256": "e7e8b3e52e9412887e8b4f3fc663e8c6b95798d54f39ea9298ac25b0347a663f",
+    "review": "the tomb, the crown and what is saved at the end (port/ask.cpp, port/keep.cpp)"
+  },
+  "src/game_files.cpp": {
+    "sha256": "f28afc1cdf964b2e41819683fd8c761db4a944d773b3cd1ed536eb3bc1a9f2bb",
+    "review": "the splash screen and the texts (port/ask.cpp)"
+  },
+  "src/game_run.cpp": {
+    "sha256": "8fc0f99589edefef612123f825c5e4fc1c89dc58c116ec3f7c7187d516ab332e",
+    "review": "the commands with both sets of keys (adapter/input.ts), counts and the end of the game"
+  },
+  "src/game_save.cpp": {
+    "sha256": "15998afd388ae794dab5d3a423c786745370a71a955bd8c3e48c9fc38f68a0d4",
+    "review": "saveChar, which port/keep.cpp repeats, and the format adapter/files.ts reads"
+  },
+  "src/character.cpp": {
+    "sha256": "ab9f8990c0586a9ba30703d65b161cefef8eb265a9b2c9e84d7cbefa80be1c53",
+    "review": "the questions of a new character (port/ask.cpp)"
+  },
+  "src/character.h": {
+    "sha256": "8891303e4a6010b4700da363fb8d24cec9f78697d238c50b8484ff9fc0189122",
+    "review": "races and classes"
+  },
+  "src/player.h": {
+    "sha256": "6bdc72a69333950551ab93738ada6d3b17ff884cee9b192d45a041ba03845b44",
+    "review": "what port/scene.cpp reads of the character"
+  },
+  "src/player.cpp": {
+    "sha256": "3f59d781bc95670b62fe2dea61d9720b611394dc4c4e3d9651fe769d6bdd40c3",
+    "review": "playerSearchOff and playerChangeSpeed (port/keep.cpp), learning spells"
+  },
+  "src/spells.cpp": {
+    "sha256": "e2d44b91fb128889de6eccd1707241a6e3be82ab65f8ce6ef2bcdbab5a8c6ef0",
+    "review": "castSpellGetId, whose letters port/ask.cpp repeats"
+  },
+  "src/scores.cpp": {
+    "sha256": "d39e39ba3b02e0578839cc2d330ae2230836f46e85225216ab15d31ef330f2a5",
+    "review": "the list of scores (port/ask.cpp)"
+  },
+  "src/recall.cpp": {
+    "sha256": "4a706995dea6783f483be230b1d13a4da1347422785816fd93e55845a6ce53f0",
+    "review": "what is remembered of a monster (port/ask.cpp)"
+  },
+  "src/store.cpp": {
+    "sha256": "a3e9b69acbfff02b485f8c3a50eed807915940e1d71e8ada0990765d340cb364",
+    "review": "the shops and haggling: the offer that is no insult (adapter/haggle.ts)"
+  },
+  "src/data_store_owners.cpp": {
+    "sha256": "08f634ce463ce4145da2a07715ef192bbdb416bd4656833f0bf2113800097e7d",
+    "review": "what the owners put up with (adapter/haggle.ts)"
+  },
+  "src/treasure.h": {
+    "sha256": "0e631c8ffe7195101bbf90071213424808b56759c694a43a9253b353bccf9ced",
+    "review": "the kinds of items (adapter/items.ts)"
+  },
+  "src/inventory.h": {
+    "sha256": "6e1541b841a8c1fabacb1316cb6213c0533c41581e7361427a08128f75975494",
+    "review": "where things are worn (port/scene.cpp)"
+  },
+  "data/help.txt": {
+    "sha256": "891693ef46f565945898a7fc1a26b311d0750eff406fe66da1a9354edbefb38d",
+    "review": "the commands (adapter/input.ts)"
+  },
+  "data/rl_help.txt": {
+    "sha256": "6d74872f4b5b795a636e377a6fbfcca9a57acfe69dabff2e3c1790b022a8efb5",
+    "review": "the commands (adapter/input.ts)"
+  }
+}
