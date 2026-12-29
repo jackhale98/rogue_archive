@@ -108,8 +108,14 @@ jobs:
         with:
           path: games/umoria/dist
           key: runtime-umoria-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/umoria/upstream.env', 'games/umoria/scripts/**', 'games/umoria/port/**', 'games/umoria/patches/**', 'games/umoria/tests/conformance/**', 'games/umoria/adapter/ask.ts', 'games/umoria/adapter/dock.ts', 'games/umoria/adapter/files.ts', 'games/umoria/adapter/haggle.ts', 'games/umoria/adapter/input.ts', 'games/umoria/adapter/items.ts', 'games/umoria/adapter/protocol.ts', 'games/umoria/adapter/sheets.ts', 'games/umoria/adapter/store.ts', 'games/umoria/adapter/text.ts', 'games/umoria/adapter/travel.ts', '!games/umoria/**/*.md') }}
+      - name: Restore NLarn runtime
+        id: nlarn
+        uses: actions/cache/restore@v4
+        with:
+          path: games/nlarn/dist
+          key: runtime-nlarn-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/nlarn/upstream.env', 'games/nlarn/scripts/**', 'games/nlarn/port/**', 'games/nlarn/data/**', 'games/nlarn/tools/**', 'games/nlarn/patches/**', 'games/nlarn/tests/conformance/**', 'games/nlarn/adapter/ask.ts', 'games/nlarn/adapter/dock.ts', 'games/nlarn/adapter/files.ts', 'games/nlarn/adapter/input.ts', 'games/nlarn/adapter/protocol.ts', 'games/nlarn/adapter/sheets.ts', 'games/nlarn/adapter/store.ts', 'games/nlarn/adapter/text.ts', 'games/nlarn/adapter/things.ts', '!games/nlarn/**/*.md') }}
       - name: Cache Emscripten SDK
-        if: steps.brogue.outputs.cache-hit != 'true' || steps.dcss.outputs.cache-hit != 'true' || steps.sil.outputs.cache-hit != 'true' || steps.rogue.outputs.cache-hit != 'true' || steps.hyperrogue.outputs.cache-hit != 'true' || steps.nethack.outputs.cache-hit != 'true' || steps.angband.outputs.cache-hit != 'true' || steps.cdda.outputs.cache-hit != 'true' || steps.drl.outputs.cache-hit != 'true' || steps.infra.outputs.cache-hit != 'true' || steps.ivan.outputs.cache-hit != 'true' || steps.umoria.outputs.cache-hit != 'true'
+        if: steps.brogue.outputs.cache-hit != 'true' || steps.dcss.outputs.cache-hit != 'true' || steps.sil.outputs.cache-hit != 'true' || steps.rogue.outputs.cache-hit != 'true' || steps.hyperrogue.outputs.cache-hit != 'true' || steps.nethack.outputs.cache-hit != 'true' || steps.angband.outputs.cache-hit != 'true' || steps.cdda.outputs.cache-hit != 'true' || steps.drl.outputs.cache-hit != 'true' || steps.infra.outputs.cache-hit != 'true' || steps.ivan.outputs.cache-hit != 'true' || steps.umoria.outputs.cache-hit != 'true' || steps.nlarn.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/rogue-archive/emsdk
@@ -194,6 +200,9 @@ jobs:
       - name: Build Umoria runtime
         if: steps.umoria.outputs.cache-hit != 'true'
         run: pnpm build:umoria
+      - name: Build NLarn runtime
+        if: steps.nlarn.outputs.cache-hit != 'true'
+        run: pnpm build:nlarn
       - run: pnpm validate:catalog && node tools/stage-runtimes.mjs --strict && pnpm --filter @rogue-archive/web build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
