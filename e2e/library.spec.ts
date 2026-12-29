@@ -33,24 +33,6 @@ test('cards play directly; the watchlist folds away', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeVisible();
 });
 
-test('recently played games can be continued from the library', async ({ page }) => {
-  await page.goto('#/play/rogue');
-  await expect(page.locator('.ra-start')).toBeVisible({ timeout: 120_000 });
-  await page.goto('');
-  const resume = page.getByRole('link', { name: /Rogue Played/ });
-  await expect(resume).toBeVisible();
-  await expect(resume).toHaveAttribute('href', /#\/play\/rogue$/);
-});
-
-test('game detail shows provenance, controls and limitations', async ({ page }) => {
-  await page.goto('#/games/brogue-ce');
-  await expect(page.getByRole('heading', { name: 'Brogue', level: 1 })).toBeVisible();
-  await expect(page.getByText('AGPL-3.0-or-later')).toBeVisible();
-  await expect(page.getByText('1ba4240b7a', { exact: false })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Known limitations' })).toBeVisible();
-  await expect(page.getByText(/MB download/)).toBeVisible();
-});
-
 /** In the page: the games its store holds as played. */
 async function playedBefore(): Promise<string[]> {
   const result = <T>(request: IDBRequest<T>) =>
@@ -70,6 +52,25 @@ async function playedBefore(): Promise<string[]> {
     db.close();
   }
 }
+
+test('recently played games can be continued from the library', async ({ page }) => {
+  await page.goto('#/play/rogue');
+  await expect(page.locator('.ra-start')).toBeVisible({ timeout: 120_000 });
+  await expect.poll(() => page.evaluate(playedBefore)).toContain('rogue');
+  await page.goto('');
+  const resume = page.getByRole('link', { name: /Rogue Played/ });
+  await expect(resume).toBeVisible();
+  await expect(resume).toHaveAttribute('href', /#\/play\/rogue$/);
+});
+
+test('game detail shows provenance, controls and limitations', async ({ page }) => {
+  await page.goto('#/games/brogue-ce');
+  await expect(page.getByRole('heading', { name: 'Brogue', level: 1 })).toBeVisible();
+  await expect(page.getByText('AGPL-3.0-or-later')).toBeVisible();
+  await expect(page.getByText('1ba4240b7a', { exact: false })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Known limitations' })).toBeVisible();
+  await expect(page.getByText(/MB download/)).toBeVisible();
+});
 
 test('a notice about a game is on its card, its page and where it is continued', async ({ page }) => {
   const catalog = JSON.parse(readFileSync(new URL('../games/catalog.json', import.meta.url), 'utf8')) as {
