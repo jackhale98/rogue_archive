@@ -21,7 +21,8 @@ upstream's game code ──▶ port/io.cpp ──▶ port/host-web.js (Asyncify)
 
 No rule is changed. These differences can be noticed:
 
-- Text display only, no sound. The options for the tile set, the font, the window and the graphics card are left out of the dialogs, because they do nothing here.
+- No sound. The options for the tile set, the font, the window and the graphics card are left out of the dialogs, because they do nothing here: whether the map is text or tiles is the site's setting *Display*.
+- In tiles, an explosion is one picture. Upstream shows a second one after it, the only thing the game itself does differently with tiles (`explosion.cpp`); here the game always believes it is shown as text, so that the setting can change at any moment and a level in progress does not depend on it.
 - Animations draw their random numbers from a generator of their own. Upstream takes them from the one that decides combat, which would make a turn depend on how long the screen was looked at.
 - A marker that controls an object cannot leave the map. Upstream reads outside its map there.
 - Upstream keeps one save, made on the stairs. Here the level in progress is kept as well (below).
@@ -47,6 +48,7 @@ No rule is changed. These differences can be noticed:
 | `adapter/worker.ts` | Runs the engine: input, time, frames, storing |
 | `adapter/engine.ts`, `store.ts`, `level-file.ts` | The level in progress, IndexedDB, the exported level |
 | `adapter/frame.ts`, `renderer.ts`, `camera.ts` | A frame's parts, drawing them, the part of the map in view |
+| `adapter/tiles.ts` | The map in tiles: colours them and draws them by upstream's rules (`io.cpp`), from the sheet `scripts/tile-sheet.py` makes |
 | `adapter/ask.ts` | The game's screens as the site's dialogs, and what each answer sends |
 | `adapter/input.ts` | Keys, commands, and the dock for what the game is asking |
 | `adapter/hud.ts` | On a phone: the band with the side panel's numbers and the messages, the minimap's legend, notices |

@@ -2,7 +2,8 @@
 //
 // Upstream's config.cpp, unchanged, with a way to read which options the
 // options screen shows (it keeps them to itself), and to say that the game is
-// played with text: upstream's tile set may not be shared here (LICENSES.md).
+// played with text: whether the map is drawn with tiles is the page's choice
+// (adapter/tiles.ts), which each frame has the numbers for.
 #include "src/config.cpp"
 
 #include "ask.hpp"

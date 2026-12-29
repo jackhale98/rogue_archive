@@ -562,8 +562,7 @@ void draw_rectangle_filled_mod_blending(const R, const Color& color, const uint8
 
 void draw_logo(Color)
 {
-    // Upstream's logo is an image that comes with its tile set, neither of
-    // which this port has (LICENSES.md).
+    // Upstream's logo is an image, which this port does not have (LICENSES.md).
 }
 
 void sleep(const uint32_t duration)

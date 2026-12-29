@@ -11,6 +11,8 @@ export interface InfraArcana {
   inGame: boolean;
   waits: number;
   problem: string | null;
+  /** The map is drawn with tiles. */
+  tiled: boolean;
   ask: {
     screen: string | null;
     kind?: string;
@@ -49,6 +51,7 @@ export function infraArcana(page: Page): Promise<InfraArcana | null> {
           inGame: d.inGame,
           waits: d.waits,
           problem: d.problem,
+          tiled: d.tiled,
           ask: d.ask,
           text: d.screenText(),
         }
@@ -244,6 +247,61 @@ export async function walkToStairs(page: Page): Promise<void> {
     }
   }
   throw new Error('the stairs are too far away');
+}
+
+/** Chooses Text or Tiles in the shell's menu, as a player does, and waits until the map is drawn so. */
+export async function chooseDisplay(page: Page, display: 'text' | 'tiles'): Promise<void> {
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByLabel('Display').selectOption(display);
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await infraArcana(page))!.tiled).toBe(display === 'tiles');
+}
+
+/** How far apart two neighbouring squares of the map are, in the screen's own pixels. */
+export async function squarePixels(page: Page, x: number, y: number): Promise<[number, number]> {
+  const [from, right, below] = [
+    await squareToClient(page, x, y),
+    await squareToClient(page, x + 1, y),
+    await squareToClient(page, x, y + 1),
+  ];
+  const ratio = await page.evaluate(() => window.devicePixelRatio);
+  return [(right.x - from.x) * ratio, (below.y - from.y) * ratio];
+}
+
+/** The colours the page shows on a square of the map: how many there are but for black. */
+export function colorsOn(page: Page, x: number, y: number): Promise<number> {
+  return page.evaluate(
+    async ([sx, sy]) => {
+      const { debug } = (window as unknown as DebugWindow).__rogueArchive!.adapter;
+      const canvas = document.querySelector<HTMLCanvasElement>('.infra-arcana-canvas')!;
+      const box = canvas.getBoundingClientRect();
+      const scale = canvas.width / box.width;
+      const middle = debug.squareToClient(sx!, sy!)!;
+      const next = debug.squareToClient(sx! + 1, sy!)!;
+      const size = Math.round((next.x - middle.x) * scale);
+      const copy = new OffscreenCanvas(size, size).getContext('2d')!;
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      copy.drawImage(
+        canvas,
+        Math.round((middle.x - box.left) * scale - size / 2),
+        Math.round((middle.y - box.top) * scale - size / 2),
+        size,
+        size,
+        0,
+        0,
+        size,
+        size,
+      );
+      const { data } = copy.getImageData(0, 0, size, size);
+      const colors = new Set<number>();
+      for (let i = 0; i < data.length; i += 4) {
+        const color = (data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!;
+        if (color) colors.add(color);
+      }
+      return colors.size;
+    },
+    [x, y],
+  );
 }
 
 /** The browser drops the page without a word, and the player comes back. */

@@ -33,7 +33,7 @@ struct Op
     OpKind kind;
     // The character; 1 is a filled square (upstream's io::g_filled_rect_char).
     uint8_t ch;
-    // gfx::TileId (squares): not drawn yet, for a tile set of the site's own.
+    // gfx::TileId (squares), for when the page draws the map with tiles.
     uint16_t tile;
     int16_t x;
     int16_t y;

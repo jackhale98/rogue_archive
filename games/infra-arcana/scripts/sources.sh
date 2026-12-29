@@ -10,20 +10,21 @@
 WORK="$RA_CACHE/infra-arcana"
 SRC="$WORK/src-$UPSTREAM_COMMIT"
 
-# Only what the build reads: upstream's sound, tile and logo files, whose
-# licences do not all allow this site to share them (LICENSES.md), are not even
+# Only what the build reads: upstream's sounds, whose licences do not all allow
+# this site to share them, and its logo and fonts (LICENSES.md) are not even
 # downloaded.
 ia_fetch() {
   if [ ! -d "$SRC/.git" ]; then
     rm -rf "$SRC"
     git clone --quiet --depth 1 --branch "$UPSTREAM_TAG" --filter=blob:none --no-checkout \
       "$UPSTREAM_REPO" "$SRC"
-    git -C "$SRC" sparse-checkout set --no-cone \
-      '/CMakeLists.txt' '/include/' '/src/' '/test/' \
-      '/third_party/tinyxml2/' '/third_party/mINI-0.9.17/' \
-      '/installed_files/*' '!/installed_files/audio/' '!/installed_files/gfx/'
-    git -C "$SRC" checkout --quiet
   fi
+  git -C "$SRC" sparse-checkout set --no-cone \
+    '/CMakeLists.txt' '/include/' '/src/' '/test/' \
+    '/third_party/tinyxml2/' '/third_party/mINI-0.9.17/' \
+    '/installed_files/*' '!/installed_files/audio/' \
+    '!/installed_files/gfx/fonts/' '!/installed_files/gfx/images/'
+  git -C "$SRC" checkout --quiet
   local actual
   actual="$(git -C "$SRC" rev-parse HEAD)"
   if [ "$actual" != "$UPSTREAM_COMMIT" ]; then

@@ -395,7 +395,7 @@ The Display setting (the game's settings, applied when DRL next starts) offers D
 
 ## Infra Arcana
 
-The map is drawn from the game's own drawing calls, in text (`games/infra-arcana/adapter/index.ts`). What the game is asking comes from its own screens and lists as data ([PORTING.md](../../games/infra-arcana/PORTING.md)), so the dock and the dialogs do not depend on reading the picture.
+The map is drawn from the game's own drawing calls (`games/infra-arcana/adapter/index.ts`), in text or, with Display set to Tiles, with the game's own tiles. Tiles are 20 by 20 pixels in one colour each, so they are only drawn at whole multiples of that size, on phones and on a desktop: pinching goes from one to the next. What the game is asking comes from its own screens and lists as data ([PORTING.md](../../games/infra-arcana/PORTING.md)), so the dock and the dialogs do not depend on reading the picture.
 
 - **Layout on phones:** a status band with health (and a bar), spirit, shock, insanity, depth, level, what is in hand and its ammunition, the lantern, then the conditions the game lists; below it the game's messages. Tapping the band opens the message log. The map has the rest of the screen and follows the character; pinch to zoom, drag to look around.
 - **Taps on the map:** next to the character, a step (or an attack, or opening a door, as walking there does). Further off, the game's look marker goes there and the band says what is seen; a second tap on the same square opens the full description. While aiming or throwing, a tap moves the marker and a second tap on it fires. A long press always looks.

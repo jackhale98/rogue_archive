@@ -247,7 +247,7 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 ## Phase 6h — Infra Arcana 24.0.0 🟡 experimental
 
 - [x] Feasibility report: docs/games/infra-arcana-feasibility.md
-- [x] License/provenance report (AGPL-3.0-or-later code and data; tinyxml2 zlib, mINI MIT; no tiles, logo, fonts or sounds shipped)
+- [x] License/provenance report (AGPL-3.0-or-later code and data; tinyxml2 zlib, mINI MIT; the map tiles as part of the game; no logo, fonts or sounds shipped)
 - [x] Pinned, reproducible build of the unpatched source with the port's own display layer (`pnpm build:infra-arcana`), in a worker with Asyncify
 - [x] Everything the page shows comes from the game's own screens as data: dialogs, the dock, the status band, the message log
 - [x] Upstream's save on the stairs, and the level in progress kept after each turn (the suspended engine, 2.0–2.2 MB in IndexedDB), used once and deleted when the game is over; export/import of both
@@ -255,7 +255,7 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] Engine conformance (`pnpm test:engine:infra-arcana`): key coverage, upstream drift, upstream's own 168 test cases in WebAssembly, native vs WebAssembly (random keys, two bot games of 6000 turns, a save on the stairs loaded by the other build), a level in progress resumed at five moments
 - [x] e2e: desktop (a character by keyboard, stairs, Resurrect, a page that vanishes, a level carried to another browser, full storage) and phone (character creation to death and a new game by taps, every page, spells, a hidden page, menus as the game draws them)
 - [x] CI build, deploy, weekly canary (latest release and `main`)
-- [ ] Tiles as a Display setting, if the artist allows sharing the set
+- [x] Tiles: the game's own, as a Display setting that can be changed while playing, coloured and outlined by upstream's rules; shipped as part of the game under its licence
 - [ ] Sounds whose licences allow it
 - [ ] Played on physical phones (iOS Safari, Android Chrome), Firefox and desktop Safari
 - [ ] `playable` once it has been played on a physical phone

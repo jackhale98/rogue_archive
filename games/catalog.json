@@ -1207,10 +1207,10 @@
       },
       "license": {
         "code": "AGPL-3.0-or-later (tinyxml2: zlib; mINI: MIT)",
-        "assets": "The game's data and text only, under the same licence. Its tiles, logo, fonts and sounds are not shipped: some have no licence stated and others do not allow it.",
+        "assets": "The game's text, data and map tiles, under the same licence. The tiles are by Christopher Barrett (Oryx Design Lab) and others. Its logo, fonts and sounds are not shipped.",
         "report": "games/infra-arcana/LICENSES.md"
       },
-      "interface": ["ascii"],
+      "interface": ["ascii", "tiles"],
       "input": {
         "keyboard": true,
         "mouse": true,
@@ -1236,7 +1236,7 @@
       },
       "about": [
         "Martin Törnqvist has developed Infra Arcana since version 1.0 in June 2011. Beneath the hallowed grounds of the Church of Starry Wisdom lies the Shining Trapezohedron, “a window to all secrets of the universe”, and your goal is to dig it up. The theme comes mainly from H. P. Lovecraft, with some flavour from B horror films and the shooter Blood, and the game aims for what its site calls the virtues of the genre: “high replay value and challenging tactical gameplay.”",
-        "This port compiles the official Infra Arcana 24.0.0 source to WebAssembly without changing any game code; only the part that draws and reads input is written for the browser. The game is shown as text, one of the two displays it has on a desktop. It runs entirely in your browser: no server and no account."
+        "This port compiles the official Infra Arcana 24.0.0 source to WebAssembly without changing any game code; only the part that draws and reads input is written for the browser. The map can be drawn in text or with the game's own tiles, by Christopher Barrett (Oryx Design Lab) and others, as on a desktop. It runs entirely in your browser: no server and no account."
       ],
       "controlsSummary": [
         {
@@ -1264,7 +1264,6 @@
         }
       ],
       "knownLimitations": [
-        "Text display only: the game's tiles and logo have no licence that lets this site share them.",
         "No sound, because several of the sound files may not be shared here.",
         "The game's own save is made on the stairs and starts the next level, as on a desktop. The level you are on is kept too, wherever you leave it, in this browser. It can be exported, but only the same version of this port can take it up again."
       ],
@@ -1272,12 +1271,12 @@
         {
           "environment": "Chromium desktop (automated, Playwright)",
           "result": "pass",
-          "notes": "A character by keyboard, the inventory, looking, a click to walk, the save on the stairs, a page closed anywhere and continued, export and import, and a full disk verified by end-to-end tests."
+          "notes": "A character by keyboard, the inventory, looking, a click to walk, the map in tiles, the save on the stairs, a page closed anywhere and continued, export and import, and a full disk verified by end-to-end tests."
         },
         {
           "environment": "Chromium with touch emulation (automated)",
           "result": "partial",
-          "notes": "Creation, the map, the inventory, throwing, spells, every menu page, death and a new game by taps alone, a page closed in the background, and landscape verified by end-to-end tests; not a substitute for a real device."
+          "notes": "Creation, the map in text and tiles, the inventory, throwing, spells, every menu page, death and a new game by taps alone, a page closed in the background, and landscape verified by end-to-end tests; not a substitute for a real device."
         },
         {
           "environment": "Firefox desktop",
