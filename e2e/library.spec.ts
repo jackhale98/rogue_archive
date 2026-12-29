@@ -31,7 +31,7 @@ test('cards play directly; the watchlist folds away', async ({ page }) => {
     /#\/games\/rogue$/,
   );
   // The next roadmap games are listed; the watchlist (and any more) is folded.
-  await expect(page.getByRole('link', { name: /IVAN/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Shattered Pixel Dungeon/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeHidden();
   await page.locator('.roadmap-more > summary').click();
   await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeVisible();
@@ -56,6 +56,26 @@ test('game detail shows provenance, controls and limitations', async ({ page }) 
   await expect(page.getByText(/MB download/)).toBeVisible();
 });
 
+/** In the page: the games its store holds as played. */
+async function playedBefore(): Promise<string[]> {
+  const result = <T>(request: IDBRequest<T>) =>
+    new Promise<T>((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  // Opening it before the site did would create it empty.
+  if (!(await indexedDB.databases()).some(({ name }) => name === 'rogue-archive')) return [];
+  const db = await result(indexedDB.open('rogue-archive'));
+  try {
+    if (!db.objectStoreNames.contains('recent-games')) return [];
+    return (await result(db.transaction('recent-games').objectStore('recent-games').getAllKeys())).map(
+      String,
+    );
+  } finally {
+    db.close();
+  }
+}
+
 test('a notice about a game is on its card, its page and where it is continued', async ({ page }) => {
   const noticed = catalog.games.filter((game) => game.notice);
   test.skip(noticed.length === 0, 'No game has a notice at the moment.');
@@ -65,7 +85,8 @@ test('a notice about a game is on its card, its page and where it is continued',
     await expect(page.getByText(notice!)).toBeVisible();
     // Opening it puts it under "Continue playing".
     await page.goto(`#/play/${id}`);
-    await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible({ timeout: 120_000 });
+    // Once that is stored, a moment after the game starts: the menu button is there while it still loads.
+    await expect.poll(() => page.evaluate(playedBefore), { timeout: 120_000 }).toContain(id);
     await page.goto('about:blank');
     await page.goto('');
     const resume = page.locator('.resume-list li', { hasText: title });
@@ -75,10 +96,10 @@ test('a notice about a game is on its card, its page and where it is continued',
 });
 
 test('roadmap games are not launchable', async ({ page }) => {
-  await page.goto('#/games/ivan');
+  await page.goto('#/games/shattered-pixel-dungeon');
   await expect(page.getByText('This game is on the roadmap and is not playable yet.')).toBeVisible();
   await expect(page.getByRole('link', { name: /^Play / })).toHaveCount(0);
-  await page.goto('#/play/ivan');
+  await page.goto('#/play/shattered-pixel-dungeon');
   await expect(page.getByRole('heading', { name: 'Nothing down here' })).toBeVisible();
 });
 
@@ -104,14 +125,14 @@ test('the library searches, filters and sorts', async ({ page }) => {
   await expect(page.getByRole('searchbox')).toBeFocused();
   await page.keyboard.type('1987');
   await expect.poll(titles).toEqual(['NetHack']);
-  await expect(page.getByText(/1 of 10 games/)).toBeVisible();
+  await expect(page.getByText(/1 of 11 games/)).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect.poll(async () => (await titles()).length).toBe(10);
+  await expect.poll(async () => (await titles()).length).toBe(11);
   // Filters: graphical games only, then clear.
   await page.getByRole('radio', { name: 'Graphical' }).check();
-  await expect.poll(titles).toEqual(['DRL', 'HyperRogue']);
+  await expect.poll(titles).toEqual(['DRL', 'HyperRogue', 'IVAN']);
   await page.getByRole('button', { name: 'Clear filters' }).first().click();
-  await expect.poll(async () => (await titles()).length).toBe(10);
+  await expect.poll(async () => (await titles()).length).toBe(11);
   // Sorting: A–Z, then oldest first (Rogue, 1980).
   await page.getByLabel('Sort').selectOption('title');
   await expect.poll(async () => (await titles())[0]).toBe('Angband');

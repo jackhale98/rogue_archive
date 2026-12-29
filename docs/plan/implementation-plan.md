@@ -1192,6 +1192,7 @@ Removed from the roadmap in November 2026: still in beta (last release 0.11.0.0,
 
 - Both use custom engines (C++); assess SDL and filesystem dependencies and runtime size.
 - Infra Arcana was investigated and ported in December 2026, without sound: `docs/games/infra-arcana-feasibility.md`. Its map tiles are shipped as part of the game, under its licence (`games/infra-arcana/LICENSES.md`); its logo stays out.
+- IVAN was investigated and ported in December 2026, with its graphics and without sounds and music: `docs/games/ivan-feasibility.md`.
 
 ## 12.13 Watchlist: ToME and GearHead
 

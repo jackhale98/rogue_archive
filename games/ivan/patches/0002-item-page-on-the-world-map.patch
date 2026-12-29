@@ -1,0 +1,20 @@
+--- a/Main/Source/command.cpp
++++ b/Main/Source/command.cpp
+@@ -679,6 +679,8 @@ truth commandsystem::ShowInventory(character* Char)
+       Index = c;
+     }
+ 
++    if(game::IsInWilderness() && !GetCommand(Index)->IsUsableInWilderness()) return;
++
+     festring Buffer;
+     if(Key) Buffer << game::ToCharIfPossible(Key) << ": ";
+     if(Description[0] == 0)
+@@ -710,7 +712,7 @@ truth commandsystem::ShowInventory(character* Char)
+     add(&Read, "", [&] { return Char->ReadItem(Item); });
+ 
+   lsquare* Square = Char->GetLSquareUnder();
+-  if(Char->CheckOffer() && Square->GetOLTerrain() && Square->GetOLTerrain()->AcceptsOffers())
++  if(!game::IsInWilderness() && Char->CheckOffer() && Square->GetOLTerrain() && Square->GetOLTerrain()->AcceptsOffers())
+     add(&Offer, "", [&] { return OfferItem(Char, Item); });
+ 
+   /* note: this has to be outside of Char->CanUseEquipment() to make '&' captures work */

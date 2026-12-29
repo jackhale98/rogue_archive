@@ -19,8 +19,9 @@ const keys = (workflow: string) => [
 function adapterClosure(game: string): string[] {
   const conformance = join(root, 'games', game, 'tests', 'conformance');
   const todo: string[] = [];
-  for (const file of readdirSync(conformance)) {
-    const source = readFileSync(join(conformance, file), 'utf8');
+  for (const file of readdirSync(conformance, { withFileTypes: true })) {
+    if (!file.isFile()) continue; // a directory of scripts, for example
+    const source = readFileSync(join(conformance, file.name), 'utf8');
     for (const match of source.matchAll(/['"](\.\.\/\.\.\/adapter\/[\w-]+\.ts)['"]/g))
       todo.push(normalize(join(conformance, match[1]!)));
   }

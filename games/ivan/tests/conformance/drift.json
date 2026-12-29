@@ -1,0 +1,74 @@
+{
+  "CMakeLists.txt": {
+    "sha256": "7790a31dd6fee2496fc4b3e469011dd0e70c2bbf8703ff8c2e0a9ac3eb85fd15",
+    "review": "the version and the flags that scripts/sources.sh reads and repeats"
+  },
+  "FeLib/CMakeLists.txt": {
+    "sha256": "a19fa593e6de9458e454d8fe53283282a22c63d067f44fe564bad4c3d981eae0",
+    "review": "the files and flags that scripts/sources.sh repeats"
+  },
+  "Main/CMakeLists.txt": {
+    "sha256": "126122eba09be88faf9d2d015a5274da4c516f1da43ae342cef7ca7784b9df69",
+    "review": "the files and flags that scripts/sources.sh reads"
+  },
+  "FeLib/Source/feio.cpp": {
+    "sha256": "7c2e96c9141673da2bf0143ef98d8ebb2622ef62b56cc508676ead4a01b5e16d",
+    "review": "the menus and questions port/ask.cpp stands in front of, and how a saved game is chosen"
+  },
+  "FeLib/Source/felist.cpp": {
+    "sha256": "e1c2ffe1d9f32b6226b7246814b0a490fdd04779ceb5f90d2d6b49ec9906d589",
+    "review": "the lists port/upstream-felist.cpp reads"
+  },
+  "FeLib/Source/specialkeys.cpp": {
+    "sha256": "3a4b2e8aee2392b9a5e1484a78ee2dfae8989717f42e64aa374266192db069e8",
+    "review": "the help window, which port/ask.cpp reads"
+  },
+  "FeLib/Source/graphics.cpp": {
+    "sha256": "0086e48574e90ca8dc4c82043bfef84db5a48bcd89a2ed8d1264f55a241426bf",
+    "review": "what SDL is asked for: port/platform.cpp stands in for it"
+  },
+  "FeLib/Source/whandler.cpp": {
+    "sha256": "705d93a1e25bae0dad89eb1abaafa9ca6c70eaea39032ed68c1b7062c68968f7",
+    "review": "how keys are waited for: port/platform.cpp and port/ask.cpp stand in for SDL and in front of it"
+  },
+  "FeLib/Source/sfx.cpp": {
+    "sha256": "ae4500d3f2635005e12a9b1e408f6b8861d68a2ac390ae4361abbb0a43ed29ac",
+    "review": "the sound effects port/sound.cpp stands in for"
+  },
+  "Main/Include/char.h": {
+    "sha256": "ada18f06edef42b7bd472e8ec6f6b1b74bd79cc4be13424758a9ec30cd55fb2a",
+    "review": "what the panel and the scene read of a character (port/upstream-charset.cpp, port/scene.cpp)"
+  },
+  "Main/Source/char.cpp": {
+    "sha256": "b34bb34e5010ec693668b8e10815dc8ed69339ad375cfec34ed99ea4bb5d2424",
+    "review": "DrawPanel, which port/upstream-charset.cpp repeats as data, and CheckForDanger, whose warning port/scene.cpp passes on"
+  },
+  "Main/Source/command.cpp": {
+    "sha256": "f58c63d348ba8407227457734220dadc4ff782b158ad77839ad7454a00094075",
+    "review": "the commands adapter/input.ts lists, Go and the weapons to swap (port/scene.cpp)"
+  },
+  "Main/Source/game.cpp": {
+    "sha256": "cac1478b71749e25aedc7a439f4937b11b7f93c4c9e07fece01693163d38a192",
+    "review": "KeyQuestion, DirectionQuestion, PositionQuestion, AskForKeyPress and the map with notes (port/ask.cpp), and saving"
+  },
+  "Main/Source/god.cpp": {
+    "sha256": "cd5b653a9572d243cc63d88fe4e1f0d522192768f58698dedcd1d275a09b3df2",
+    "review": "the words for a god's mood, which port/scene.cpp turns into numbers"
+  },
+  "Main/Source/message.cpp": {
+    "sha256": "379c380c49ecd3fe3fd909519851007f3e28553634610ea22d2593583db9f66f",
+    "review": "AddMessage, which port/ask.cpp stands in front of"
+  },
+  "Main/Source/iconf.cpp": {
+    "sha256": "999fc3ab95d14c6e74633615ce03e1f632c997a28756c40111ebfeecdb67b58c",
+    "review": "the options adapter/sheets.ts leaves out and those the port sets (port/ask.cpp)"
+  },
+  "Main/Source/main.cpp": {
+    "sha256": "f34ed695eb08f0dbd05494b98866a5f1a8e84c7df8cdc8b5d4f0e3baf5bb7957",
+    "review": "the main menu (adapter/sheets.ts)"
+  },
+  "Main/Source/actions.cpp": {
+    "sha256": "7a268edd3fa7412b9ab6f1ad39e0918516c93cd9f335ba863b756e9bfc30694d",
+    "review": "what exploring by itself looks for (unexplored in port/scene.cpp)"
+  }
+}

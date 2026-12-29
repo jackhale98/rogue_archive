@@ -264,6 +264,24 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] Played on a physical iPhone (iOS Safari): `playable`
 - [ ] Android Chrome, Firefox and desktop Safari
 
+## Phase 6i — IVAN 0.60 🟡 experimental
+
+Brought forward, before Shattered Pixel Dungeon, at the owner's request.
+
+- [x] Feasibility report: docs/games/ivan-feasibility.md
+- [x] License/provenance report (GPL-2.0-or-later code, scripts and graphics; one font CC BY-SA 3.0; no music or sounds)
+- [x] Pinned, reproducible build with the port's own window and input (`pnpm build:ivan`), in a worker with Asyncify; seven patches for crashes, three of them upstream's own from after the release
+- [x] What the game asks as data: lists, menus, questions, directions, places, texts, numbers, messages, the panel's status, and what is around the character as the player sees it
+- [x] Saves stored before the page hears of the next question; the game kept with its own autosave when the player pauses, and gone on with at once; export/import
+- [x] Phone layout: the map around the character, a status band, a dock for each moment, dialogs for every menu, list, question, text and number, the character with every limb, landscape
+- [x] Engine conformance (`pnpm test:engine:ivan`): known questions, key coverage, upstream drift, native vs WebAssembly (scripts, and games played by chance), saves in both directions, keeping changes nothing
+- [x] e2e: desktop (a new game, walking, save and quit, reload, continue; a closed page; another browser; full storage; an error in the engine) and phone (creation to death and a new game by taps, every page, a hidden page, menus as the game draws them)
+- [x] Late places with a private wizard build and only the page's buttons (docs/contributing/late-game-testing.md)
+- [x] CI build, deploy, weekly canary (latest release and `master`); a cover
+- [ ] Played on a physical phone: comfort, memory (WebKit on Linux peaks at 806–840 MB) and the depth of calls; `playable` after that
+- [ ] Android Chrome, Firefox and desktop Safari
+- [ ] Small pictures of the items in the lists
+
 ## Phase 5 — First public release
 
 - [ ] Pages deployment verified at the real URL
@@ -272,5 +290,5 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 
 ## Phase 6 — Catalog expansion (after DCSS)
 
-~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.1~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.13b~~ (experimental, Phase 6g) → ~~Cataclysm: DDA 0.I-1~~ (experimental, Phase 6f) → ~~Infra Arcana 24.0.0~~ (Phase 6h) → Shattered Pixel Dungeon → IVAN.
+~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.1~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.13b~~ (experimental, Phase 6g) → ~~Cataclysm: DDA 0.I-1~~ (experimental, Phase 6f) → ~~Infra Arcana 24.0.0~~ (Phase 6h) → ~~IVAN 0.60~~ (experimental, Phase 6i) → Shattered Pixel Dungeon.
 Watchlist: ToME (asset licensing), GearHead (noncommercial assets).

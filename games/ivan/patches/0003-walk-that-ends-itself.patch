@@ -1,0 +1,28 @@
+--- a/Main/Source/actions.cpp
++++ b/Main/Source/actions.cpp
+@@ -583,7 +583,7 @@ void go::Handle()
+   Actor->EditAP(Actor->GetStateAPGain(100)); // gum solution
+   Actor->GoOn(this);
+ 
+-  if(Actor->GetAction()) //may have been terminated by GoOn()
++  if(Actor->GetAction() && Actor->GetAction()->GetProtoType() == &ProtoType) //may have been terminated by GoOn()
+     if(bRouteMode) //was route mode
+       if(RouteGoOn.size()==0) //currently is the last step
+         Terminate(false);
+--- a/Main/Source/char.cpp
++++ b/Main/Source/char.cpp
+@@ -4779,7 +4779,13 @@ void character::GoOn(go* Go, truth FirstStep)
+ 
+   square* BeginSquare = GetSquareUnder();
+ 
+-  if(!TryMove(MoveVector, true, game::PlayerIsRunning())
++  truth Moved = TryMove(MoveVector, true, game::PlayerIsRunning());
++
++  /* The step may have ended the walk, and deleted it */
++  if(!GetAction() || GetAction()->GetProtoType() != &go::ProtoType)
++    return;
++
++  if(!Moved
+      || BeginSquare == GetSquareUnder()
+      || (!Go->IsRouteMode() && CurrentRoomIndex && (OldRoomIndex != CurrentRoomIndex)))
+   {

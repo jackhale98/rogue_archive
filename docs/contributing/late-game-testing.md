@@ -23,6 +23,7 @@ The dock changes with the situation, and most situations are deep in a game: a t
 | Rogue | needs a private build with `MASTER` defined (`port/config.h`) and `wizard` set | no |
 | DRL | needs a private data pack: change `OnCreatePlayer` and `OnCreateWorld` in `data/drl/main.lua` | no |
 | Infra Arcana | F2 to F10; needs a private build without `-DNDEBUG` | no |
+| IVAN | `` ` `` and Yes, then `\|` go to a level, `&` summon, `3` the whole map, `4` through walls, `1` stronger; dying asks first. Needs a private build with `-DWIZARD` (`IVAN_CPPFLAGS` in `scripts/build.sh`) | no |
 
 Private builds are for testing on your own machine: build a copy of the repository with its own `ROGUE_ARCHIVE_CACHE`, stage it into a copy of `apps/web/dist`, and never commit, stage or deploy it.
 
