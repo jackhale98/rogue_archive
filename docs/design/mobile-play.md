@@ -11,7 +11,7 @@ The screens players see most are the start of a game (title, character creation,
 - **The end of a game** leads with the way on: Continue through each screen, then **Back to title** (Sil-Q) or **New game** (Angband, HyperRogue). What the game printed after closing its screen (the scores Rogue and NetHack print as they exit, as on a terminal) is shown on the start screen under "game is over".
 - A dead character's savefile, which starts a new character from it, is labelled **New from *name* (dead)** (Angband's savefile menu says so; Sil-Q remembers the tombstone's name), not "Continue".
 - Full-screen text pages (Sil-Q's title, creation and tombstone; Angband's pages) are fitted by the part of the screen in use (`usedRect`), so their text is larger, and start below the shell's tools on an upright phone.
-- Every game has a way to give up by touch in its command list (More): Brogue *Abandon game*, DCSS *Quit*, Sil-Q *Kill character*, Rogue *Quit*, NetHack *Quit without saving*, Angband *Retire*, Infra Arcana *Quit* (its game menu, `Esc`, has it too); IVAN *Give up this character*; HyperRogue's *New game* is in Quest's fan.
+- Every game has a way to give up by touch in its command list (More): Brogue *Abandon game*, DCSS *Quit*, Sil-Q *Kill character*, Rogue *Quit*, NetHack *Quit without saving*, Angband *Retire*, Infra Arcana *Quit* (its game menu, `Esc`, has it too); IVAN and Umoria *Give up this character*; HyperRogue's *New game* is in Quest's fan.
 
 The e2e specs (`e2e/*.mobile.spec.ts`) play each game's new game and its end by touch alone.
 
@@ -457,6 +457,45 @@ The map is the game's own picture, cut to size around the character; everything 
 **How it was checked deeper in the game.** With upstream's wizard mode in a private build, a tester that uses only the buttons of the page (`e2e/late-game.ts`) played in Attnam, the castle of Aslona, the fourth level of the underwater tunnel, the fungal cave, the pyramid and the sixth level of the Gloomy Caves, more than 6,000 steps in all. What it got stuck on, a dialog that stayed open during the earthquake its prayer caused, is fixed. Shops, an altar and prayers were tried by hand. Not visited: the Gloomy Caves deeper down with Elpuri, the mausoleum, the catacombs, the fortress and the last quests.
 
 `games/ivan/tests/conformance/key-coverage.ts` checks each command against `command.cpp`.
+
+## Umoria
+
+The game draws letters on a terminal of 80 by 24. On a phone the page draws the level itself, from what the character knows of it, and everything else comes from what the game asks and says, as data ([PORTING.md](../../games/umoria/PORTING.md)). The desktop has the original screen.
+
+- **Layout on phones:** a status band with hit points and a bar, mana for those who cast, the depth in feet as the game counts it, level, armour class and gold; below it only what is out of the ordinary: the nearest creature in view with its distance and direction and how many more there are, the states the game's bottom line shows (Hungry, Poisoned, Blind …), speed, light that is about to go out, too much weight, and what lies here. Then the game's messages. A tap on the first line opens the character, a tap on the messages the log. The map has the rest of the screen and follows the character; pinch to zoom, drag to look around. Creatures, stairs, shops, doors and things have colours (the setting *Colours* gives one, as the original).
+- **Taps on the map:** next to the character a step, which is also an attack; onto a closed door, a trap that was found or rubble the command for it (open, disarm, tunnel), repeated until it works. Farther away a walk there over the squares the character knows, around traps, which stops when a creature comes into view, when hit points are lost or something is found. The original can only run in a line; the page takes ordinary steps, one at a time. A long press looks in that direction.
+- **Dialogs:** race, sex, the dice, class; the pack and what is worn on one page, a thing's own page with what can be done with it; every "which item?", spells and prayers with mana and chance to fail, learning, shops, haggling, "how long?" and "how many?", yes or no, the options, recall, help, messages, scores, the character, and the end: the tomb, the character's page, what they carried, the scores.
+- **Haggling** is part of the game and cannot be turned off (Umoria has no such option). A price takes one tap: two sensible offers with what they mean ("a little more than half", "a small step closer"), **Pay** with what is asked now, **Another price** for a number of one's own, and **No deal**. The offers come from what the shopkeeper says and from [how haggling works](https://beej.us/moria/mmspoilers/dungeon.html) (`adapter/haggle.ts`), not from the price the game keeps secret.
+- **-more-** goes on by itself on phones: all messages of a turn are in the band. Settings → *More* can make it wait.
+- **Going on:** a page the browser closed is on the map again at the last command, without a key.
+- With *Menus: as the game draws them* the game's own screen is shown for its lists and questions, with a button for each letter it takes.
+
+| Context | Dock |
+|---|---|
+| Map, nobody in view | What cannot wait leads: a cure for blindness, confusion or poison and for wounds below half, **Eat** when hungry, **Light** or **Fill lamp** when the light goes out in less than 200 turns. Then what is here or beside the character: Down (leads), Up, Enter, Pick up, Open, Disarm, Clear rubble, Dig; Learn when there is a spell to learn; Rest until whole. In the town Recall (when the character has been deeper and has the scroll) and Shops; To stairs once some are known. Always: Run (then a direction; fan: tunnel, open, close, disarm, bash, search), Cast or Pray, Bag (fan: quaff, read, eat, aim, use, throw, wear, drop, as far as the bag has any), Look at everything around (fan: look, character, map, identify a sign, search, log), More; the pad with "stay" in the centre |
+| Map, a creature in view (in the town: beside the character) | **Attack** beside the character (for a mage after spells); an attack spell, a missile or a wand, each with its arrow, only when something stands in one of the eight directions the game can shoot in and nothing is in the way. Below half: the ways out and cures. From 750 feet down: haste, and the ways out always |
+| Hit points below a third, or a breath in view that would kill | The ways out first, the farther one before the nearer: stairs under the feet, a scroll, spell or staff of teleportation, Phase Door or Portal, Teleport Other or a wand of Teleport Away at the enemy; then cures, then Attack and the rest |
+| A direction | The question in the band, the pad, Cancel |
+| Looking | Next, Recall (what is known of the creature), Done; the band says what is seen |
+| Another part of the level (`L`, `W`) | The pad moves the map; Done |
+| "-more-", when it waits | **Continue**, wide |
+
+**Why these lead.** What the dock puts first follows what experienced players write:
+
+- *Leave in time.* The [frequently asked questions](https://github.com/dungeons-of-moria/umoria/blob/v5.7.15/historical/faq.md) that come with the game: attack from afar, teleport out and come back. The [old FAQ](https://beej.us/moria/files/Moria.FAQ.txt) and the [guide to dragons](https://beej.us/moria/dragonslayer.html): phase door or portal when cornered, and always something that takes one farther. Phase Door comes first for who is only hurt, a real teleport for who is nearly dead.
+- *Word-of-Recall is no way out of a fight.* It takes 26 to 55 turns; the [manual](https://github.com/dungeons-of-moria/umoria/blob/v5.7.15/historical/manual.md) says not to expect it to save a character in a crisis. So it is offered in the town, for the way back down, and among the bag's scrolls.
+- *Never be breathed on.* The guide to dragons again. A breath takes a third of a dragon's hit points (a quarter for lightning), up to 693 from the Ancient Multi-Hued Dragon and more from the Balrog. The dock knows the most each can do (`BREATH` in `adapter/dock.ts`, checked against the game's tables) and puts the ways out first as long as a creature in view could kill with one.
+- *Free action.* Whoever is paralysed beside a monster is dead ([combat spoilers](https://beej.us/moria/mmspoilers/combat.html)). Attack never leads against what paralyses unless the character wears Free Action, which the game shows on the ring or the gloves.
+- *Speed.* Haste for the dragons, the Emperor Lich and the Balrog (FAQ, guide to dragons); from 750 feet down it is offered while the character is not fast.
+- *Mana.* Every missing point adds five percent to the chance to fail, and casting without enough can harm ([spell spoilers](https://beej.us/moria/mmspoilers/spells.html)): only spells there is mana for are in the dock, a cheap one as long as a strong one would take more than a sixth of the mana, the strongest when it matters. None that fails in 60 of 100 tries.
+- *Light.* Nothing can be read in the dark, and nobody seen coming.
+- *The Balrog* is met from 2500 feet (level 50) down. Nothing on the page says so: that is for the player to find out.
+
+The dock knows a potion or a scroll by the name the game shows; an unknown one is only in the bag.
+
+**How it was checked deeper in the game.** Umoria's wizard mode is in every build, so `e2e/late-game.mobile.spec.ts` takes a mage to 2500 feet and a priest to 1500 feet, with books, scrolls, potions and wands, has the game put creatures beside them, and lets a tester that uses only the buttons of the page play on. The situations it met were read: fights with and without light, with a wand, at low mana, blind, with a full pack. What was wrong and is fixed: buttons for wands without charges, Phase Door leading at full health, no light offered in a fight in the dark, and Attack leading against a Floating Eye. The engine tests also kill the Balrog and are crowned. Nobody has played a long game by hand.
+
+`games/umoria/tests/conformance/key-coverage.ts` checks each command and both sets of keys against `game_run.cpp`.
 
 ## Cataclysm: DDA
 

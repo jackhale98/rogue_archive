@@ -243,6 +243,13 @@ Things that cost time on Brogue; check for their equivalents in every port.
 - **Two working directories:** WASI's (the first preopen) and Emscripten's C library's (`FS.cwd()`). Code that opens a relative path with C's `fopen` (Lua's `dofile`) uses the second; set it after start-up.
 - **One pixel a pixel:** a game that sizes its viewport by the window size it asked for breaks on high-density screens with `SDL_WINDOW_HIGH_PIXEL_DENSITY`; tell SDL the ratio is 1 and choose the canvas's resolution and CSS size on the page.
 
+### From Umoria
+
+- **`--wrap` only catches calls that are still calls.** A function that the compiler builds into its callers, or that is called from the file it is defined in after such inlining, never reaches the wrapper. Compile the game with `-fno-inline-functions`, and let a test go through the source for places the port has no name for.
+- **Know what a debug mode shows.** Umoria's wizard sees every creature on the level, so its dock was a fight's nearly all the time. Late-game tests say what is offered; whether a player would see the same needs a look with the mode off.
+- **A question tells which answers it takes, and a button of several keys should ask it.** Each step of a button ("throw", the arrows, the direction) is only sent to the kind of question it was made for; anything else ends it and is shown. Typing three keys ahead would have answered whatever came between.
+- **Run the browser tests once in WebKit, too.** A configuration file outside the repository that imports the project's and adds `devices['iPhone 13']` is enough. It is not iOS, but it is Safari's engine, and all of a game's tests take a minute there.
+
 ### From IVAN
 
 - **Ask whether an object is still there, not whether there is a pointer to it.** Code that looks at the game from outside (each picture says where the character is) runs at moments the game's own code never looks: IVAN keeps a pointer to the last character until the next one is made. That memory mostly still looked right; one random game of eight stopped. Clear such pointers where the game takes its world down.
