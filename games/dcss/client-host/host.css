@@ -31,6 +31,12 @@ html.compact #dungeon {
   touch-action: none;
 }
 
+/* The map on its way from one square to the next, over the client's (host.js map_glide). */
+#ra_glide {
+  position: absolute;
+  pointer-events: none;
+}
+
 /* Long-pressing the map describes a square (host.js); a long press anywhere
    (messages, the status panel, menus) starts no text selection or callout
    menu either. Text fields stay editable. */
