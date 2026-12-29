@@ -20,7 +20,8 @@ const MAP_Y = 3;
  * Starts a game with Brogue's menus and questions as it draws them (Menus: "As the game draws them").
  * brogue-dialogs.mobile.spec.ts covers the dialogs phones show by default.
  */
-async function newGame(page: import('@playwright/test').Page) {
+/** A new game, in a random dungeon or (`seed`) always the same one. */
+async function newGame(page: import('@playwright/test').Page, seed?: number) {
   await openBrogue(page);
   await page.evaluate(() =>
     (
@@ -30,7 +31,15 @@ async function newGame(page: import('@playwright/test').Page) {
     ).__rogueArchive.adapter.applySetting('menus', 'never'),
   );
   // Phones show Brogue's title menu as large buttons.
-  await page.locator('.brogue-title').getByRole('button', { name: 'New game' }).tap();
+  const title = page.locator('.brogue-title');
+  if (seed === undefined) {
+    await title.getByRole('button', { name: 'New game' }).tap();
+  } else {
+    await title.getByRole('button', { name: 'New seeded game' }).tap();
+    await waitForScreenText(page, 'Generate dungeon with seed');
+    await page.keyboard.type(String(seed));
+    await page.keyboard.press('Enter');
+  }
   await waitInGame(page);
   await expect.poll(() => gameContext(page)).toBe('map');
 }
@@ -306,16 +315,10 @@ test('stairs: once the route is shown, one tap on "Go ↑" travels there', async
 test('search: progress towards the fifth search, and the five-turn search (Ctrl+S) by touch', async ({
   page,
 }) => {
-  await newGame(page);
+  // (A dungeon where nothing comes into view meanwhile: the danger dock would replace Search.)
+  await newGame(page, 1);
   const dock = page.getByRole('group', { name: 'Actions' });
-  // The level is random: with a monster in view from the start, the danger
-  // dock (Fight, Throw...) replaces Search.
   const search = dock.getByRole('button', { name: 'Search (s)' });
-  const quiet = await search.waitFor({ timeout: 5000 }).then(
-    () => true,
-    () => false,
-  );
-  test.skip(!quiet, 'A monster is in view at the start, so the dock is the danger dock.');
   await search.tap();
   await expect(dock.getByRole('button', { name: 'Search 1/5 (s)' })).toBeVisible();
   // Each search plays a short animation: the next tap waits until Brogue takes input again.
@@ -326,7 +329,7 @@ test('search: progress towards the fifth search, and the five-turn search (Ctrl+
   // The long search finishes the five searches with Brogue's stronger one.
   await chooseFromFan(page, 'Search 2/5 (s)', /Search five turns/);
   await waitForScreenText(page, 'finish your detailed search of the area.');
-  // The count starts again (a monster may have come into view meanwhile, bringing the danger dock).
+  // The count starts again.
   await expect(dock.getByRole('button', { name: /^Search \d\/5/ })).toHaveCount(0);
 });
 
