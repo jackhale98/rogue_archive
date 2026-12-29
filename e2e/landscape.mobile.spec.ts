@@ -11,6 +11,7 @@ import { startNetHack, toMap, waitForContext as netHackWait } from './nethack-he
 import { startRogue } from './rogue-helpers.ts';
 import { gameSheet, tapInSheet } from './sheet-helpers.ts';
 import { createByTaps as createSilByTaps, openSil } from './sil-q-helpers.ts';
+import { createByTaps as createUmoriaByTaps } from './umoria-helpers.ts';
 
 // Phones held sideways: the dock and the thumb pad (under the shell's tools)
 // sit in rails beside the game, so nothing the game draws is under them.
@@ -56,6 +57,9 @@ const toGame: Record<string, (page: Page) => Promise<void>> = {
   'infra-arcana': (page) => createInfraArcanaByTaps(page, 'Thumbs'),
   ivan: async (page) => {
     await createIvanByTaps(page, 'Thumbs');
+  },
+  umoria: async (page) => {
+    await createUmoriaByTaps(page, 'Thumbs');
   },
 };
 

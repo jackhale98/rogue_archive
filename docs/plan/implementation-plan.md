@@ -1045,7 +1045,7 @@ A game must not enter the downloadable public catalog until every distributed co
 - **Angband:** documentation describes both GPLv2 and an alternative Angband license. Select a route deliberately and ensure the whole distribution complies.
 - **Rogue 5.4.4:** identify the source precisely as a **later redistributable 5.4.4 source release** under a BSD-style license, not the original 1980 code. Verify all included notices.
 - **Cataclysm DDA:** project code and content are described as CC BY-SA 3.0. That must **not** be assumed to cover bundled third-party components, tilesets, fonts or sounds. Its contribution guidance restricts LLM-sourced contributions.
-- **Umoria:** GPL-3.0-or-later since 5.6; every contributor agreed (`AUTHORS` upstream). All text, no assets.
+- **Umoria:** GPL-3.0-or-later since 5.6; the free-moria project obtained the contributors' permission (`README.md` and `AUTHORS` upstream; [report](../../games/umoria/LICENSES.md)). All text, no assets.
 - **NLarn:** GPL-3.0-or-later; its font (Fira Mono) and icons have to be looked at separately.
 - **ToME / T-Engine4:** code is GPL-3.0, but official graphics, audio and music are granted for use with Tales of Maj'Eyal only. Watchlist; material redistribution blocker.
 - **GearHead:** noncommercial restrictions on assets. Watchlist.
@@ -1203,7 +1203,7 @@ Removed from the roadmap in December 2026. The code is GPL-3.0 and could be port
 ## 12.14 Umoria and NLarn
 
 - Both are curses games under the GPL, version 3 or later, and neither says anything about generative AI (checked in December 2026 at `v5.7.15` and `NLarn-0.8.1`).
-- **Umoria** first: C++ without dependencies apart from curses. Its rules have not changed in the 5.7 releases. The ports of Rogue (curses) and Angband (town, stores, spells, phone layout) are the models.
+- **Umoria** first: C++ without dependencies apart from curses. Its rules have not changed in the 5.7 releases. The ports of Rogue (curses) and Angband (town, stores, spells, phone layout) are the models. Ported in December 2026 without a change to its source: `docs/games/umoria-feasibility.md`.
 - **NLarn** after it: C with curses, or with SDL 2 through PDCurses. New releases still come, so it needs the canary workflow.
 - Looked at as well, and not planned: First Age Angband (GPL-2.0, based on Angband 4.2) and xNetHack (built on NetHack 5.0) are the next candidates, since they could reuse the ports here; Omega's licence history is unclear; FrogComposband states no licence that was found; GnollHack's and KeeperRL's media may not be shared freely; POWDER's licence only allows whole copies.
 

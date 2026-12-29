@@ -23,8 +23,9 @@ describe('librarySections', () => {
       'nethack',
       'rogue',
       'sil-q',
+      'umoria',
     ]);
-    expect(sections.roadmap[0]!.id).toBe('umoria');
+    expect(sections.roadmap[0]!.id).toBe('nlarn');
     expect(sections.roadmap.map((g) => g.priority)).toEqual(
       [...sections.roadmap.map((g) => g.priority)].sort((a, b) => a - b),
     );
@@ -57,6 +58,7 @@ describe('librarySections', () => {
       'nethack',
       'rogue',
       'sil-q',
+      'umoria',
     ]);
     expect(touch.roadmap).toHaveLength(0);
   });
@@ -78,6 +80,7 @@ describe('library order', () => {
       'nethack',
       'rogue',
       'sil-q',
+      'umoria',
     ]);
     const years = (sort: LibraryFilters['sort']) =>
       librarySections(catalog.games, { ...EMPTY_FILTERS, sort }).playable.map((g) => g.firstReleased!);

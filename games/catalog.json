@@ -1410,7 +1410,7 @@
       "title": "Umoria",
       "subtitle": "The Dungeons of Moria",
       "description": "Equip yourself in town, go down into the mines and kill the Balrog. The game that Angband grew out of, and an inspiration for Diablo.",
-      "status": "planned",
+      "status": "experimental",
       "priority": 12,
       "effort": "low-medium",
       "rationale": "The link between Rogue and Angband: a small, finished terminal game with a clear licence.",
@@ -1423,7 +1423,8 @@
       },
       "license": {
         "code": "GPL-3.0-or-later",
-        "assets": "None: the game is all text"
+        "assets": "None: the game is all text",
+        "report": "games/umoria/LICENSES.md"
       },
       "interface": ["ascii"],
       "input": {
@@ -1433,8 +1434,100 @@
       },
       "tags": ["Classic", "Historic"],
       "glyph": "B",
+      "version": "5.7.15",
+      "sourceRevision": "624a051dd368d19e86cc0c0908d658a7876809b3",
+      "renderMode": "terminal-fit",
+      "saves": {
+        "local": true,
+        "export": true
+      },
+      "offline": true,
+      "adapter": "umoria",
+      "runtimeManifest": "runtime/umoria/runtime-manifest.json",
+      "cover": {
+        "src": "covers/umoria.webp",
+        "alt": "A lit cave in Umoria, drawn with letters: a dwarf warrior, the @, surrounded by a hill giant, a priest, ticks, a beetle, a mold and a jelly, with a snake below and a scroll to the left.",
+        "width": 1200,
+        "height": 675
+      },
       "about": [
-        "Robert Alan Koeneke first released Moria in 1983, written in VMS Pascal. James E. Wilson brought it to C in 1988 as Umoria, and Michael R. Cook's restoration of the source since then has left the rules as they were. A character of one of several races and classes buys supplies in the town, then goes down into the mines of Moria to win the game by defeating the Balrog. Angband is its best-known descendant."
+        "Robert Alan Koeneke first released Moria in 1983, written in VMS Pascal. James E. Wilson brought it to C in 1988 as Umoria, and Michael R. Cook's restoration of the source since then has left the rules as they were. A character of one of several races and classes buys supplies in the town, then goes down into the mines of Moria to win the game by defeating the Balrog. Angband is its best-known descendant.",
+        "This port compiles the unchanged 5.7.15 source to WebAssembly. On a phone the map is around the character, with stairs, doors, creatures and things in colours of their own, and the game's lists, questions, shops and bargains are shown as dialogs; on a desktop it is the original screen. It runs entirely in your browser: no server and no account."
+      ],
+      "controlsSummary": [
+        {
+          "keys": "1 to 9 · arrow keys · Home, PgUp, End, PgDn",
+          "action": "Move or attack, eight directions; 5 stays, picks up and enters a shop"
+        },
+        {
+          "keys": "Click or tap a map square",
+          "action": "Beside you: step, attack, open a door, disarm a trap. Farther away: walk there"
+        },
+        {
+          "keys": "Shift or . and a direction",
+          "action": "Run"
+        },
+        {
+          "keys": "> · <",
+          "action": "Go down or up a staircase"
+        },
+        {
+          "keys": "R · #",
+          "action": "Rest, repeat a command several times"
+        },
+        {
+          "keys": "o · c · D · T · B · s",
+          "action": "Open, close, disarm, tunnel, bash, search"
+        },
+        {
+          "keys": "i · e · w · t · x · d",
+          "action": "Pack, equipment, wear, take off, swap weapons, drop"
+        },
+        {
+          "keys": "q · r · E · a · u · f",
+          "action": "Quaff, read, eat, aim a wand, use a staff, fire or throw"
+        },
+        {
+          "keys": "m · p · b · G",
+          "action": "Cast a spell, pray, browse a book, learn new spells"
+        },
+        {
+          "keys": "l · M · L · C · /",
+          "action": "Look, the whole level, another part of it, character, what a letter stands for"
+        },
+        {
+          "keys": "= · ? · Ctrl+X",
+          "action": "Options (also the roguelike keys), the list of keys, save and end the session"
+        },
+        {
+          "keys": "Phone",
+          "action": "Thumb pad, and buttons for what is around you: attack, spells and shots, ways out, stairs, food, light. Lists, shops and questions open as large dialogs. Tap a square to walk there; pinch to zoom, drag to look around, long-press to look that way; More lists every command"
+        }
+      ],
+      "knownLimitations": [
+        "Haggling cannot be turned off: the game has no such option. On a phone, offers are one tap each.",
+        "Searching is switched off when a closed page is opened again: the game does not save it.",
+        "Who uses the game's wizard mode gets no score, as in the original.",
+        "Saves have the original's format; exchanging them with its downloads has not been tried."
+      ],
+      "compatibility": [
+        {
+          "environment": "Chromium desktop (automated, Playwright)",
+          "result": "pass",
+          "notes": "A new character, walking, both key sets, a shop and a bargain, save and quit, a page closed on a level and continued, export and import, an error in the engine and a full disk verified by end-to-end tests."
+        },
+        {
+          "environment": "Chromium with touch emulation (automated)",
+          "result": "partial",
+          "notes": "Creation, the town, walking, looking, the pack, a shop and a bargain, every page of the menus, death and a new game by taps alone, a page closed in the background, landscape, and the buttons at 1500 and 2500 feet verified by end-to-end tests; not a substitute for a real device."
+        },
+        { "environment": "Firefox desktop", "result": "untested" },
+        {
+          "environment": "Safari (macOS / iOS)",
+          "result": "untested",
+          "notes": "The same tests pass in WebKit for Linux (local run); no real phone yet."
+        },
+        { "environment": "Chrome for Android", "result": "untested" }
       ]
     },
     {

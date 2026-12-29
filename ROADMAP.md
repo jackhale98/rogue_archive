@@ -282,6 +282,22 @@ Brought forward at the owner's request.
 - [ ] Android Chrome, Firefox and desktop Safari
 - [ ] Small pictures of the items in the lists
 
+## Phase 6j — Umoria 5.7.15 🟡 experimental
+
+- [x] Feasibility report: docs/games/umoria-feasibility.md
+- [x] License/provenance report (GPL-3.0-or-later; no graphics, sounds or libraries)
+- [x] Pinned, reproducible build of the unchanged source with the port's own terminal (`pnpm build:umoria`), in a worker with Asyncify
+- [x] What the game asks as data: items, spells, directions, shops, haggling, texts, counts, lists; the character and what is around it, as the player sees it
+- [x] Saves: a file for each character in the game's own format; the game in progress kept at every command and gone on with at once; export/import; permadeath as in the original
+- [x] Phone layout: the map around the character, tap to step and to walk, a status band, a dock for each moment, dialogs for every list, question, shop and bargain, landscape; the original screen on a desktop, both key sets
+- [x] Engine conformance (`pnpm test:engine:umoria`): known questions, key coverage, upstream drift, native vs WebAssembly (scripts, and games played by chance), saves in both directions, keeping changes nothing, the Balrog slain
+- [x] e2e: desktop (a new game, walking, save and quit, a closed page, both key sets, a shop, another browser, full storage, an error in the engine) and phone (creation, a shop and a bargain, every page, a fight to the death and a new game by taps, a hidden page, menus as the game draws them)
+- [x] Late places with the game's own wizard mode and only the page's buttons (`e2e/late-game.mobile.spec.ts`)
+- [x] CI build, deploy, weekly canary (latest release and `master`); a cover
+- [ ] Played on a physical phone, a long game above all: comfort, haggling; `playable` after that
+- [ ] Android Chrome, Firefox and desktop Safari
+- [ ] Saves exchanged with upstream's own downloads
+
 ## Phase 5 — First public release
 
 - [ ] Pages deployment verified at the real URL
@@ -290,6 +306,6 @@ Brought forward at the owner's request.
 
 ## Phase 6 — Catalog expansion (after DCSS)
 
-~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.1~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.13b~~ (experimental, Phase 6g) → ~~Cataclysm: DDA 0.I-1~~ (experimental, Phase 6f) → ~~Infra Arcana 24.0.0~~ (Phase 6h) → ~~IVAN 0.60~~ (experimental, Phase 6i) → Umoria 5.7.15 → NLarn.
+~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.1~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.13b~~ (experimental, Phase 6g) → ~~Cataclysm: DDA 0.I-1~~ (experimental, Phase 6f) → ~~Infra Arcana 24.0.0~~ (Phase 6h) → ~~IVAN 0.60~~ (experimental, Phase 6i) → ~~Umoria 5.7.15~~ (experimental, Phase 6j) → NLarn.
 Dropped: Shattered Pixel Dungeon (December 2026). Its licence would allow a port, but its author asks people not to use generative AI for their own versions of it, and the ports here are written with it ([plan, §12.11](docs/plan/implementation-plan.md#1211-shattered-pixel-dungeon-dropped)).
 Watchlist: ToME (asset licensing), GearHead (noncommercial assets).

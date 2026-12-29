@@ -4,12 +4,14 @@ import { BROGUE_COMMANDS } from '../games/brogue-ce/adapter/input.ts';
 import { CDDA_COMMANDS } from '../games/cataclysm-dda/adapter/input.ts';
 import { NETHACK_COMMANDS } from '../games/nethack/adapter/input.ts';
 import { SIL_COMMANDS } from '../games/sil-q/adapter/input.ts';
+import { TABLE as UMORIA_COMMANDS } from '../games/umoria/adapter/input.ts';
 import * as angband from './angband-helpers.ts';
 import { backToMap, openCataclysm, playNow } from './cataclysm-dda-helpers.ts';
 import { gameContext, openBrogue, screenText, waitInGame } from './helpers.ts';
 import { contextOf, dockOf, playWithButtons, sendKeys, type Report, type Tester } from './late-game.ts';
 import { nethack } from './nethack-helpers.ts';
 import * as sil from './sil-q-helpers.ts';
+import * as umoria from './umoria-helpers.ts';
 
 /**
  * The buttons late in a game, where no short test game gets: each game's own
@@ -321,4 +323,69 @@ test.describe('Cataclysm', () => {
     await expect.poll(() => dockOf(page)).toContainEqual(expect.stringMatching(/^Run/));
     await play(page, tester);
   });
+});
+
+test.describe('Umoria', () => {
+  const tester = {
+    commands: commandsBut(
+      UMORIA_COMMANDS,
+      /quit|save|wizard|^(stay|no-pickup|up|down|name|version|licence|escape|enter|space|recall)$/,
+    ),
+    avoid: 'quit|write|give up',
+    // Everything cured.
+    care: { every: 30, keys: ['Escape', 'Escape', '^A'] },
+  };
+  const tapDock = (page: Page, name: RegExp) =>
+    page.getByRole('group', { name: 'Actions' }).getByRole('button', { name }).first().tap();
+
+  /** Company, until something stands beside the character. */
+  const meet = async (page: Page) => {
+    for (let i = 0; i < 12 && !(await dockOf(page)).some((name) => /^Attack/.test(name)); i++) {
+      await sendKeys(page, '^U');
+      await toMap(page, 'Escape');
+    }
+    expect(await dockOf(page)).toContainEqual(expect.stringMatching(/^Attack/));
+  };
+
+  const places = [
+    {
+      name: 'a mage at 2500 feet, where the Balrog is',
+      race: 'Half-Elf',
+      role: 'Mage',
+      // Phase Door, Word-of-Recall, Cure Critical Wounds, Healing, Haste Self, wands of Teleport Away
+      // and Fire Bolts, a staff of Teleportation, the other three books (src/data_treasure.cpp).
+      carries: [185, 220, 241, 242, 249, 285, 272, 298, 319, 320, 321],
+      depth: 50,
+      offered: [/^(Cast|Magic|Fire|Frost|Acid|Lightning|Stinking)/, /Phase Door|Teleport/],
+    },
+    {
+      name: 'a priest at 1500 feet',
+      race: 'Human',
+      role: 'Priest',
+      // Phase Door, Word-of-Recall, two of Cure Serious Wounds, a wand of Lightning Bolts, the other books.
+      carries: [185, 220, 240, 240, 270, 323, 324, 325],
+      depth: 30,
+      offered: [/^Pray/, /Phase Door|Teleport|Portal/],
+    },
+  ];
+  for (const { name, race, role, carries, depth, offered } of places)
+    test(name, async ({ page }) => {
+      await umoria.createByTaps(page, 'Late', { race, class: role, seed: 5 });
+      await umoria.carry(page, ...carries);
+      await umoria.wizard(page, { experience: 28, hp: 30_000, mana: 500 });
+      await tapDock(page, /^Light/);
+      await toMap(page, 'Escape');
+      const learns = async () => (await umoria.umoria(page))!.ask!.status!.is.includes('study');
+      for (let i = 0; i < 40 && (await learns()); i++) {
+        await sendKeys(page, 'G', 'a', 'Escape');
+        await toMap(page, 'Escape');
+      }
+      const { ask } = await umoria.wizard(page, { depth });
+      expect(ask!.scene!.books.flatMap(({ spells }) => spells).length).toBeGreaterThan(12);
+      await meet(page);
+      const dock = await dockOf(page);
+      for (const wanted of offered) expect(dock).toContainEqual(expect.stringMatching(wanted));
+      await page.screenshot({ path: test.info().outputPath('deep.png') });
+      await play(page, tester);
+    });
 });
