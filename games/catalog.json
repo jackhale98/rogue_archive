@@ -1080,16 +1080,46 @@
         "height": 675
       },
       "controlsSummary": [
-        { "keys": "Arrow keys · hjklyubn · numpad", "action": "Move or attack, eight directions" },
-        { "keys": ". · | · $", "action": "Wait a turn, wait longer, sleep" },
-        { "keys": "e · g · o · c · s · B", "action": "Examine, pick up, open, close, smash, butcher" },
-        { "keys": "; · V · m", "action": "Look around, items and creatures nearby, the map" },
-        { "keys": "i · w · W · T · E · a · R", "action": "Inventory, wield, wear, take off, eat, use, read" },
-        { "keys": "f · t · r · Tab", "action": "Fire, throw, reload, attack the nearest" },
-        { "keys": "& · * · (", "action": "Craft, build, take apart" },
-        { "keys": "@ · M · P", "action": "Character, missions, message log" },
-        { "keys": "Enter · Escape · ?", "action": "Every action in a menu, the main menu, the list of keys" },
-        { "keys": "S", "action": "Save and quit" },
+        {
+          "keys": "Arrow keys · hjklyubn · numpad",
+          "action": "Move or attack, eight directions"
+        },
+        {
+          "keys": ". · | · $",
+          "action": "Wait a turn, wait longer, sleep"
+        },
+        {
+          "keys": "e · g · o · c · s · B",
+          "action": "Examine, pick up, open, close, smash, butcher"
+        },
+        {
+          "keys": "; · V · m",
+          "action": "Look around, items and creatures nearby, the map"
+        },
+        {
+          "keys": "i · w · W · T · E · a · R",
+          "action": "Inventory, wield, wear, take off, eat, use, read"
+        },
+        {
+          "keys": "f · t · r · Tab",
+          "action": "Fire, throw, reload, attack the nearest"
+        },
+        {
+          "keys": "& · * · (",
+          "action": "Craft, build, take apart"
+        },
+        {
+          "keys": "@ · M · P",
+          "action": "Character, missions, message log"
+        },
+        {
+          "keys": "Enter · Escape · ?",
+          "action": "Every action in a menu, the main menu, the list of keys"
+        },
+        {
+          "keys": "S",
+          "action": "Save and quit"
+        },
         {
           "keys": "Phone",
           "action": "Tap a spot to walk there, long-press to look, drag and pinch the map; thumb pad; a dock that follows the game; menus, item lists and questions as dialogs"
@@ -1165,10 +1195,11 @@
       "title": "IVAN",
       "subtitle": "Iter Vehemens ad Necem",
       "description": "Every limb can be wounded or cut off, and every item is made of a real material. IVAN's Violent Road to Death is as brutal as its name, and darkly funny along the way.",
-      "status": "prototype",
+      "status": "experimental",
       "priority": 10,
       "effort": "high",
       "rationale": "Interesting traditional roguelike with a custom C++ engine.",
+      "firstReleased": 2001,
       "authors": "Timo Kiviluoto and Heikki Sairanen; continued by the Attnam community",
       "upstream": {
         "name": "IVAN",
@@ -1183,7 +1214,7 @@
       "interface": ["graphical"],
       "input": {
         "keyboard": true,
-        "mouse": false,
+        "mouse": true,
         "touch": true
       },
       "tags": ["Classic", "Detailed combat"],
@@ -1198,9 +1229,88 @@
       "offline": true,
       "adapter": "ivan",
       "runtimeManifest": "runtime/ivan/runtime-manifest.json",
-      "firstReleased": 2001,
+      "cover": {
+        "src": "covers/ivan.webp",
+        "alt": "A torch-lit wooden room in IVAN: the hero, on fire, stands among a skeleton, two goblins, a kobold and a giant spider, with severed limbs and blood on the floor.",
+        "width": 1200,
+        "height": 675
+      },
       "about": [
-        "Timo Kiviluoto wrote IVAN with Heikki Sairanen, with graphics by Tuukka Virtaperko. The first release, 0.301, came out in December 2001 and the original team stopped in 2004; members of the Attnam forum took it up again in 2015. The manual promises great magic, equipment of mysterious materials, the blessings of mighty gods and loyal allies, then warns that you will be poisoned, catch diseases, lose limbs and be turned into pitiful creatures, and that “at the end of the road, you are bound to perish in a most gruesome and painful way.”"
+        "Timo Kiviluoto wrote IVAN with Heikki Sairanen, with graphics by Tuukka Virtaperko. The first release, 0.301, came out in December 2001 and the original team stopped in 2004; members of the Attnam forum took it up again in 2015. The manual promises great magic, equipment of mysterious materials, the blessings of mighty gods and loyal allies, then warns that you will be poisoned, catch diseases, lose limbs and be turned into pitiful creatures, and that “at the end of the road, you are bound to perish in a most gruesome and painful way.”",
+        "This port compiles the 0.60 source to WebAssembly, with seven small patches that stop crashes. On a phone the map is the game's own picture, cut to size around the character, and its menus, lists, questions and pages are shown as dialogs; on a desktop it is the original screen. It runs entirely in your browser: no server and no account."
+      ],
+      "controlsSummary": [
+        {
+          "keys": "Arrow keys · numpad · Home, PgUp, End, PgDn",
+          "action": "Move or attack, eight directions"
+        },
+        {
+          "keys": "Click or tap a map square",
+          "action": "Beside you: step or attack. Farther away: walk there"
+        },
+        {
+          "keys": ". · h · g · u",
+          "action": "Wait a turn, rest or heal, go (a direction, a place, or x to explore), run"
+        },
+        {
+          "keys": "> · <",
+          "action": "Go down or enter an area, go up or leave to the world map"
+        },
+        {
+          "keys": "i · E · , · d · w · W · x",
+          "action": "Inventory, equipment, pick up, drop, wield in the right or left arm, swap weapons"
+        },
+        {
+          "keys": "e · D · r · a · z · t · k",
+          "action": "Eat, drink, read, apply, zap, throw, kick"
+        },
+        {
+          "keys": "C · p · O · I",
+          "action": "Chat, pray, offer to a god, give commands to your team"
+        },
+        {
+          "keys": "l · m · @ · M",
+          "action": "Look, notes on the map, weapon skills, messages"
+        },
+        {
+          "keys": "\\ · S · Q · ?",
+          "action": "Options, save and end the session, give up, the list of keys"
+        },
+        {
+          "keys": "Phone",
+          "action": "Thumb pad, and buttons for what is around you: attack, pick up, stairs, eat, pray. Lists, questions and texts open as large dialogs. Tap a square to walk there; pinch to zoom, drag to look around, long-press to read about a square; More lists every command"
+        }
+      ],
+      "knownLimitations": [
+        "No sound and no music: nobody states where most of the files are from.",
+        "Making a new level, saving and an earthquake can take a second or more.",
+        "Saved games can be exchanged with 64-bit desktop builds of 0.60, not with the original's Windows release, which is a 32-bit program.",
+        "On a phone, options that change nothing here (window size, scaling, 3D, sound) are left out of the list."
+      ],
+      "compatibility": [
+        {
+          "environment": "Chromium desktop (automated, Playwright)",
+          "result": "pass",
+          "notes": "A new game, walking, the inventory, save and leave, a page closed on a level and continued, export and import, an error in the engine and a full disk verified by end-to-end tests."
+        },
+        {
+          "environment": "Chromium with touch emulation (automated)",
+          "result": "partial",
+          "notes": "Creation, the map, walking, looking, the bag, every page of the menus, death and a new game by taps alone, a page closed in the background, and landscape verified by end-to-end tests; not a substitute for a real device."
+        },
+        {
+          "environment": "Firefox desktop",
+          "result": "untested"
+        },
+        {
+          "environment": "Safari (macOS / iOS)",
+          "result": "untested",
+          "notes": "Plays in WebKit for Linux (local run); no real phone yet."
+        },
+        {
+          "environment": "Chrome for Android",
+          "result": "untested"
+        }
       ]
     },
     {
@@ -1257,17 +1367,38 @@
           "keys": "Arrow keys · numpad · Shift/Ctrl with ← and →",
           "action": "Move or attack; Shift goes up and Ctrl goes down for the diagonals. Shift with the numpad runs"
         },
-        { "keys": "Click a map square", "action": "Beside you: step or attack. Farther away: look there" },
-        { "keys": ". · s · Tab", "action": "Wait a turn, wait five turns, attack what is in reach" },
-        { "keys": "f · r · t · z · w", "action": "Fire or aim, reload, throw, swap weapons, kick" },
-        { "keys": "i · g · a · d · x", "action": "Inventory, pick up, use, drop, cast a spell" },
-        { "keys": "e · b", "action": "Lantern on or off, medical bag" },
+        {
+          "keys": "Click a map square",
+          "action": "Beside you: step or attack. Farther away: look there"
+        },
+        {
+          "keys": ". · s · Tab",
+          "action": "Wait a turn, wait five turns, attack what is in reach"
+        },
+        {
+          "keys": "f · r · t · z · w",
+          "action": "Fire or aim, reload, throw, swap weapons, kick"
+        },
+        {
+          "keys": "i · g · a · d · x",
+          "action": "Inventory, pick up, use, drop, cast a spell"
+        },
+        {
+          "keys": "e · b",
+          "action": "Lantern on or off, medical bag"
+        },
         {
           "keys": "v · m · c · p · o",
           "action": "Look, map of the level, close a door, disarm, make a noise"
         },
-        { "keys": "@ · M · = · Escape", "action": "Character, message history, options, game menu" },
-        { "keys": "?", "action": "Tome of Wisdom, the game's manual, with every key" },
+        {
+          "keys": "@ · M · = · Escape",
+          "action": "Character, message history, options, game menu"
+        },
+        {
+          "keys": "?",
+          "action": "Tome of Wisdom, the game's manual, with every key"
+        },
         {
           "keys": "Phone",
           "action": "Thumb pad, and buttons for what is around you: attack, fire, reload, pick up, heal, the lantern. Lists, questions and texts open as large dialogs. Tap beside you to step, farther away to look; pinch to zoom, drag to look around, long-press to read about a square; More lists every command"

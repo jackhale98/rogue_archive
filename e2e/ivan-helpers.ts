@@ -78,7 +78,7 @@ export async function squareAt(page: Page, x: number, y: number): Promise<Point>
   return point;
 }
 
-const kindOf = (now: Ivan | null): string | null => now?.ask?.ask.kind ?? null;
+export const kindOf = (now: Ivan | null): string | null => now?.ask?.ask.kind ?? null;
 
 /** Waits until the game asks something of this kind: `command` is the player's turn. */
 export async function waitForAsk(page: Page, kind: string, timeout = 30_000): Promise<Ivan> {

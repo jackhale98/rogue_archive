@@ -6,6 +6,7 @@ import {
   command,
   createByTaps,
   ivan,
+  kindOf,
   openIvan,
   squareAt,
   throughTexts,
@@ -29,8 +30,9 @@ test('IVAN phone: creation, the map, walking, looking, the bag, by taps', async 
   const band = page.locator('.ivan-band');
   await expect(band).toContainText(/HP \d+\/\d+/);
   await expect(band).toContainText('New Attnam');
-  for (const name of [/^Explore/, /^Go/, /^Bag/, /^Look/, /^More/])
-    await expect(dockButton(page, name)).toBeVisible();
+  for (const name of [/^Go/, /^Bag/, /^Look/, /^More/]) await expect(dockButton(page, name)).toBeVisible();
+  // The first village is known: the game would find nothing to explore.
+  await expect(dockButton(page, /^Explore/)).toHaveCount(0);
   await expectNothingCut(page, 'the map');
 
   // Every square has a whole number of the screen's pixels for each of the game's.
@@ -90,15 +92,15 @@ test('IVAN phone: creation, the map, walking, looking, the bag, by taps', async 
   await expectNothingCut(page, 'an item');
   await page.screenshot({ path: test.info().outputPath('item.png') });
   await tapInSheet(page, /Drop item/);
-  now = await throughTexts(page);
+  await throughTexts(page);
   await expect(band).toContainText('Here: an encrypted scroll');
   await tapDock(page, /^Pick up/);
-  expect((await ivan(page))!.messages.join(' ')).toMatch(/picked up.*encrypted scroll/);
+  expect((await ivan(page))!.messages.join(' ')).toContain('An encrypted scroll picked up');
 
   // Walking on in one direction: the dock says what the game's key is for.
   await tapDock(page, /^Go/);
   await expect(band).toContainText('Where to?');
-  await expect(dockButton(page, /^Explore/)).toBeVisible();
+  await expect(dockButton(page, /^To a place/)).toBeVisible();
   await expectNothingCut(page, 'Go');
   await tapDock(page, /^Cancel/);
   expect((await ivan(page))!.context).toBe('map');
@@ -122,7 +124,7 @@ test('IVAN phone: every page of the menus is whole, and leads back', async ({ pa
   for (const [id, text] of [
     ['history', /You commence your journey/],
     ['options', /Autosave interval/],
-    ['help', /wait a turn/],
+    ['help', /Wait a turn/],
     ['pray', /To Whom|not know/],
     ['craft', /./],
     ['swap-menu', /./],
@@ -159,49 +161,45 @@ test('IVAN phone: every page of the menus is whole, and leads back', async ({ pa
 test('IVAN phone: from death to a new game', async ({ page }) => {
   await createByTaps(page, 'Jonas');
   // The colonists are many, and take it ill if one of them is hit.
-  const steps = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];
   const pad = page.getByRole('group', { name: 'Movement' });
-  const step = (to: string) =>
-    andWait(page, () =>
-      pad
-        .getByRole('button', {
-          name: new RegExp(
-            `^Move ${{ n: 'north', ne: 'north-east', e: 'east', se: 'south-east', s: 'south', sw: 'south-west', w: 'west', nw: 'north-west' }[to]!}$`,
-          ),
-        })
-        .tap(),
-    );
-  let hostile = false;
-  for (let i = 0; i < 60 && !hostile; i++) {
+  const steps = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+  const step = (to: string) => andWait(page, () => pad.getByRole('button', { name: `Move ${to} (` }).tap());
+  /** Past a dialog, or a message over the map. */
+  const on = async () => {
+    await page.waitForTimeout(250);
+    if (kindOf(await ivan(page)) === 'command') return;
+    const button = page.getByRole('button', { name: /^(Continue|No|Close|Cancel)\b/ }).last();
+    await andWait(page, () => button.tap());
+  };
+  const warned = async () => /hostile reaction/.test((await ivan(page))!.prompt ?? '');
+  for (let i = 0; i < 80 && !(await warned()); i++) {
     const now = (await ivan(page))!;
-    if (now.ask!.ask.kind === 'command' && now.ask!.scene!.near?.people?.some(({ team }) => !team))
+    if (kindOf(now) !== 'command') await on();
+    else if (now.ask!.scene!.near?.people?.some(({ team }) => !team))
       for (const to of steps) {
         await step(to);
-        if (!/hostile reaction/.test((await ivan(page))!.prompt ?? '')) continue;
-        // The game warns: the button that goes back leads.
-        await expect(gameSheet(page).getByRole('button', { name: /^No/ })).toBeVisible();
-        await expectNothingCut(page, 'the warning');
-        await page.waitForTimeout(250);
-        await tapInSheet(page, /^Yes/);
-        hostile = true;
-        break;
+        if (kindOf(await ivan(page)) !== 'command') break;
       }
-    else if (now.ask!.ask.kind === 'command') await tapDock(page, /^Explore/);
-    else await tapInSheet(page, /^(No|Close|Continue)/);
+    else {
+      // To the fields, where the banana growers go to and fro.
+      const [x, y] = now.ask!.view!.player;
+      const by = (from: number, to: number) => Math.max(-3, Math.min(3, to - from)) + ((i * 2) % 5) - 2;
+      const there = await squareAt(page, Math.max(0, x + by(x, 6)), y + by(y, 43));
+      await andWait(page, () => page.touchscreen.tap(there.x, there.y));
+    }
   }
-  expect(hostile).toBe(true);
-  const over = async () => /^Do you want to see/.test((await ivan(page))!.prompt ?? '');
+  // The game warns: the button that goes back is there, and leads.
+  expect(await warned()).toBe(true);
+  await expect(gameSheet(page).getByRole('button', { name: /^No\b/ })).toBeVisible();
+  await expectNothingCut(page, 'the warning');
+  await page.waitForTimeout(250);
+  await tapInSheet(page, /^Yes/);
+  const over = async () => /you died/.test((await ivan(page))!.prompt ?? '');
   let fought = false;
   for (let i = 0; i < 400 && !(await over()); i++) {
     const now = (await ivan(page))!;
-    if (now.ask!.ask.kind !== 'command') {
-      await page.waitForTimeout(250);
-      await andWait(page, () =>
-        page
-          .getByRole('button', { name: /^(Continue|No|Close|Cancel)/ })
-          .last()
-          .tap(),
-      );
+    if (kindOf(now) !== 'command') {
+      await on();
       continue;
     }
     const attack = dockButton(page, /^Attack/);

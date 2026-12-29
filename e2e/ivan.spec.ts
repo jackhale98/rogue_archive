@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  andWait,
   comeBack,
   command,
   intoTheVillage,
@@ -7,6 +8,7 @@ import {
   newGame,
   openIvan,
   press,
+  squareAt,
   untilKept,
   waitForAsk,
   walk,
@@ -124,7 +126,31 @@ test('IVAN: commands work as the touch controls send them', async ({ page }) => 
   await command(page, 'escape');
   // One command for the page, two keys for the game.
   await command(page, 'to-place');
-  expect((await waitForAsk(page, 'position')).ask!.ask.topic).toMatch(/location/);
+  const { ask } = await waitForAsk(page, 'position');
+  expect(ask!.ask.topic).toMatch(/location/);
+  // A click moves the cursor there ...
+  const [x, y] = ask!.view!.player;
+  const click = async (toX: number, toY: number) => {
+    const { x, y } = await squareAt(page, toX, toY);
+    return andWait(page, () => page.mouse.click(x, y));
+  };
+  expect((await click(x + 2, y + 1)).ask!.view!.cursor).toEqual([x + 2, y + 1]);
+  await command(page, 'escape');
+  // ... and on the map a step, where the way is free.
+  let at = [x, y];
+  for (const [dx, dy] of [
+    [1, 0],
+    [0, 1],
+    [0, -1],
+    [1, 1],
+    [1, -1],
+  ] as const) {
+    let now = await click(x + dx, y + dy);
+    if (now.ask!.ask.kind !== 'command') now = await command(page, 'escape');
+    at = [...now.ask!.view!.player];
+    if (String(at) === String([x + dx, y + dy])) break;
+  }
+  expect(at).not.toEqual([x, y]);
 });
 
 test('IVAN: the game in progress can be carried to another browser', async ({ page, browser, baseURL }) => {
@@ -145,6 +171,8 @@ test('IVAN: the game in progress can be carried to another browser', async ({ pa
   await dialog.locator('input[type=file]').setInputFiles(file);
   await dialog.getByRole('button', { name: /^(Replace and import|Import)$/ }).click();
   await expect(dialog.getByText(/Imported \d+ file/)).toBeVisible();
+  // The main menu has it at once.
+  await expect.poll(async () => (await ivan(other))!.saved.games).toBe(1);
   await other.reload();
   const after = await waitForAsk(other, 'command', 90_000);
   expect(after.ask!.status).toEqual(before.ask!.status);

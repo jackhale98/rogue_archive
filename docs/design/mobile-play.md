@@ -11,7 +11,7 @@ The screens players see most are the start of a game (title, character creation,
 - **The end of a game** leads with the way on: Continue through each screen, then **Back to title** (Sil-Q) or **New game** (Angband, HyperRogue). What the game printed after closing its screen (the scores Rogue and NetHack print as they exit, as on a terminal) is shown on the start screen under "game is over".
 - A dead character's savefile, which starts a new character from it, is labelled **New from *name* (dead)** (Angband's savefile menu says so; Sil-Q remembers the tombstone's name), not "Continue".
 - Full-screen text pages (Sil-Q's title, creation and tombstone; Angband's pages) are fitted by the part of the screen in use (`usedRect`), so their text is larger, and start below the shell's tools on an upright phone.
-- Every game has a way to give up by touch in its command list (More): Brogue *Abandon game*, DCSS *Quit*, Sil-Q *Kill character*, Rogue *Quit*, NetHack *Quit without saving*, Angband *Retire*, Infra Arcana *Quit* (its game menu, `Esc`, has it too); HyperRogue's *New game* is in Quest's fan.
+- Every game has a way to give up by touch in its command list (More): Brogue *Abandon game*, DCSS *Quit*, Sil-Q *Kill character*, Rogue *Quit*, NetHack *Quit without saving*, Angband *Retire*, Infra Arcana *Quit* (its game menu, `Esc`, has it too); IVAN *Give up this character*; HyperRogue's *New game* is in Quest's fan.
 
 The e2e specs (`e2e/*.mobile.spec.ts`) play each game's new game and its end by touch alone.
 
@@ -419,6 +419,44 @@ The map is drawn from the game's own drawing calls (`games/infra-arcana/adapter/
 | Minimap | Close; the band holds its legend |
 
 `games/infra-arcana/tests/conformance/key-coverage.ts` checks each command and key against `game_commands.cpp`.
+
+## IVAN
+
+The map is the game's own picture, cut to size around the character; everything else on the page comes from what the game asks and says, as data ([PORTING.md](../../games/ivan/PORTING.md)). IVAN asks almost everything with lists, so almost everything is a dialog.
+
+- **Layout on phones:** a status band with health and a bar, the place and the time of day; below it only what is wrong or about to matter: lost or badly hurt limbs with their health, the states the game's panel lists (Hungry, Burdened, Poisoned, On Fire …), and an enemy beside the character with how hurt it looks. Then the game's messages. A tap on the first line opens the character, a tap on the messages the log. The map has the rest of the screen and follows the character. A tile is 16 by 16 pixels and is only drawn at whole multiples of the screen's own pixels; pinching goes from one step to the next, dragging looks around.
+- **Taps on the map:** next to the character a step (which is also an attack, or opens a door); farther away the game's own walk there, which stops when something appears. While the game asks for a place, a tap moves its cursor and a second tap on the same square chooses it. A long press looks at the square.
+- **Dialogs:** the main menu, the name, every page to read, the bag, equipment and every "which item?" list, an item's page with what can be done with it, shops, crafting, prayers, offerings, chat, yes or no and one key out of some (with words instead of letters), numbers, the options, messages, skills, scores, and the character with every limb. The game's own warnings ("This might cause a hostile reaction") lead with the answer that goes back.
+- **Going on:** a page the browser closed is on the map again at the last turn, without a menu.
+- **When the game is busy** for longer than a moment after an answer (an earthquake), the dialog closes and shows the map.
+- With *Menus: as the game draws them* the game's own screens are shown instead, with their keys in the dock.
+
+| Context | Dock |
+|---|---|
+| Map, nobody hostile in view | What cannot wait leads: **Dip** what burns into water beside you, **Eat** when very hungry (else **Pray**), **Drop** when overloaded, **Pray** with a lost limb or when badly hurt. Then what is here: Down, Up, Pick up (Buy in a shop, with Sell), Pray and Offer on an altar, Drink at a fountain, Sit, Chat with who stands beside you, Open, Eat when hungry, Rest when hurt or tired, Drop when stressed. Stairs down, things to pick up and things to open lead; the others are choices and do not. Always: Explore while the game's own exploring would find a way (the first village is known from the start), after that Stairs down if the level has them; Go (fan: go on, to the stairs, to a place, run, commands to your team), Bag (fan: equipment, and eat, drink, read, use, zap, drop as far as the bag has any), Look (fan: character, notes on the map, search, log), More; the pad with Wait in the centre |
+| Map, an enemy in view | **Attack** beside you; else Zap and Throw as far as the bag has something for it; Swap when a second set of weapons is chosen; Kick; Drink. Go, with the stairs in its fan, as long as nobody is beside you |
+| The game said "You sense danger!" | **Attack** beside you, else Zap and Throw, and with them the ways out: what the bag has to get away with (by its command: "Escape: Read"), stairs, Pray, Run |
+| Badly hurt in a fight | The ways out first, then Attack, Drink, Zap, Throw |
+| World map | **Enter** on a place; Eat when hungry, Rest when hurt, Pray when badly hurt; Bag, Look, More |
+| A direction | The question in the band, the pad, its centre where the own square counts; the same direction again where the game offers it; Cancel |
+| Looking | The pad moves the cursor; Who, Things, Done |
+| A place | **Here**, Cancel |
+| Go (`g`) | The pad; Explore if there is anything left, Go on, Stairs down, Stairs up, To a place, Cancel |
+| "Press any key" | **Continue**, wide |
+
+**Why these lead.** Experienced players repeat a few rules, and the dock follows them:
+
+- *Leave early.* "Escape as soon as combat turns": with a scroll or wand of teleportation, by the stairs, or running; prayer to a god in a good mood is the last way out ([JoKe's guide to Elpuri](https://attnam.com/wiki/JoKe%27s_Guide_to_Elpuri), [SilverSliver's guide](https://attnam.com/wiki/SilverSliver's_Guide_to_Ivan)). "Badly hurt" is the game's own measure: a limb one cannot live without, or all of them together, below a third.
+- *Do not pray too often.* About three hours of the game between two prayers to the same god (both guides; [Gods](https://attnam.com/wiki/Gods)). Pray is only offered when a known god has not been asked for that long, and did not answer badly the last time. The page knows when the player prayed; the god's mood since then is the game's secret and is not used.
+- *Know what is too strong.* The game compares strengths itself and says "You sense danger!"; that, and no list of monsters, brings the ways out forward.
+- *Limbs.* Losing one is not the end: some gods give one back (JoKe's guide), so Pray leads when the character is out of a fight.
+- *Fire* is put out with water: the manual and SilverSliver's guide say to dip a burning thing.
+- *Load.* Burdened costs a quarter of the speed and stressed half (SilverSliver's guide): from stressed on Drop is offered, and it leads when overloaded.
+- *What the game keeps secret stays so.* Leprosy and parasites are cured by things a player has to find out about; the page shows the game's messages and does not name the illness.
+
+**How it was checked deeper in the game.** With upstream's wizard mode in a private build, a tester that uses only the buttons of the page (`e2e/late-game.ts`) played in Attnam, the castle of Aslona, the fourth level of the underwater tunnel, the fungal cave, the pyramid and the sixth level of the Gloomy Caves, more than 6,000 steps in all. What it got stuck on, a dialog that stayed open during the earthquake its prayer caused, is fixed. Shops, an altar and prayers were tried by hand. Not visited: the Gloomy Caves deeper down with Elpuri, the mausoleum, the catacombs, the fortress and the last quests.
+
+`games/ivan/tests/conformance/key-coverage.ts` checks each command against `command.cpp`.
 
 ## Cataclysm: DDA
 

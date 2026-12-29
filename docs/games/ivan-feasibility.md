@@ -1,14 +1,14 @@
 # IVAN — feasibility report
 
-Status: **go, with a prototype.** IVAN 0.60 builds from pinned source, natively and as WebAssembly, and can be played in Chromium and WebKit: a new game, walking, saving and quitting, a reload, and on with the same game. What it asks reaches the page as data. The phone interface is designed below and not built. It has not been on a real phone. Licences are reported in [`games/ivan/LICENSES.md`](../../games/ivan/LICENSES.md), how the port works in [`games/ivan/PORTING.md`](../../games/ivan/PORTING.md), how to build it in [`games/ivan/BUILDING.md`](../../games/ivan/BUILDING.md).
+Status: **port implemented** (catalog status `experimental`). IVAN 0.60 builds from pinned source, natively and as WebAssembly, and can be played from a new game to the end by keyboard and by touch. It has not been on a real phone. Licences are reported in [`games/ivan/LICENSES.md`](../../games/ivan/LICENSES.md), how the port works in [`games/ivan/PORTING.md`](../../games/ivan/PORTING.md), how to build it in [`games/ivan/BUILDING.md`](../../games/ivan/BUILDING.md), and how its phone interface behaves in [mobile-play.md](../design/mobile-play.md#ivan).
 
 ## The three release-readiness questions
 
 | Question | Answer | Evidence |
 |---|---|---|
-| Can it technically run in a browser? | **Yes.** Four small patches for crashes that are upstream's. | Native and WebAssembly give the same questions, messages and pictures in 25 scripted games, and the same questions and messages in eight games of 1500 random answers with 15 deaths. Saved games go both ways. |
+| Can it technically run in a browser? | **Yes.** Seven small patches for crashes that are upstream's. | Native and WebAssembly give the same questions, messages and pictures in 25 scripted games, and the same questions and messages in eight games of 1500 random answers with 15 deaths. Saved games go both ways. |
 | Can Rogue Archive legally redistribute everything it ships? | **Yes: code, scripts and graphics, without music and sounds.** | `LICENSING` puts "all files contained in this release" under the GPL, version 2 or later, and lists the exceptions. Nothing contradicts it for the graphics. For the sounds nobody lists origin and licence, and one file says "Copyright 2000, Sounddogs.com"; the music has no composer named. |
-| Can it deliver a polished experience? | **Yes on a desktop; on a phone likely, once the interface below is made.** | The port stands in front of 19 of the game's functions, and a test accounts for every place in the source where the game takes a key; so lists, texts and questions can become the site's own dialogs. A step takes about 35 ms, and the map is sharp at every zoom step. Memory in Safari is the open point: WebKit peaks at 760 to 790 MB. |
+| Can it deliver a polished experience? | **On a desktop, yes: it is the game's own screen. On phones, plausible but unverified on real devices.** | The port stands in front of 20 of the game's functions, and a test accounts for every place in the source where the game takes a key; so every list, text and question is a dialog of the site. A step takes about 35 ms, and the map is sharp at every zoom step. WebKit peaks at 806 to 840 MB; Cataclysm runs on an iPhone 15 Pro with about 1,100 MB in the same measurement. |
 
 ## Upstream
 
@@ -31,7 +31,7 @@ Status: **go, with a prototype.** IVAN 0.60 builds from pinned source, natively 
 
 **Waiting.** The game blocks in many places, deep in its calls. As in the Infra Arcana port, Emscripten's Asyncify suspends it in a Web Worker. JSPI, the browser's own way to do this, needs Safari 27; Cataclysm uses it because its module was too large for a phone with Asyncify ([decision 0004](../decisions/0004-worker-asyncify-single-thread.md)). IVAN's module is 4.6 MB with Asyncify and a step takes 28 to 38 ms, so there is no strong reason to leave older browsers out. No threads and no shared memory.
 
-**Saying what the game asks.** The linker's `--wrap` puts a function of the port in front of 19 of the game's: the one that takes a key, those that ask something, and a few that give messages or take settings. Each wait becomes one JSON object with the question, the new messages, the panel's numbers and where the map is in the picture. For example, shortened:
+**Saying what the game asks.** The linker's `--wrap` puts a function of the port in front of 20 of the game's: the one that takes a key, those that ask something, and a few that give messages, take settings or end a game. Each wait becomes one JSON object with the question, the new messages, the panel's numbers and where the map is in the picture. For example, shortened:
 
 ```json
 {"wait":25,"ask":{"kind":"direction","topic":"In what direction do you wish to kick? [press a direction key or 'k']","required":false,"self":false,"again":107,"last":255},
@@ -40,7 +40,7 @@ Status: **go, with a prototype.** IVAN 0.60 builds from pinned source, natively 
  "view":{"at":[16,32],"squares":[64,64],"camera":[0,0],"area":[55,55],"player":[5,36],"wilderness":false}}
 ```
 
-**Seen from running games:** `command`, `menu`, `list`, `yesno`, `keys`, `direction`, `position`, `text`, `number`, `range`, `page`, `help`, `any`, `key`, all messages and the panel. **Not seen yet:** `alert` (a warning about broken files), praying to gods, shops, and anything deeper than the first dungeon levels.
+**Seen from running games:** every kind of question the port knows (`alert`, a warning about files, in the engine tests), all messages and the panel, praying to gods, shops, and later places: Attnam and its cathedral, the castle of Aslona, the fungal cave, the pyramid, the sixth level of the Gloomy Caves. A last kind, for a key asked in a place the port has no name for, has never occurred.
 
 **Alternatives considered.** Emscripten's SDL 2 would show the desktop window as it is: 800×600 pixels with 8-pixel letters on a phone. Drawing the map from the game's objects instead of its picture would copy its light, fog and animation, which is where the other browser version changes the most files.
 
@@ -71,14 +71,14 @@ The game has a save of its own (`S`, which ends the session) and an autosave eve
 
 ## The interface on phones
 
-Not built; for stage 2. It follows Infra Arcana's and Cataclysm's ([mobile-play.md](../design/mobile-play.md)): the map is the page, a band says how the character is, the dock has what fits the moment, and everything that is a list or a text is a dialog of the site.
+This was the design. It was built as described, with the changes listed at the end of this section; what there is now, and why the dock leads with what it does, is in [mobile-play.md](../design/mobile-play.md#ivan). It follows Infra Arcana's and Cataclysm's: the map is the page, a band says how the character is, the dock has what fits the moment, and everything that is a list or a text is a dialog of the site.
 
 ### The map
 
-- **The game's own picture, cut to size.** The game believes its window is 1152×1200 pixels, 64×64 squares. That holds the whole first village (55×55) and most levels, so the page can follow the character smoothly and be dragged without asking the engine. Larger levels scroll in the game itself. This works in the prototype.
+- **The game's own picture, cut to size.** The game believes its window is 1152×1200 pixels, 64×64 squares. That holds the whole first village (55×55) and most levels, so the page can follow the character smoothly and be dragged without asking the engine. Larger levels scroll in the game itself. 
 - **Sharp at every step.** A tile is 16×16 pixels. It is drawn at a whole number of the screen's own pixels; pinching goes from one step to the next. On an iPhone 15 Pro (3 pixels per point) the steps are 2 to 6, a square of 11, 16, 21, 27 or 32 points. The start is 5: 14 squares across upright.
 - **Drag** to look around; the next move returns to the character. The cursor is followed while looking or aiming.
-- **Taps:** beside the character a step (an attack, a door, as walking there does); farther away the game's own walk to that place, which stops when something appears. While a place is asked, a tap moves the cursor and a second tap on it chooses. A long press looks at the square. The first two work in the prototype.
+- **Taps:** beside the character a step (an attack, a door, as walking there does); farther away the game's own walk to that place, which stops when something appears. While a place is asked, a tap moves the cursor and a second tap on it chooses. A long press looks at the square.
 
 ### Upright and sideways
 
@@ -106,8 +106,6 @@ A tap on the first line opens the character: all limbs, attributes with what the
 | "Press any key" | **Continue**, wide, with what happened above it |
 | Any other wait | **Escape**, **Enter**, **Type**; a message in the log, so that it is noticed |
 
-"What is here" and "an enemy in view" are not in the JSON yet; both can be read where the panel is.
-
 ### Dialogs
 
 | The game's screen | Becomes |
@@ -127,28 +125,38 @@ Two things need care. Questions with several keys have no names for them, only t
 
 The shell already asks "Continue?" after that. The adapter then goes through the game's own menu to the newest kept game by itself, instead of showing the main menu and a list of file names. Export and import stay as they are now: upstream's files, importing only from the main menu.
 
-### Decisions to confirm
+### What came out differently
+
+- **More of the moment is in the data** than "what is here" and "an enemy in view": fire, hunger, load, lost limbs, gods and when they were last asked, ways to get away, what the bag has something for, whether anything is left to explore. The dock is made from these.
+- **Nothing left to explore** is a rule of its own: the first village is known from the start, and the game's exploring finds nothing there. The dock then offers the way to the stairs, if there are any.
+- **A question that keeps the game busy** (a prayer, an earthquake) closes its dialog so that the map can be seen.
+- **The character** is a page put together from the panel, with all limbs, attributes and what is wrong.
+
+### Decisions
 
 1. **Graphics under the game's licence**, by the reasoning accepted for Infra Arcana's tiles; **no music and sounds**.
 2. **Keeping the game with its own autosave**, not with a copy of memory.
 3. **Going on directly** after the browser closed the page, instead of through the game's list.
-4. **Taking the three crash fixes** #695 to #697 from upstream's `master` as documented patches, until there is a release with them.
-5. **Options that do nothing here** are hidden.
-6. **IVAN before Shattered Pixel Dungeon**, against the order in the roadmap, as asked for.
+4. **The three crash fixes** #695 to #697 are taken from upstream's `master` as documented patches, until there is a release with them.
+5. **Options that do nothing here** are hidden on phones.
+6. **The item page follows the commands on the world map** (patch 0002), the one patch that takes something away.
+7. **The large window stays** (1152×1200): the game's own 800×600 needs 50 to 70 MB less, and leaves black strips on an upright page and a map that jumps.
+8. **IVAN before Shattered Pixel Dungeon**, against the order in the roadmap, as asked for.
 
 ## Verification
 
-- `pnpm test:engine:ivan`: what is above under "Can it technically run", saves in both directions, a game that was only kept, and that keeping changes nothing.
-- `e2e/ivan.spec.ts` and `e2e/ivan.mobile.spec.ts`: a new game, walking, the inventory, save and leave, reload, and on at the same turn and place; a page closed in the middle of a level, and on from what was kept; an error in the engine is told and the kept game is there; on a phone, whole pixels, buttons and a tap to walk. They pass in Chromium, and in WebKit with a configuration that is not part of the repository.
+- `pnpm test:engine:ivan`: what is above under "Can it technically run", known questions, key coverage, upstream drift, saves in both directions, a game that was only kept, and that keeping changes nothing.
+- `e2e/ivan.spec.ts` and `e2e/ivan.mobile.spec.ts` ([PORTING.md](../../games/ivan/PORTING.md#tests) lists what they do), and IVAN's part of the tests for landscape and for leaving.
+- In a private build with upstream's wizard mode, a tester that uses only the buttons of the page, in the places named above.
 - Longer games played by chance, once and not part of the test: 36 of 2500 answers each. 35 were the same natively and in WebAssembly; one (seed 34) found the fourth crash, which was patched after that run. The test now plays the three games that crashed.
 - Sizes and memory: [`games/ivan/BUILDING.md`](../../games/ivan/BUILDING.md).
 
-**Not tested:** any real phone; Firefox; the later dungeons and long games; bones; exchanging saves with upstream's own downloads; turning the phone during a game.
+**Not tested:** any real phone; Firefox; the last quests and long games played by a person; bones; exchanging saves with upstream's own downloads; the three patches taken from upstream, beyond building and playing with them.
 
 ## Risks
 
-- **Memory in Safari.** WebKit for Linux peaks at 760 to 790 MB, Infra Arcana at 611 MB. If an iPhone closes the page, the game's own window size (800×600) took 50 to 70 MB less, and the levels then scroll in the engine. To be measured on the owner's phone before the interface is finished.
+- **Memory in Safari.** WebKit for Linux peaks at 806 to 840 MB. Cataclysm needs more and runs on an iPhone 15 Pro; older phones may close the page. The game's own window size would take 50 to 70 MB less (Decisions, 7).
 - **The depth of calls in Safari.** Digging tunnels calls itself once for each square. The first dungeon level needs between 120 and 180 KB of stack in Node; the largest levels have six times as many squares. How much Safari gives a worker on an iPhone is not known here. If it is not enough, making a level fails, with a message.
-- **Crashes in upstream's game.** Four were found in the first levels and patched, two of them only by longer games played by chance. There will be more further down. What happens then is tested: a message, and the game as it was kept, usually at the last turn.
+- **Crashes in upstream's game.** Four were found in the first levels and patched, two of them only by longer games played by chance; three more were fixed upstream after the release. There will be more further down. What happens then is tested: a message, and the game as it was kept, usually at the last turn.
 - **Long games** grow the saves, which are written at every pause. The largest seen was 0.5 MB.
 - **Upstream's save format** has a number that a new version can raise; the option to import older games then has to be tried first.

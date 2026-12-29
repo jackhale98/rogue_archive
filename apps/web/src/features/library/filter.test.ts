@@ -19,6 +19,7 @@ describe('librarySections', () => {
       'dcss',
       'hyperrogue',
       'infra-arcana',
+      'ivan',
       'nethack',
       'rogue',
       'sil-q',
@@ -41,7 +42,7 @@ describe('librarySections', () => {
 
   it('filters by interface style and touch support', () => {
     const graphical = librarySections(catalog.games, { ...EMPTY_FILTERS, interfaceStyle: 'graphical' });
-    expect(graphical.playable.map((g) => g.id)).toEqual(['drl', 'hyperrogue']);
+    expect(graphical.playable.map((g) => g.id)).toEqual(['drl', 'hyperrogue', 'ivan']);
     expect(graphical.roadmap.every((g) => g.interface.includes('graphical'))).toBe(true);
     const touch = librarySections(catalog.games, { ...EMPTY_FILTERS, touchOnly: true });
     expect(touch.playable.map((g) => g.id)).toEqual([
@@ -52,6 +53,7 @@ describe('librarySections', () => {
       'dcss',
       'hyperrogue',
       'infra-arcana',
+      'ivan',
       'nethack',
       'rogue',
       'sil-q',
@@ -72,6 +74,7 @@ describe('library order', () => {
       'dcss',
       'hyperrogue',
       'infra-arcana',
+      'ivan',
       'nethack',
       'rogue',
       'sil-q',

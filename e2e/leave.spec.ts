@@ -8,6 +8,7 @@ import {
   newCharacter as newInfraArcana,
   openInfraArcana,
 } from './infra-arcana-helpers.ts';
+import { intoTheVillage, ivan, newGame as newIvan, openIvan, walk as walkIvan } from './ivan-helpers.ts';
 import { startRogue } from './rogue-helpers.ts';
 import { newCharacter as newAngband, openAngband, screenText as angbandScreen } from './angband-helpers.ts';
 import { openSil, screenText as silScreen, silContext, waitForContext as waitSil } from './sil-q-helpers.ts';
@@ -140,4 +141,23 @@ test('Save and leave (Infra Arcana): the level goes on where it was left', async
   await expect.poll(async () => (await infraArcana(page))?.ask?.screen).toBe('main');
   await page.getByRole('link', { name: 'Back to library' }).click();
   await expect(page).toHaveURL(/#\/games\/infra-arcana$/);
+});
+
+test('Leaving IVAN: the game is kept as it is and goes on', async ({ page }) => {
+  await openIvan(page);
+  await newIvan(page, 'Leaver');
+  await intoTheVillage(page);
+  const before = (await walkIvan(page)).ask!;
+  // At once, before the game has kept the step by itself.
+  const dialog = await leaveDialog(page);
+  await expect(dialog).toContainText('Your game is kept as it is');
+  await dialog.getByRole('button', { name: 'Leave', exact: true }).click();
+  await expect(page).toHaveURL(/#\/games\/ivan$/, { timeout: 30_000 });
+  // (The game that was left has stopped: the next one does not wait for it.)
+  const left = Date.now();
+  await openIvan(page, 'command');
+  expect(Date.now() - left).toBeLessThan(12_000);
+  const after = (await ivan(page))!.ask!;
+  expect(after.status).toEqual(before.status);
+  expect(after.view!.player).toEqual(before.view!.player);
 });
