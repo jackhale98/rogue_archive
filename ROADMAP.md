@@ -298,6 +298,23 @@ Brought forward at the owner's request.
 - [ ] Android Chrome, Firefox and desktop Safari
 - [ ] Saves exchanged with upstream's own downloads
 
+## Phase 6k — NLarn 0.8.1 🟡 experimental
+
+- [x] Feasibility report: docs/games/nlarn-feasibility.md
+- [x] License/provenance report (GPL-3.0-or-later, with GLib under the LGPL): everything compared with the original Larn, whose terms allow no profit; 24 levels, 34 rumours, the introduction and about 150 texts left out and written anew
+- [x] Pinned, reproducible build with the port's own terminal and the real GLib (`pnpm build:nlarn`), in a worker with Asyncify; seven patches for crashes and endless running
+- [x] What the game asks as data: lists, menus, questions, targets and places, texts, numbers, messages, spells; the character, the time left and what is around, as the player sees it
+- [x] Saves: a file for each character in the game's own format; the game in progress kept when the player pauses and gone on with at once; the game's settings, the hall of fame and memorials; export/import; permadeath as in the original
+- [x] Phone layout: the map around the character, tap to step and to travel, a status band with the time left, a dock for each moment, dialogs for every list, question, shop and building, landscape; the original screen on a desktop
+- [x] Engine conformance (`pnpm test:engine:nlarn`): known questions, key coverage, upstream drift, the port's levels in the game, native vs WebAssembly (scripts, and games played by chance), saves in both directions, keeping changes nothing, three games won
+- [x] e2e: desktop (a new game, walking, save and quit, a closed page, the mouse, a shop, the settings, another browser, full storage, an error in the engine) and phone (creation, the town, every building, every page, a fight to the death and a new game by taps, a hidden page, menus as the game draws them)
+- [x] Late places with the game's own wizard mode and only the page's buttons (`e2e/late-game.mobile.spec.ts`)
+- [x] CI build, deploy, weekly canary (latest release and `master`); a cover
+- [ ] Played on a physical phone, a long game above all; `playable` after that
+- [ ] Android Chrome, Firefox and desktop Safari
+- [ ] Saves exchanged with upstream's own downloads
+- [ ] Translations: upstream's belong to the texts that were left out
+
 ## Phase 5 — First public release
 
 - [ ] Pages deployment verified at the real URL
@@ -306,6 +323,7 @@ Brought forward at the owner's request.
 
 ## Phase 6 — Catalog expansion (after DCSS)
 
-~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.1~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.12c~~ (experimental, Phase 6g) → ~~Cataclysm: DDA 0.I-1~~ (experimental, Phase 6f) → ~~Infra Arcana 24.0.0~~ (Phase 6h) → ~~IVAN 0.60~~ (experimental, Phase 6i) → ~~Umoria 5.7.15~~ (experimental, Phase 6j) → NLarn.
+~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.1~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.12c~~ (experimental, Phase 6g) → ~~Cataclysm: DDA 0.I-1~~ (experimental, Phase 6f) → ~~Infra Arcana 24.0.0~~ (Phase 6h) → ~~IVAN 0.60~~ (experimental, Phase 6i) → ~~Umoria 5.7.15~~ (experimental, Phase 6j) → ~~NLarn 0.8.1~~ (experimental, Phase 6k).
+Nothing else is planned at the moment; candidates that were looked at are in the [plan, §12.14](docs/plan/implementation-plan.md#1214-umoria-and-nlarn).
 Dropped: Shattered Pixel Dungeon (December 2026). Its licence would allow a port, but its author asks people not to use generative AI for their own versions of it, and the ports here are written with it ([plan, §12.11](docs/plan/implementation-plan.md#1211-shattered-pixel-dungeon-dropped)).
 Watchlist: ToME (asset licensing), GearHead (noncommercial assets).
