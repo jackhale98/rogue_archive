@@ -187,8 +187,11 @@ test('Infra Arcana phone: spells, their descriptions, and casting', async ({ pag
   await expect(gameSheet(page)).toContainText('A bolt of siphoned energy');
   await expectNothingCut(page, 'a spell');
   await tapInSheet(page, /^Cast/);
-  await waitForGameScreen(page, 'map');
   await expect.poll(() => messages(page)).toContain('I cast Darkbolt');
+  // Now and then the game waits after its message (a creature came into view, a spell that hit nothing).
+  await expect.poll(() => gameScreen(page)).toMatch(/^map/);
+  if ((await gameScreen(page)) === 'map: more') await dockButton(page, /^Continue/).tap();
+  await waitForGameScreen(page, 'map');
 });
 
 test('Infra Arcana phone: from death to a new game', async ({ page }) => {
