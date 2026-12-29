@@ -29,6 +29,8 @@ export type FromWorker =
   | { type: 'frame'; width: number; height: number; rects: Int32Array; pixels: Uint8Array }
   /** The game waits (ask.ts), and what it wrote before is stored. */
   | { type: 'ask'; json: string }
+  /** The game as it was at this wait is stored. */
+  | { type: 'kept'; wait: number }
   | { type: 'stored'; at: number }
   /** Storing does not work, or does again (null). */
   | { type: 'storage'; problem: string | null }

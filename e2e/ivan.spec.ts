@@ -71,12 +71,11 @@ test('IVAN: a page closed in the middle of a level loses nothing after a pause',
   await newGame(page, 'Ben');
   let now = await press(page, '>');
   for (let i = 0; i < 8 && now.context !== 'command'; i++) now = await press(page, 'Space');
-  const before = Date.now();
   now = await walk(page);
   const { player } = now.ask!.view!;
   const { turn } = now.ask!.status!;
   // Nobody saves: the game is kept by itself.
-  await expect.poll(async () => (await ivan(page))!.storedAt).toBeGreaterThan(before);
+  await expect.poll(async () => (await ivan(page))!.kept).toBe(now.ask!.wait);
 
   const next = await comeBack(context, page);
   await next.locator('canvas').first().focus();
@@ -96,4 +95,26 @@ test('IVAN: commands work as the touch controls send them', async ({ page }) => 
   expect((await command(page, 'equipment')).ask!.ask.kind).toBe('list');
   expect((await command(page, 'escape')).context).toBe('command');
   expect((await command(page, 'kick')).ask!.ask.kind).toMatch(/direction|command/);
+});
+
+test('IVAN: an error in the engine is told, and is not the end of the game', async ({ page, context }) => {
+  await openIvan(page);
+  await newGame(page, 'Dora');
+  await expect.poll(async () => (await ivan(page))!.kept).toBeGreaterThan(0);
+  // The next time the engine asks for the time, it gets an error in the middle of what it does.
+  const worker = page.workers().at(-1)!;
+  await worker.evaluate(() => {
+    performance.now = () => {
+      throw new WebAssembly.RuntimeError('unreachable');
+    };
+  });
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByText('Something went wrong')).toBeVisible();
+  await expect(page.getByText(/Continue Game has the game/)).toBeVisible();
+
+  const next = await comeBack(context, page);
+  await next.locator('canvas').first().focus();
+  await next.keyboard.press('ArrowDown');
+  await next.keyboard.press('Enter');
+  expect((await waitForAsk(next, 'list')).ask!.ask.entries![0]!.text).toMatch(/Dora_.*AutoSave/);
 });

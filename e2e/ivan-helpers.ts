@@ -7,6 +7,7 @@ export interface Ivan {
   inGame: boolean;
   messages: string[];
   storedAt: number;
+  kept: number;
   problem: string | null;
   ask: {
     wait: number;
@@ -52,8 +53,8 @@ export function ivan(page: Page): Promise<Ivan | null> {
   return page.evaluate(() => {
     const debug = (window as unknown as DebugWindow).__rogueArchive?.adapter.debug;
     if (!debug) return null;
-    const { context, waits, inGame, messages, storedAt, problem, ask } = debug;
-    return { context, waits, inGame, messages, storedAt, problem, ask };
+    const { context, waits, inGame, messages, storedAt, kept, problem, ask } = debug;
+    return { context, waits, inGame, messages, storedAt, kept, problem, ask };
   });
 }
 

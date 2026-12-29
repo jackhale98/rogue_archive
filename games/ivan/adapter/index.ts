@@ -70,6 +70,8 @@ export interface IvanDebugState {
   messages: string[];
   /** When the game's files were last stored, and why they are not. */
   storedAt: number;
+  /** The last wait whose game is stored: once it is that of `ask`, nothing can be lost. */
+  kept: number;
   problem: string | null;
   /** A square of the level on the page, if it is shown. */
   squareToClient(x: number, y: number): { x: number; y: number } | null;
@@ -110,6 +112,7 @@ class IvanAdapter implements GameAdapter {
     inGame: false,
     messages: [],
     storedAt: 0,
+    kept: 0,
     problem: null,
     squareToClient: (x, y) => this.#screen?.squareToClient(x, y) ?? null,
   };
@@ -284,6 +287,9 @@ class IvanAdapter implements GameAdapter {
       case 'stored':
         this.debug.storedAt = message.at;
         host.emit({ type: 'save-state', state: { state: 'saved', at: message.at } });
+        break;
+      case 'kept':
+        this.debug.kept = message.wait;
         break;
       case 'storage':
         this.debug.problem = message.problem;

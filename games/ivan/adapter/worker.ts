@@ -48,6 +48,8 @@ let engine: Engine | null = null;
 let files: UserFiles | null = null;
 let store: Store | null = null;
 let running = false;
+/** An error stopped the engine. */
+let broken = false;
 let visible = true;
 let windowSize = [0, 0];
 
@@ -66,6 +68,8 @@ let ahead = false;
 let unsaid: string | null = null;
 /** which this waits for. */
 let saying: Promise<void> = Promise.resolve();
+/** The number of its wait. */
+let asked = 0;
 /** It waits for a command, in a game: it can be kept. */
 let atCommand = false;
 let inGame = false;
@@ -128,7 +132,8 @@ function proceed(): void {
 
 /** The game waits on something new. */
 async function say(json: string): Promise<void> {
-  const { ask, status } = JSON.parse(json) as { ask: { kind: string }; status: unknown };
+  const { wait, ask, status } = JSON.parse(json) as { wait: number; ask: { kind: string }; status: unknown };
+  asked = wait;
   inGame = status !== null;
   atCommand = inGame && ask.kind === 'command';
   if (!inGame) unkeptSince = 0;
@@ -165,8 +170,10 @@ async function keep(): Promise<void> {
   clearTimeout(keepTimer);
   await saying;
   // The engine has done it, and waits again, when this returns.
+  const wait = atCommand ? asked : 0;
   if (atCommand && unkeptSince) push([[EVENT.keep, 0, 0]]);
   if (files) await commit(files.changes());
+  if (wait) post({ type: 'kept', wait });
 }
 
 let storing: Promise<void> = Promise.resolve();
@@ -282,8 +289,10 @@ function start(width: number, height: number): void {
   }
 }
 
-/** The player quit from the main menu. */
+/** The player quit from the main menu; or an error did, which is told only after this. */
 async function ended(): Promise<void> {
+  await Promise.resolve();
+  if (broken) return;
   running = false;
   if (files) await commit(files.changes()).catch(() => {});
   post({ type: 'exit' });
@@ -292,6 +301,7 @@ async function ended(): Promise<void> {
 function failed(error: unknown): void {
   // How Emscripten leaves main().
   if ((error as { name?: string } | null)?.name === 'ExitStatus') return;
+  broken = true;
   running = false;
   resume = null;
   files = null;
