@@ -51,6 +51,26 @@ test('game detail shows provenance, controls and limitations', async ({ page }) 
   await expect(page.getByText(/MB download/)).toBeVisible();
 });
 
+/** In the page: the games its store holds as played. */
+async function playedBefore(): Promise<string[]> {
+  const result = <T>(request: IDBRequest<T>) =>
+    new Promise<T>((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  // Opening it before the site did would create it empty.
+  if (!(await indexedDB.databases()).some(({ name }) => name === 'rogue-archive')) return [];
+  const db = await result(indexedDB.open('rogue-archive'));
+  try {
+    if (!db.objectStoreNames.contains('recent-games')) return [];
+    return (await result(db.transaction('recent-games').objectStore('recent-games').getAllKeys())).map(
+      String,
+    );
+  } finally {
+    db.close();
+  }
+}
+
 test('a notice about a game is on its card, its page and where it is continued', async ({ page }) => {
   const catalog = JSON.parse(readFileSync(new URL('../games/catalog.json', import.meta.url), 'utf8')) as {
     games: { id: string; title: string; notice?: string }[];
@@ -63,7 +83,8 @@ test('a notice about a game is on its card, its page and where it is continued',
     await expect(page.getByText(notice!)).toBeVisible();
     // Opening it puts it under "Continue playing".
     await page.goto(`#/play/${id}`);
-    await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible({ timeout: 120_000 });
+    // Once that is stored, a moment after the game starts: the menu button is there while it still loads.
+    await expect.poll(() => page.evaluate(playedBefore), { timeout: 120_000 }).toContain(id);
     await page.goto('about:blank');
     await page.goto('');
     const resume = page.locator('.resume-list li', { hasText: title });
