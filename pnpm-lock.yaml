@@ -98,6 +98,9 @@ importers:
       '@rogue-archive/game-storage':
         specifier: workspace:*
         version: link:../../packages/game-storage
+      '@rogue-archive/game-umoria':
+        specifier: workspace:*
+        version: link:../../games/umoria
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -213,6 +216,18 @@ importers:
       '@rogue-archive/game-api':
         specifier: workspace:*
         version: link:../../packages/game-api
+      '@rogue-archive/term-view':
+        specifier: workspace:*
+        version: link:../../packages/term-view
+
+  games/umoria:
+    dependencies:
+      '@rogue-archive/game-api':
+        specifier: workspace:*
+        version: link:../../packages/game-api
+      '@rogue-archive/start-screen':
+        specifier: workspace:*
+        version: link:../../packages/start-screen
       '@rogue-archive/term-view':
         specifier: workspace:*
         version: link:../../packages/term-view

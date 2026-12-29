@@ -21,7 +21,7 @@
   },
   "src/ui_inventory.cpp": {
     "sha256": "8ccecb65117158ff22f65f4e1d24975a5e359214cb377ab07ee2a611769a8001",
-    "review": "the lists of the pack and the questions about them (port/ask.cpp, adapter/plans.ts)"
+    "review": "the lists of the pack and the questions about them (port/ask.cpp, adapter/items.ts)"
   },
   "src/dungeon.cpp": {
     "sha256": "72ae2513ce72652e99e94541a2dc5d57726ab9a6bda5e2f342c94de77ef02ada",
