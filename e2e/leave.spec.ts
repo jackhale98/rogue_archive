@@ -9,6 +9,7 @@ import {
   openInfraArcana,
 } from './infra-arcana-helpers.ts';
 import { intoTheVillage, ivan, newGame as newIvan, openIvan, walk as walkIvan } from './ivan-helpers.ts';
+import { newGame as newNLarn, nlarn, openNLarn, walk as walkNLarn } from './nlarn-helpers.ts';
 import { newGame as newUmoria, openUmoria, umoria, walk as walkUmoria } from './umoria-helpers.ts';
 import { startRogue } from './rogue-helpers.ts';
 import { newCharacter as newAngband, openAngband, screenText as angbandScreen } from './angband-helpers.ts';
@@ -188,4 +189,27 @@ test('Leaving Umoria: the game is kept as it is and goes on', async ({ page }) =
   await expect.poll(async () => (await umoria(page))?.context).toBe('start');
   await page.getByRole('link', { name: 'Back to library' }).click();
   await expect(page).toHaveURL(/#\/games\/umoria$/);
+});
+
+test('Leaving NLarn: the game is kept as it is and goes on', async ({ page }) => {
+  await openNLarn(page);
+  await newNLarn(page, 'Leaver');
+  const before = (await walkNLarn(page)).ask!;
+  // At once, before the game has kept the step by itself.
+  const dialog = await leaveDialog(page);
+  await expect(dialog).toContainText('Your game is kept as it is');
+  await dialog.getByRole('button', { name: 'Leave', exact: true }).click();
+  await expect(page).toHaveURL(/#\/games\/nlarn$/, { timeout: 30_000 });
+  // Whoever left may want another character: the start screen has them all.
+  await openNLarn(page);
+  await page.getByRole('button', { name: /^Continue Leaver/ }).click();
+  await expect.poll(async () => (await nlarn(page))?.context).toBe('map');
+  const after = (await nlarn(page))!.ask!;
+  expect(after.scene!.at).toEqual(before.scene!.at);
+  expect(after.status).toEqual(before.status);
+  // With nothing in progress there is nothing to ask.
+  await page.keyboard.press('Control+s');
+  await expect.poll(async () => (await nlarn(page))?.context).toBe('start');
+  await page.getByRole('link', { name: 'Back to library' }).click();
+  await expect(page).toHaveURL(/#\/games\/nlarn$/);
 });

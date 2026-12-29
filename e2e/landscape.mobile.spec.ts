@@ -8,6 +8,7 @@ import { openHyperRogue } from './hyperrogue-helpers.ts';
 import { createByTaps as createInfraArcanaByTaps } from './infra-arcana-helpers.ts';
 import { createByTaps as createIvanByTaps } from './ivan-helpers.ts';
 import { startNetHack, toMap, waitForContext as netHackWait } from './nethack-helpers.ts';
+import { createByTaps as createNLarnByTaps } from './nlarn-helpers.ts';
 import { startRogue } from './rogue-helpers.ts';
 import { gameSheet, tapInSheet } from './sheet-helpers.ts';
 import { createByTaps as createSilByTaps, openSil } from './sil-q-helpers.ts';
@@ -60,6 +61,9 @@ const toGame: Record<string, (page: Page) => Promise<void>> = {
   },
   umoria: async (page) => {
     await createUmoriaByTaps(page, 'Thumbs');
+  },
+  nlarn: async (page) => {
+    await createNLarnByTaps(page, 'Thumbs');
   },
 };
 
