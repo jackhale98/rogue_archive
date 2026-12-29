@@ -37,7 +37,7 @@ Needed: `git`, `python3`, `node` ≥ 22. The engine tests also need a host Clang
 
 | | Library | Start screen | Most while playing | From a key to the next question |
 |---|---|---|---|---|
-| Chromium | 139 MB | 185 MB | 238 MB | 4 ms (95 of 100 within 10 ms) |
+| Chromium | 139–143 MB | 185–189 MB | 238–250 MB | 4 ms (95 of 100 within 10 ms) |
 | WebKit | 393–398 MB | 465–468 MB | 611–632 MB | 7–8 ms (95 of 100 within 15 ms) |
 
 WebKit's numbers are those of its Linux build. A phone was not measured.

@@ -1,6 +1,6 @@
 # NLarn — feasibility report
 
-Status: **port implemented** (catalog status: see `games/catalog.json`). NLarn 0.8.1 builds from pinned source, natively and as WebAssembly, and can be played from a new character to the cure by keyboard and by touch. It has not been on a real phone. Licences are reported in [`games/nlarn/LICENSES.md`](../../games/nlarn/LICENSES.md), how the port works in [`games/nlarn/PORTING.md`](../../games/nlarn/PORTING.md), how to build it in [`games/nlarn/BUILDING.md`](../../games/nlarn/BUILDING.md), and how its phone interface behaves in [mobile-play.md](../design/mobile-play.md#nlarn).
+Status: **port implemented** (catalog status: see `games/catalog.json`). NLarn 0.8.1 builds from pinned source, natively and as WebAssembly, and can be played by keyboard and by touch; the engine tests win three games. It has not been on a real phone, and nobody has played it to the end by hand. Licences are reported in [`games/nlarn/LICENSES.md`](../../games/nlarn/LICENSES.md), how the port works in [`games/nlarn/PORTING.md`](../../games/nlarn/PORTING.md), how to build it in [`games/nlarn/BUILDING.md`](../../games/nlarn/BUILDING.md), and how its phone interface behaves in [mobile-play.md](../design/mobile-play.md#nlarn).
 
 ## The three release-readiness questions
 
