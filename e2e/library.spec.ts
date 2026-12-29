@@ -27,7 +27,7 @@ test('cards play directly; the watchlist folds away', async ({ page }) => {
     /#\/games\/rogue$/,
   );
   // The next roadmap games are listed; the watchlist (and any more) is folded.
-  await expect(page.getByRole('link', { name: /IVAN/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Shattered Pixel Dungeon/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeHidden();
   await page.locator('.roadmap-more > summary').click();
   await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeVisible();
@@ -73,10 +73,10 @@ test('a notice about a game is on its card, its page and where it is continued',
 });
 
 test('roadmap games are not launchable', async ({ page }) => {
-  await page.goto('#/games/ivan');
+  await page.goto('#/games/shattered-pixel-dungeon');
   await expect(page.getByText('This game is on the roadmap and is not playable yet.')).toBeVisible();
   await expect(page.getByRole('link', { name: /^Play / })).toHaveCount(0);
-  await page.goto('#/play/ivan');
+  await page.goto('#/play/shattered-pixel-dungeon');
   await expect(page.getByRole('heading', { name: 'Nothing down here' })).toBeVisible();
 });
 
@@ -102,14 +102,14 @@ test('the library searches, filters and sorts', async ({ page }) => {
   await expect(page.getByRole('searchbox')).toBeFocused();
   await page.keyboard.type('1987');
   await expect.poll(titles).toEqual(['NetHack']);
-  await expect(page.getByText(/1 of 10 games/)).toBeVisible();
+  await expect(page.getByText(/1 of 11 games/)).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect.poll(async () => (await titles()).length).toBe(10);
+  await expect.poll(async () => (await titles()).length).toBe(11);
   // Filters: graphical games only, then clear.
   await page.getByRole('radio', { name: 'Graphical' }).check();
-  await expect.poll(titles).toEqual(['DRL', 'HyperRogue']);
+  await expect.poll(titles).toEqual(['DRL', 'HyperRogue', 'IVAN']);
   await page.getByRole('button', { name: 'Clear filters' }).first().click();
-  await expect.poll(async () => (await titles()).length).toBe(10);
+  await expect.poll(async () => (await titles()).length).toBe(11);
   // Sorting: A–Z, then oldest first (Rogue, 1980).
   await page.getByLabel('Sort').selectOption('title');
   await expect.poll(async () => (await titles())[0]).toBe('Angband');
