@@ -1,0 +1,14 @@
+diff --git a/Main/Source/proto.cpp b/Main/Source/proto.cpp
+index 0a430c47..9d5d7d13 100644
+--- a/Main/Source/proto.cpp
++++ b/Main/Source/proto.cpp
+@@ -530,7 +530,8 @@ static void EmptyContainer(item* Item)
+ {
+   if (materialcontainer* Container = dynamic_cast<materialcontainer*>(Item))
+   {
+-    delete Container->RemoveSecondaryMaterial();
++    /* Not virtual: otherwise the banana peels itself and goes to hell. */
++    delete Container->materialcontainer::RemoveSecondaryMaterial();
+   }
+   else if (itemcontainer* Container = dynamic_cast<itemcontainer*>(Item))
+     Container->GetContained()->Clean();

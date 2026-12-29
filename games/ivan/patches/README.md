@@ -34,7 +34,28 @@ The port has its own files for the window, keys and (silent) sound in place of S
 - **Test:** the games played by chance write map notes; seed 34 crashed without the patch and is among the games of `replay.mjs`.
 - **Upstream:** not reported from here.
 
-Three crash fixes that upstream itself made after 0.60 are candidates; see [docs/games/ivan-feasibility.md](../../../docs/games/ivan-feasibility.md).
+The next three are upstream's own crash fixes, made after 0.60 and taken over unchanged. They go away with the next version of the game.
+
+## 0005-crafting-a-banana
+
+- **Why:** trying to craft (`f`) a banana crashed the game: emptying it peeled it, which destroyed the item the message was about.
+- **What:** upstream commit `4025db86` ([#695](https://github.com/Attnam/ivan/pull/695)), unchanged.
+- **Gameplay:** none; the game now says that you never learned how to cook, as it meant to.
+- **Test:** upstream's; not reproduced here.
+
+## 0006-the-same-craft-put-off-twice
+
+- **Why:** putting off a piece of craft work with the same recipe, tool and place as one already put off ended the game with an error ("this crafting was already suspended").
+- **What:** upstream commit `714c1821` ([#696](https://github.com/Attnam/ivan/pull/696)), unchanged: the newer one takes the older one's place.
+- **Gameplay:** none beyond that.
+- **Test:** upstream's; not reproduced here.
+
+## 0007-long-error-message
+
+- **Why:** the function that reports a fatal error could write past the end of its own buffer when the text was long.
+- **What:** upstream commit `889df9e8` ([#697](https://github.com/Attnam/ivan/pull/697)), unchanged.
+- **Gameplay:** none.
+- **Test:** upstream's; not reproduced here.
 
 If another patch is added:
 
