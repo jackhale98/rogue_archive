@@ -171,7 +171,13 @@ function quiet(status: Status, scene: Scene): TouchAction[] {
   return found;
 }
 
-const EXPLORE: TouchAction = { command: 'explore', label: 'Explore' };
+/** On over the level; once all of it is known, to the stairs that lead deeper. */
+const ONWARD = ({ ways: known, here: at }: Scene): TouchAction[] =>
+  known.unknown
+    ? [{ command: 'explore', label: 'Explore' }]
+    : known.down && !at.down
+      ? [{ command: 'to-down', label: 'Stairs down' }]
+      : [];
 const GO = ({ ways: known, team }: Scene): TouchAction => ({
   command: 'go',
   label: 'Go',
@@ -197,7 +203,7 @@ function onMap(status: Status, scene: Scene): TouchAction[] {
   const found = [...now, ...(foes ? [] : quiet(status, scene))];
   const seen = new Set<string>();
   const first = found.filter(({ command }) => !seen.has(command) && seen.add(command));
-  const always = [...(foes ? [] : [EXPLORE, GO(scene)]), BAG(scene), LOOK, MORE];
+  const always = [...(foes ? [] : [...ONWARD(scene), GO(scene)]), BAG(scene), LOOK, MORE];
   const chosen = first.slice(0, MOST - always.length);
   const [one, ...others] = chosen;
   if (!one) return always;
@@ -278,7 +284,7 @@ export function dockFor({ ask, status, scene, view }: Ask): Dock {
     case 'key':
       if (isGo(ask))
         return plain('go', [
-          { command: 'key:120', label: 'Explore' },
+          ...(scene?.ways.unknown ? [{ command: 'key:120', label: 'Explore' }] : []),
           ...(scene?.ways.on ? [{ command: 'key:103', label: 'Go on' }] : []),
           ...(scene?.ways.down ? [{ command: 'key:62', label: 'Stairs down' }] : []),
           ...(scene?.ways.up ? [{ command: 'key:60', label: 'Stairs up' }] : []),

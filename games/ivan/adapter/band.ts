@@ -69,7 +69,9 @@ export function troubles({ body, notes }: Status, scene: Scene | null): { text: 
 /** What is under the character's feet. */
 export function underfoot({ here }: Scene): { text: string; bad: boolean }[] {
   const things = here.item ?? (here.items ? `${here.items} things` : null);
-  const what = [here.place, here.terrain, things].filter((text) => text !== undefined && text !== null);
+  // What a sign says is a message of its own when the character steps on it.
+  const terrain = here.terrain?.replace(/ with text ".*$/s, '');
+  const what = [here.place, terrain, things].filter((text) => text !== undefined && text !== null);
   return what.length > 0 ? [{ text: `Here: ${what.join(', ')}`, bad: false }] : [];
 }
 

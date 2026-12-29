@@ -177,6 +177,22 @@ describe('lists', () => {
     expect(rows(sheet)).toEqual(['pick:0 | e | Eat it', 'pick:1 | d | Drop item']);
   });
 
+  it('of keys have the lines about walking above the commands', () => {
+    const sheet = open(
+      list(
+        ['Keyboard Layout', '', 'Key       Description'],
+        [
+          '789       movement (normal)',
+          '4 6        or use arrow keys',
+          '123        or both',
+          ['.         wait a turn'],
+        ],
+      ),
+    );
+    expect(sheet.text).toEqual(['789 movement (normal)', '4 6 or use arrow keys', '123 or both']);
+    expect(rows(sheet)).toEqual(['pick:0 | . | Wait a turn']);
+  });
+
   it('of what became of the body are answers', () => {
     const sheet = open(
       list(['Do you want to see your:'], [['i = inventory'], ['n = nothing (end the game)']]),

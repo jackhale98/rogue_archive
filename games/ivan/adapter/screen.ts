@@ -85,11 +85,12 @@ type Point = readonly [number, number];
 
 /**
  * The game's title picture without its menu, for which the page has buttons: the
- * name and the drawing, from the middle of the window.
+ * name and the drawing, from the middle of the window, and the share of the
+ * page's width each may take.
  */
-const TITLE: readonly Part[] = [
-  { x: -225, y: -215, width: 626, height: 50 },
-  { x: -225, y: 80, width: 626, height: 222 },
+const TITLE: readonly (Part & { share: number })[] = [
+  { x: -122, y: -212, width: 254, height: 40, share: 0.72 },
+  { x: -225, y: 80, width: 626, height: 222, share: 1 },
 ];
 
 export class Screen {
@@ -341,12 +342,13 @@ export class Screen {
 
   #paintTitle(context: CanvasRenderingContext2D, space: Part): void {
     const { width, height } = this.#window;
-    const scale = Math.min(space.width / TITLE[0]!.width, 2 * (window.devicePixelRatio || 1));
-    let y = space.y;
-    for (const part of TITLE) {
+    const gap = space.height / 20;
+    let y = space.y + gap;
+    for (const { share, ...part } of TITLE) {
+      const scale = Math.min((space.width * share) / part.width, 2 * (window.devicePixelRatio || 1));
       const at = { ...part, x: part.x + width / 2, y: part.y + height / 2 };
       this.#blit(context, at, space.x + (space.width - part.width * scale) / 2, y, scale);
-      y += part.height * scale;
+      y += part.height * scale + gap;
     }
     // Uploaded in two parts: the rest is still to come.
     this.#behind = { x: 0, y: 0, width, height };

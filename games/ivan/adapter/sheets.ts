@@ -301,10 +301,12 @@ function list(id: string, ask: Kind<'list'>): GameSheet {
   if (first?.startsWith(TITLES.history)) return { ...base, text: history(ask.entries), size: 'full' };
   if (first?.startsWith(TITLES.saves)) return saves(base, ask);
 
-  // An item's page: what it is, an empty line, and what can be done with it.
+  // An item's page: what it is, an empty line, and what can be done with it. The
+  // page of keys starts with lines of its own, too; one or two would be headings.
   const blank = ask.entries.findIndex(({ text }) => text.trim() === '');
   const start = ask.entries.findIndex(({ pick }) => pick !== undefined);
   const about = blank >= 0 && blank < start ? ask.entries.slice(0, blank) : [];
+  if (about.length === 0 && start > 2) about.push(...ask.entries.slice(0, start));
   const rows = ask.entries.slice(about.length).filter(({ text }) => text.trim() !== '');
 
   const settings = first?.startsWith(TITLES.settings) ?? false;
@@ -347,7 +349,7 @@ function list(id: string, ask: Kind<'list'>): GameSheet {
     };
   return {
     ...base,
-    ...(about.length > 0 ? { text: about.map(({ text }) => text) } : {}),
+    ...(about.length > 0 ? { text: about.map(({ text }) => text.replace(/\s+/g, ' ')) } : {}),
     ...(rows.length === 0 && about.length === 0 ? { text: ['Nothing.'] } : {}),
     items,
     select: ask.selectable ? 'one' : 'none',

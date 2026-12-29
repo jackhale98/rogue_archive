@@ -69,6 +69,7 @@ let ahead = false;
 
 /** What the game asks, until everything it wrote before is stored, */
 let unsaid: string | null = null;
+let said = '';
 /** which this waits for. */
 let saying: Promise<void> = Promise.resolve();
 /** The number of its wait. */
@@ -152,6 +153,7 @@ async function say(json: string): Promise<void> {
     ]);
   unsaid = null;
   printed.length = 0;
+  said = json;
   post({ type: 'ask', json, saved: files!.saved() });
   if (atCommand) keepSoon();
   else clearTimeout(keepTimer);
@@ -353,6 +355,13 @@ async function importFiles(given: readonly SaveFile[]): Promise<void> {
   }
   await commit({ written: added, removed: [] });
   files.install(added);
+  // The main menu, now with the games that came.
+  if (said && unsaid === null)
+    post({
+      type: 'ask',
+      json: JSON.stringify({ ...(JSON.parse(said) as object), messages: [] }),
+      saved: files.saved(),
+    });
 }
 
 function reply(id: number, work: Promise<SaveFile[] | void>): void {

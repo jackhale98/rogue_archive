@@ -156,6 +156,7 @@ class IvanAdapter implements GameAdapter {
   #opens: string | null = null;
   #triedToOpen = false;
   #release: () => void = () => {};
+  #stopped: Promise<void> | null = null;
   #lastId = 0;
   readonly #replies = new Map<number, (message: Extract<FromWorker, { type: 'done' }>) => void>();
 
@@ -320,9 +321,13 @@ class IvanAdapter implements GameAdapter {
     await this.#request((id) => ({ type: 'import', id, files }));
   }
 
-  async shutdown(): Promise<void> {
-    const worker = this.#worker;
-    if (!worker) return;
+  /** Once: whoever starts the game may stop it as well as the shell. */
+  shutdown(): Promise<void> {
+    if (this.#worker) this.#stopped ??= this.#stop(this.#worker);
+    return this.#stopped ?? Promise.resolve();
+  }
+
+  async #stop(worker: Worker): Promise<void> {
     clearTimeout(this.#opening);
     await this.persist().catch((error: unknown) =>
       this.#host?.logger.warn('The game was not stored before it stopped', error),

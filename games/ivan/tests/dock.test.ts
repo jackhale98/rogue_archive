@@ -36,6 +36,11 @@ describe('buttons in peace', () => {
     // Who has just come down stands on the stairs up.
     expect(dock({ here: { up: true } })).toBe(`Up, ${REST}`);
   });
+  it('go on to the stairs once the level is known', () => {
+    expect(dock({ ways: {} })).toBe('Go, Bag, Look, More');
+    expect(dock({ ways: { down: true } })).toBe('Stairs down, Go, Bag, Look, More');
+    expect(dock({ ways: { down: true }, here: { down: true } })).toBe('Down*, Go, Bag, Look, More');
+  });
   it('name what lies here', () => {
     expect(dock({ here: { down: true, items: 2 } })).toBe(`Down*, Pick up, ${REST}`);
     expect(dock({ here: { items: 1, shop: true } })).toBe(`Buy, Sell, ${REST}`);
@@ -153,6 +158,9 @@ describe('the band', () => {
     expect(underfoot({ ...SCENE, here: { terrain: 'an altar', items: 3 } })[0]!.text).toBe(
       'Here: an altar, 3 things',
     );
+    // The text of a sign is a message already.
+    const terrain = 'balsa sign with text "The home of the guardian."';
+    expect(underfoot({ ...SCENE, here: { terrain } })[0]!.text).toBe('Here: balsa sign');
     expect(underfoot(SCENE)).toEqual([]);
   });
 });

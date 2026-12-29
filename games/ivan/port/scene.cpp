@@ -250,6 +250,39 @@ void write_gods(ra::Json& j)
   j.end(']');
 }
 
+// Whether exploring (`g`, `x`) would find a way: the search of autoexplore::Handle
+// (actions.cpp), which goes over squares that were seen to one that was not.
+// The first village is known from the start, so there it never does.
+bool unexplored(const character& me)
+{
+  const level* where = me.GetLevel();
+  const int width = where->GetXSize();
+  std::vector<char> visited(size_t(width) * where->GetYSize());
+  std::vector<v2> queue;
+  auto visit = [&](v2 from)
+  {
+    for(int d = 0; d < 8; ++d)
+    {
+      v2 to = from + game::GetMoveVector(d);
+      if(!where->IsValidPos(to) || visited[to.Y * width + to.X])
+        continue;
+      visited[to.Y * width + to.X] = 1;
+      queue.push_back(to);
+    }
+  };
+  visit(me.GetPos());
+  for(size_t i = 0; i < queue.size(); ++i)
+  {
+    v2 at = queue[i];
+    const lsquare* square = where->GetLSquare(at);
+    if(!square->HasBeenSeen())
+      return true;
+    if(me.CanTheoreticallyMoveOn(square))
+      visit(at);
+  }
+  return false;
+}
+
 }
 
 void ra::write_scene(Json& j)
@@ -313,6 +346,8 @@ void ra::write_scene(Json& j)
       j.flag("up", true);
     if(LevelRouteGoOn == me.GetLevel() && !v2RouteTarget.Is0() && v2RouteTarget != me.GetPos())
       j.flag("on", true);
+    if(unexplored(me))
+      j.flag("unknown", true);
   }
   j.end('}');
 }

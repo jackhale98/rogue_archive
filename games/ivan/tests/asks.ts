@@ -37,7 +37,7 @@ export const SCENE: Scene = {
   hunger: 0,
   load: 0,
   tired: 0,
-  ways: {},
+  ways: { unknown: true },
 };
 
 export const VIEW: MapView = {

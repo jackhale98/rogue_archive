@@ -151,8 +151,11 @@ export interface Scene {
   tired: number;
   /** Weapons are chosen for the command `x`. */
   pairs?: boolean;
-  /** Where the game's own walk can go: stairs that were seen, and on to where it was going. */
-  ways: { down?: boolean; up?: boolean; on?: boolean };
+  /**
+   * Where the game's own walk can go: stairs that were seen, on to where it was
+   * going, and to what has not been seen yet (exploring).
+   */
+  ways: { down?: boolean; up?: boolean; on?: boolean; unknown?: boolean };
 }
 
 /** Where the map is in the game's window. */
