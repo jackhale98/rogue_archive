@@ -34,6 +34,7 @@ export default tseslint.config(
       'e2e/**',
       'games/*/tests/**',
       'games/*/scripts/**',
+      'games/*/tools/**',
     ],
     languageOptions: { globals: { ...globals.node } },
   },

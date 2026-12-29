@@ -1,0 +1,612 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The port's own words, and some pieces of its own code, in place of lines of
+# NLarn that came from the original Larn or from Wikipedia (LICENSES.md):
+# messages and descriptions, the names of the player's levels, the layout of the
+# table of experience (its numbers are the game's rules and stay), the function
+# that carves the passages of a random level, and the one that draws a circle.
+# Applied by tools/own-text.mjs, which also says how to read and how to make it.
+
+@ inc/position.h 134 2 94930fe32b8ed3924482
++ * Draw a circle.
+@ src/buildings.c 33 6 2d5060c560e8bef2eb20
++static const char msg_outstanding[] = N_("The Larn Revenue Service has paid us a "
++                                         "visit. Whoever owes them taxes gets "
++                                         "nothing here, and your name is on their "
++                                         "list.\n\nPay them first, then come back.");
+@ src/buildings.c 81 12 5a3362872d464235509a
++    const char *msg_title = _("Bank of Larn");
++    const char *msg_greet = _("`EMPH`Good day, and welcome to the bank.`end`\n\n");
++
++    const char *msg_branch = _("`EMPH`Our branch in the caverns.`end` You are "
++                               "the first customer in weeks who came in "
++                               "through the door.\n\n");
++
++    const char *msg_frozen = _("The Larn Revenue Service has closed your "
++                               "account until your taxes are paid. That would "
++                               "be %d gold. Before then there is nothing we "
++                               "can do for you.\n\nTheir office is just across "
++                               "the road.");
+@ src/buildings.c 131 2 27e73ed7847047e96a9b
++                _("In your account: %d gold\nIn your purse: %d gold\n\n"),
+@ src/buildings.c 186 1 a2a293d4425e16009da7
++                log_add_entry(nlarn->log, _("Your purse does not hold that much."));
+@ src/buildings.c 216 1 1c4e49128b0e93ca8460
++                log_add_entry(nlarn->log, _("Your account does not hold that much."));
+@ src/buildings.c 268 5 8ca9f5949ad2077f275c
++    const char *msg_welcome = _("`EMPH`Good day, adventurer!`end`\n\nBlades, "
++                                "books, potions: whatever may keep you alive "
++                                "down there, ask for it. What you drop on the "
++                                "floor, you have bought.");
+@ src/buildings.c 355 23 7babe3cfe032323256b6
++    const char *msg_home = _("`EMPH`You are home, %s.`end`\n\nThe doctor is "
++                             "sitting with your daughter. He is certain now "
++                             "that it is dianthroritis, and that she will not "
++                             "live for more than another %d mobuls. Only a "
++                             "potion of cure dianthroritis can save her, %s, "
++                             "and no shop has ever sold one. If there is one "
++                             "at all, it lies deeper than anybody has come "
++                             "back from.\n");
++
++    const char *msg_found = _("`EMPH`You have done it!`end` You bring home a "
++                              "potion of cure dianthroritis, and half the town "
++                              "stands at your door to see it with their own "
++                              "eyes.\n\n");
++
++    const char *msg_died = _("The doctor meets you at the door and only shakes "
++                             "his head. Your daughter has died while you were "
++                             "away.\n\nYou came too late.");
++
++    const char *msg_won = _("The doctor gives your daughter the potion, one "
++                            "spoon after the other. Before long the fever "
++                            "falls, and she asks what there is for "
++                            "dinner.\n\nShe will soon be up and about again. "
++                            "Congratulations!");
+@ src/buildings.c 542 3 bb0fdb8f0abd15c2a225
++    const char *msg_greet = _("`EMPH`Larn Revenue Service.`end` Take a number, please.\n\n");
++    const char *msg_taxes = _("Your taxes come to %d gold.\n\n");
++    const char *msg_notax = _("Your taxes are paid. We will let you know when that changes.");
+@ src/buildings.c 720 6 cf98e0e1aec6757a2cdc
++    { 15,  0, N_("Fighters Training II"), N_("Your teacher asks you to fight a little "
++                                             "less hard!") },
++    { 10, -1, N_("Introduction to Wizardry"), N_("You make a spark jump from one finger "
++                                                 "to the other!") },
++    { 20,  2, N_("Applied Wizardry"), N_("You light the lamps of the lecture hall "
++                                         "without getting up!") },
++    { 10, -1, N_("Faith for Today"), N_("You leave with a quiet mind and a firm hope!") },
++    { 10, -1, N_("Contemporary Dance"), N_("Your feet find their way before you do!") },
++    {  5, -1, N_("History of Larn"), N_("You read that the Eye of Larn is kept "
++                                        "by a demon lord, and that whoever "
++                                        "looked for him did not see him.") },
+@ src/buildings.c 787 4 dcdc2301fb0d5b1d8b32
++    const char *msg_greet = _("`EMPH`Welcome to the College of "
++                              "Larn!`end`\n\nYou are never too old to learn, "
++                              "but you can be too late: a course takes its "
++                              "time, and the clock at home goes on. These are "
++                              "on offer:");
+@ src/buildings.c 908 8 25ca0968d768fa549d37
++    const char *msg_welcome = _("`EMPH`Come in, this is the Larn "
++                                "Trading Post!`end`\n\nShow us what you have found and "
++                                "no longer want. Nobody knows where these "
++                                "things have been, so do not expect too much: "
++                                "a fifth of the price of a new one, and a "
++                                "tenth if it is in a bad state.");
+@ src/effects.c 51 1 c6a64a1f12fb3f00e733
++        N_("You could digest a brick!"),
+@ src/effects.c 82 1 699d626a76f20d5e9f49
++        N_("You see things more clearly!"),
+@ src/effects.c 127 1 7394e79bc2a42c503d52
++        N_("You suddenly know what you did wrong all the time!"),
+@ src/effects.c 141 1 bb6a89c755bc3e3d684f
++        N_("A pleasant coolness spreads through you!"),
+@ src/effects.c 192 1 d9ed6d79923960467d09
++        N_("You could take on a dragon with your bare hands!"),
+@ src/effects.c 202 1 4689c98fab83bbeb11c0
++        N_("You can be seen again."),
+@ src/effects.c 225 1 b482faf1445468571260
++        N_("You see how the world is put together!"),
+@ src/effects.c 263 1 37bb83505f60aab87ab5
++        N_("%s looks at you with wide eyes!"),
+@ src/effects.c 297 1 b25b0ae25ab95270fe1e
++        N_("You are brimming with magic."),
+@ src/effects.c 431 1 18f9480a50b81c58de73
++        N_("Everything spins, and your knees give way!"),
+@ src/effects.c 440 10 76454935e87faf9609bf
++        N_("Your stomach turns."),
++        N_("Your stomach settles down."),
++        NULL, NULL,
++        true, true, true, true
++    },
++
++    {
++        ET_BLINDNESS, "ET_BLINDNESS", 250, true, N_("blind"),
++        N_("Everything goes black!"),
++        N_("You can see again."),
+@ src/effects.c 457 1 2da8ff9d866854c56725
++        N_("Your fingers turn into thumbs!"),
+@ src/effects.c 465 1 5299b47cc8fbe5fa77e2
++        N_("Your skin starts to itch all over!"),
+@ src/effects.c 474 1 59e598f48c24869caaab
++        N_("Your head is clear again."),
+@ src/map.c 42 1 5cc66b9a49f2e804e9d4
++static void map_carve_passages(map *m, int x, int y);
+@ src/map.c 1538 4 e2c4c2cfcefbb1c6b72c
++            map_carve_passages(m, 1, 1);
++    }
++    else
++        map_carve_passages(m, 1, 1);
+@ src/map.c 1619 57 0937823a7b46fce20281
++/* Carve winding passages into the solid rock, starting at the given position.
++
++   The passages run along every other column and row, thus the starting point
++   needs to have odd coordinates. The walk goes on in a random direction for
++   as long as there is untouched rock ahead. In a dead end it returns to the
++   last place with another way out. Nothing but rock is carved, therefore
++   rivers and lakes stay as they are. */
++static void map_carve_passages(map *m, int x, int y)
++{
++    static const int ahead[4][2] = { { 0, -2 }, { 2, 0 }, { 0, 2 }, { -2, 0 } };
++
++    /* the way back to the starting point */
++    struct { int x, y; } trail[(MAP_MAX_X / 2) * (MAP_MAX_Y / 2)];
++    int length = 0;
++
++    trail[length].x = x;
++    trail[length++].y = y;
++    m->grid[y][x].type = LT_FLOOR;
++
++    while (length > 0)
++    {
++        int ways[4], count = 0;
++        x = trail[length - 1].x;
++        y = trail[length - 1].y;
++
++        for (int i = 0; i < 4; i++)
++        {
++            const int nx = x + ahead[i][0], ny = y + ahead[i][1];
++
++            if (nx > 0 && nx < MAP_MAX_X - 1 && ny > 0 && ny < MAP_MAX_Y - 1
++                    && m->grid[ny][nx].type == LT_WALL
++                    && m->grid[(y + ny) / 2][(x + nx) / 2].type == LT_WALL)
++                ways[count++] = i;
++        }
++
++        if (count == 0)
++        {
++            length--;
++            continue;
++        }
++
++        const int *way = ahead[ways[rand_0n(count)]];
++        m->grid[y + way[1] / 2][x + way[0] / 2].type = LT_FLOOR;
++        m->grid[y + way[1]][x + way[0]].type = LT_FLOOR;
++        trail[length].x = x + way[0];
++        trail[length++].y = y + way[1];
+@ src/monsters.c 2283 1 0ff1349103fe63377e93
++            log_add_entry(nlarn->log, _("%s strikes at the air."),
+@ src/monsters.c 2626 1 4e78a694c655c31e0317
++                        : _("%s enjoys the cold."),
+@ src/monsters.c 3391 1 41389f9767e5fb9e28db
++    log_add_entry(nlarn->log, _("Something in the world has just gone missing."));
+@ src/monsters.c 3460 2 7f7e5b679895a5ad744f
++            log_add_entry(nlarn->log, _("%s reaches into your purse. It feels lighter now."),
+@ src/monsters.c 3529 1 e4f28781353e14a9084a
++                log_add_entry(nlarn->log, _("%s reaches into your pack and takes %s."),
+@ src/monsters.c 3545 1 f3b6da7f522e8bee649b
++        log_add_entry(nlarn->log, _("%s finds nothing worth taking."),
+@ src/nlarn.c 863 5 077077b6a56a743fd1f2
++                log_add_entry(nlarn->log, _("Your taxes come to %d gold."),
++                              nlarn->p->outstanding_taxes);
++            }
++            else
++                log_add_entry(nlarn->log, _("Your taxes are paid."));
+@ src/player.c 77 65 c406a955328b155f51cc
++/* What a player of a certain level is called. */
++static const char *player_level_desc[] =
++{
++    N_("greenhorn"),
++    N_("lamp bearer"),
++    N_("rat catcher"),
++    N_("cave walker"),
++    N_("trail finder"),
++    N_("lock picker"),
++    N_("treasure seeker"),
++    N_("seasoned traveller"),
++    N_("delver"),
++    N_("deep delver"),
++    N_("spell reader"),
++    N_("spell binder"),
++    N_("rune master"),
++    N_("monster hunter"),
++    N_("ogre slayer"),
++    N_("giant slayer"),
++    N_("dragon tamer"),
++    N_("dragon slayer"),
++    N_("keeper of the deep"),
++    N_("captain of the caverns"),
++    N_("lord of the caverns"),
++    N_("terror of the caverns"),
++    N_("demon hunter"),
++    N_("demon slayer"),
++    [24 ... 32] = N_("champion of Larn"),
++    [33 ... 41] = N_("hero of Larn"),
++    [42 ... 50] = N_("legend of Larn"),
++    [51 ... 59] = N_("walker between worlds"),
++    [60 ... 68] = N_("breaker of chains"),
++    [69 ... 77] = N_("keeper of secrets"),
++    [78 ... 86] = N_("master of the elements"),
++    [87 ... 92] = N_("master of time"),
++    N_("friend of the earth"),
++    N_("friend of the wind"),
++    N_("friend of the flame"),
++    N_("friend of the sea"),
++    N_("friend of the stars"),
++    N_("nameless one"),
++    N_("first among mortals"),
++};
++
++/* The experience a player needs for each level, ten levels in a row. */
++static const guint32 player_lvl_exp[] =
++{
++    0, 10, 20, 40, 80, 160, 320, 640, 1280, 2560,
++    5120, 10240, 20480, 40960, 100000, 200000, 400000, 700000, 1000000, 2000000,
++    3000000, 4000000, 5000000, 6000000, 8000000, 10000000, 12000000, 14000000, 16000000, 18000000,
++    20000000, 22000000, 24000000, 26000000, 28000000, 30000000, 32000000, 34000000, 36000000, 38000000,
++    40000000, 42000000, 44000000, 46000000, 48000000, 50000000, 52000000, 54000000, 56000000, 58000000,
++    60000000, 62000000, 64000000, 66000000, 68000000, 70000000, 72000000, 74000000, 76000000, 78000000,
++    80000000, 82000000, 84000000, 86000000, 88000000, 90000000, 92000000, 94000000, 96000000, 98000000,
++    100000000, 105000000, 110000000, 115000000, 120000000, 125000000, 130000000, 135000000, 140000000, 145000000,
++    150000000, 155000000, 160000000, 165000000, 170000000, 175000000, 180000000, 185000000, 190000000, 195000000,
++    200000000, 210000000, 220000000, 230000000, 240000000, 250000000, 260000000, 270000000, 280000000, 290000000,
++    300000000
+@ src/player.c 1057 1 84b44984529e729e4a67
++                        _("You cannot stand the itching any longer and tear "
++                          "off a piece of armour!"));
+@ src/player.c 1138 1 2d234a0e23c1d8800cca
++        log_add_entry(nlarn->log, "`PALE_CYAN`%s`end`", _("Something holds on to your life when "
++                                                          "you cannot!"));
+@ src/player.c 1169 1 3a0b55ebf1608ee74622
++        message = _("The rock closes around you.");
+@ src/player.c 1686 1 a5641490d9508df68b01
++        log_add_entry(nlarn->log, _("You climb down into the caverns of Larn."));
+@ src/position.c 240 50 93ba47c2e8424a50a583
++    if (!pos_valid(center))
++        return NULL;
++
++    const int r = radius;
++    area *circle = area_new(X(center) - r, Y(center) - r, 2 * r + 1, 2 * r + 1);
++
++    /* The outline: for every column up to the diagonal the outermost square,
++       the middle of whose inner edge is inside the circle, i.e.
++       dx * dx + (dy - 1/2) * (dy - 1/2) < r * r + 1/4; and the same turned
++       around in all eight ways. */
++    for (int dx = 0, dy = r; dx <= dy; dx++)
++    {
++        while (dy > 0 && dx * dx + dy * (dy - 1) >= r * r) dy--;
++
++        for (int turn = 0; turn < 8; turn++)
++        {
++            const int across = (turn & 1) ? dy : dx;
++            const int along = (turn & 1) ? dx : dy;
++            area_point_set(circle, (turn & 2) ? r + across : r - across,
++                           (turn & 4) ? r + along : r - along);
++        }
++    }
++
++    int x, y;
+@ src/potions.c 302 1 ca47857f40133025e823
++    log_add_entry(nlarn->log, _("You wonder for a moment what you came here for..."));
+@ src/scrolls.c 323 1 02de87e31e5d7f12eae0
++                    log_add_entry(nlarn->log, _("%s is almost torn apart."),
+@ src/scrolls.c 340 1 e3a9b1ed8eb362944c09
++        log_add_entry(nlarn->log, _("Terrible cries echo through the caverns!"));
+@ src/scrolls.c 448 1 64a1c765854ac04189a3
++            log_add_entry(nlarn->log, _("%s shines a little brighter now."),
+@ src/scrolls.c 977 4 ba24d1bef9fd50c2da1f
++                  ? ngettext("It is %d mobul earlier than it was.",
++                             "It is %d mobuls earlier than it was.", abs(mobuls))
++                  : ngettext("It is %d mobul later than it was.",
++                             "It is %d mobuls later than it was.", abs(mobuls)),
+@ src/sobjects.c 37 11 daee3ef649f556309515
++    { LS_ALTAR,         '_',  GREY93,         N_("an altar"),                        1, 1, },
++    { LS_THRONE,        '\\', VIOLET_PURPLE,  N_("a throne set with jewels"),  1, 1, },
++    { LS_THRONE2,       '\\', VIOLET_PURPLE,  N_("a throne set with jewels"),  1, 1, },
++    { LS_DEADTHRONE,    '\\', GREY_GOOSE,     N_("a bare throne"),                    1, 1, },
++    { LS_STAIRSDOWN,    '>',  LIGHT_GREY,     N_("a circular staircase"),                1, 1, },
++    { LS_STAIRSUP,      '<',  LIGHT_GREY,     N_("a circular staircase"),                1, 1, },
++    { LS_ELEVATORDOWN,  'I',  GREY_GOOSE,     N_("a volcanic shaft leading downward"),   1, 1, },
++    { LS_ELEVATORUP,    'I',  GREY93,         N_("a volcanic shaft leading upward"),        1, 1, },
++    { LS_FOUNTAIN,      '{',  WATER_BLUE,     N_("a fountain"),                 1, 1, },
++    { LS_DEADFOUNTAIN,  '{',  GREY_GOOSE,     N_("a dry fountain"),                     1, 1, },
++    { LS_STATUE,        '|',  LIGHT_GREY,     N_("a marble statue"),               1, 1, },
+@ src/sobjects.c 60 1 3a17c098a506cc6e8177
++    { LS_BANK2,         'B',  GREY93,         N_("a branch of the bank of Larn"), 1, 0, },
+@ src/sobjects.c 106 1 884edbfaeb111ff41080
++        log_add_entry(nlarn->log, _("The altar breaks apart, and nothing is "
++                                    "left of it but sand."));
+@ src/sobjects.c 201 1 aff56726389767acd9e8
++            log_add_entry(nlarn->log, _("Somebody has listened to you!"));
+@ src/sobjects.c 309 1 bc8d62c1c37951ee3bdd
++        log_add_entry(nlarn->log, _("Nothing else happens."));
+@ src/sobjects.c 332 1 18497af2a20ad2794d35
++            log_add_entry(nlarn->log, _("Nothing else happens."));
+@ src/sobjects.c 588 1 3cdcab9af8281dfd1396
++        log_add_entry(nlarn->log, _("Nothing happens."));
+@ src/sobjects.c 618 2 8d9f591387928878d026
++                          ngettext("You are healed by %d hit point.",
++                                   "You are healed by %d hit points.", amount),
+@ src/sobjects.c 628 2 52b279f8173049aeef0e
++                          ngettext("Your magic grows by %d mana point.",
++                                   "Your magic grows by %d mana points.", amount),
+@ src/sobjects.c 638 1 c581ebb26aa4f604f929
++            log_add_entry(nlarn->log, _("The water makes you a little wiser."));
+@ src/sobjects.c 671 2 fc0f93809fd32f1e02d1
++                          ngettext("The water costs you %d hit point!",
++                                   "The water costs you %d hit points!", amount),
+@ src/sobjects.c 680 2 3435b81796af6f25bcee
++                          ngettext("The water costs you %d mana point.",
++                                   "The water costs you %d mana points.", amount),
+@ src/sobjects.c 690 1 43fd88a03095c808a49b
++            log_add_entry(nlarn->log, _("You forget something that you had learned."));
+@ src/sobjects.c 704 1 1034ef3c46cde5dd2c3a
++        log_add_entry(nlarn->log, _("The fountain gurgles once more and runs dry."));
+@ src/sobjects.c 733 1 84dd8aa344b8fbfc9fcd
++        log_add_entry(nlarn->log, _("Ugh! Something has died in this water!"));
+@ src/sobjects.c 750 8 45c4a77f495a0a1f8ce2
++                log_add_entry(nlarn->log, _("The water washes away whatever made you itch!"));
++                player_effect_del(p, e);
++            }
++            else
++            {
++                log_add_entry(nlarn->log,
++                      _("You scrub and scrub, but the itching stays!"));
+@ src/sobjects.c 778 1 18f2b6252770c1ca2c58
++    log_add_entry(nlarn->log, _("Nothing happens."));
+@ src/sobjects.c 1004 1 39b9d2b7620cbd068bbf
++        log_add_entry(nlarn->log, _("The throne throws you off, and you land somewhere else!"));
+@ src/sobjects.c 1013 1 3cdcab9af8281dfd1396
++        log_add_entry(nlarn->log, _("Nothing happens."));
+@ src/sobjects.c 1139 1 3cdcab9af8281dfd1396
++        log_add_entry(nlarn->log, _("Nothing happens."));
+@ src/spells.c 58 10 a52ea5f0aa25ffc0711b
++        N_("Surrounds you with a field that weakens blows"),
++        NULL, NULL,
++        COLOURLESS, 1, 260, true, GC_NOM, GC_NOM
++    },
++    {
++        SP_MLE, "mle", NC_("spell", "magic missile"),
++        SC_RAY, DAM_MAGICAL, ET_NONE, spell_type_ray,
++        N_("Throws a dart of pure magic at a monster"),
++        N_("The missile hits %s."),
++        N_("The missile glances off %s."),
+@ src/spells.c 80 74 085b609cd637e0ba6299
++        N_("Puts a monster to sleep, unless it is one that never sleeps"),
++        NULL,
++        N_("%s stays awake."),
++        COLOURLESS, 1, 260, true, GC_NOM, GC_NOM
++    },
++    {
++        SP_CHM, "chm", NC_("spell", "charm monster"),
++        SC_POINT, DAM_NONE, ET_CHARM_MONSTER, spell_type_point,
++        N_("Makes a monster admire you so much that it serves you for a while"),
++        NULL, N_("%s could not care less."),
++        COLOURLESS, 1, 260, false, GC_NOM, GC_NOM
++    },
++    {
++        SP_SSP, "ssp", NC_("spell", "sonic spear"),
++        SC_RAY, DAM_PHYSICAL, ET_NONE, spell_type_ray,
++        N_("Sends a shrill noise in a straight line, as hard as a spear"),
++        N_("The sound hits %s."),
++        N_("%s is deaf to the noise."),
++        CONIFER, 2, 480, false, GC_ACC, GC_NOM
++    },
++    {
++        SP_STR, "str", NC_("spell", "strength"),
++        SC_PLAYER, DAM_NONE, ET_INC_STR, spell_type_player,
++        N_("Makes you stronger for a while"),
++        NULL, NULL,
++        COLOURLESS, 2, 460, false, GC_NOM, GC_NOM
++    },
++    {
++        SP_CPO, "cpo", NC_("spell", "cure poison"),
++        SC_PLAYER, DAM_NONE, ET_NONE, spell_cure_poison,
++        N_("Drives poison out of your body"),
++        NULL, NULL,
++        COLOURLESS, 2, 460, true, GC_NOM, GC_NOM
++    },
++    {
++        SP_HEL, "hel", NC_("spell", "healing"),
++        SC_PLAYER, DAM_NONE, ET_INC_HP, spell_type_player,
++        N_("Closes some of your wounds"),
++        NULL, NULL,
++        COLOURLESS, 2, 500, true, GC_NOM, GC_NOM
++    },
++    {
++        SP_CBL, "cbl", NC_("spell", "cure blindness"),
++        SC_PLAYER, DAM_NONE, ET_NONE, spell_cure_blindness,
++        N_("Lets you see again when you have been blinded"),
++        NULL, NULL,
++        COLOURLESS, 2, 400, true, GC_NOM, GC_NOM
++    },
++    {
++        SP_CRE, "cre", NC_("spell", "create monster"),
++        SC_OTHER, DAM_NONE, ET_NONE, spell_create_monster,
++        N_("Calls a monster to your side, one that belongs to this level"),
++        NULL, NULL,
++        COLOURLESS, 2, 400, false, GC_NOM, GC_NOM
++    },
++    {
++        SP_PHA, "pha", NC_("spell", "phantasmal forces"),
++        SC_OTHER, DAM_NONE, ET_NONE, spell_phantasmal_forces,
++        N_("Shows monsters something so terrible that they run, if they believe it"),
++        N_("%s falls for it!"),
++        N_("%s sees through the illusion!"),
++        COLOURLESS, 2, 600, false, GC_NOM, GC_NOM
++    },
++    {
++        SP_INV, "inv", NC_("spell", "invisibility"),
++        SC_PLAYER, DAM_NONE, ET_INVISIBILITY, spell_type_player,
++        N_("Hides you from the eyes of most monsters"),
++        NULL, NULL,
++        COLOURLESS, 2, 600, false, GC_NOM, GC_NOM
++    },
++    {
++        SP_BAL, "bal", NC_("spell", "fireball"),
++        SC_BLAST, DAM_FIRE, ET_NONE, spell_type_blast,
++        N_("Throws fire at a spot, where it bursts in all directions"),
+@ src/spells.c 161 9 c021bbd2b6de42aeeddf
++        N_("Throws frost at a spot, where it bursts in all directions"),
++        N_("The cone of cold freezes %s."),
++        NULL,
++        ALABASTER_GREEN, 3, 1200, false, GC_ACC, GC_NOM
++    },
++    {
++        SP_PLY, "ply", NC_("spell", "polymorph"),
++        SC_POINT, DAM_NONE, ET_NONE, spell_type_point,
++        N_("Turns a monster into another one, for better or worse"),
+@ src/spells.c 184 33 6c6e9e83a91431170d54
++        N_("Makes you move faster for a while"),
++        NULL, NULL,
++        COLOURLESS, 3, 950, false, GC_NOM, GC_NOM
++    },
++    {
++        SP_CKL, "ckl", NC_("spell", "killing cloud"),
++        SC_FLOOD, DAM_ACID, ET_NONE, spell_type_flood,
++        N_("Fills the place around a spot with a deadly acid cloud"),
++        N_("%s chokes in the cloud."),
++        NULL,
++        COLOURLESS, 3, 1200, false, GC_NOM, GC_NOM
++    },
++    {
++        SP_VPR, "vpr", NC_("spell", "vaporize rock"),
++        SC_OTHER, DAM_NONE, ET_NONE, spell_vaporize_rock,
++        N_("Turns a wall, and some other things, into thin air"),
++        NULL, NULL,
++        COLOURLESS, 3, 950, false, GC_NOM, GC_NOM
++    },
++    {
++        SP_DRY, "dry", NC_("spell", "dehydration"),
++        SC_POINT, DAM_PHYSICAL, ET_NONE, spell_type_point,
++        N_("Draws the water out of a living body"),
++        N_("%s dries out."),
++        N_("%s isn't affected."),
++        COLOURLESS, 4, 1600, false, GC_NOM, GC_NOM
++    },
++    {
++        SP_LIT, "lit", NC_("spell", "lightning"),
++        SC_RAY, DAM_ELECTRICITY, ET_NONE, spell_type_ray,
++        N_("Shoots a bolt of lightning in a straight line"),
++        N_("The lightning strikes %s."),
++        N_("%s basks in the lightning!"),
+@ src/spells.c 229 17 bd40524d51cd404ceaeb
++        N_("Encloses you in a globe that blows hardly get through"),
++        NULL, NULL,
++        COLOURLESS, 4, 1400, false, GC_NOM, GC_NOM
++    },
++    {
++        SP_FLO, "flo", NC_("spell", "flood"),
++        SC_FLOOD, DAM_WATER, ET_NONE, spell_type_flood,
++        N_("Floods the place around a spot"),
++        N_("%s is swallowed by the flood!"),
++        N_("%s swims happily in the water!"),
++        COLOURLESS, 4, 1600, false, GC_NOM, GC_NOM
++    },
++    {
++        SP_FGR, "fgr", NC_("spell", "finger of death"),
++        SC_POINT, DAM_PHYSICAL, ET_NONE, spell_type_point,
++        N_("Points at a monster and asks your god to stop its heart"),
++        N_("The heart of %s stands still."),
+@ src/spells.c 259 23 5e5eea1f31cb2463404f
++        N_("Stops a monster where it stands"),
++        NULL, NULL,
++        COLOURLESS, 5, 2000, false, GC_NOM, GC_NOM
++    },
++    {
++        SP_STP, "stp", NC_("spell", "time stop"),
++        SC_PLAYER, DAM_NONE, ET_TIMESTOP, spell_type_player,
++        N_("Stops time for everybody but you, for a few moments"),
++        NULL, NULL,
++        COLOURLESS, 5, 2500, false, GC_NOM, GC_NOM
++    },
++    {
++        SP_TEL, "tel", NC_("spell", "teleport away"),
++        SC_POINT, DAM_NONE, ET_NONE, spell_type_point,
++        N_("Sends a monster to some other place on this level"),
++        NULL, NULL,
++        COLOURLESS, 5, 2000, false, GC_NOM, GC_NOM
++    },
++    {
++        SP_MFI, "mfi", NC_("spell", "magic fire"),
++        SC_FLOOD, DAM_FIRE, ET_NONE, spell_type_flood,
++        N_("Sets the place around a spot on fire"),
++        N_("%s is caught in the flames."),
+@ src/spells.c 295 22 d4b41220a6feb8ea163d
++        N_("Makes a sphere that destroys whatever it touches, and that includes you"),
++        NULL, NULL,
++        COLOURLESS, 6, 3500, false, GC_NOM, GC_NOM
++    },
++    {
++        SP_SUM, "sum", NC_("spell", "summon demon"),
++        SC_OTHER, DAM_NONE, ET_NONE, spell_summon_demon,
++        N_("Calls a demon who may fight for you"),
++        NULL, NULL,
++        COLOURLESS, 6, 3500, false, GC_NOM, GC_NOM
++    },
++    {
++        SP_WTW, "wtw", NC_("spell", "walk through walls"),
++        SC_PLAYER, DAM_NONE, ET_WALL_WALK, spell_type_player,
++        N_("Lets you walk through walls. Be out of them before it ends"),
++        NULL, NULL,
++        COLOURLESS, 6, 3800, false, GC_NOM, GC_NOM
++    },
++    {
++        SP_ALT, "alt", NC_("spell", "alter reality"),
++        SC_OTHER, DAM_NONE, ET_NONE, spell_alter_reality,
++        N_("Makes the whole level anew, with everything that is on it"),
+@ src/spells.c 504 1 10a05bd53b62cc6b59fa
++        log_add_entry(nlarn->log, _("You are too confused to aim!"));
+@ src/spells.c 545 1 10a05bd53b62cc6b59fa
++        log_add_entry(nlarn->log, _("You are too confused to aim!"));
+@ src/spells.c 1859 1 78ef8258d2b8d51df72d
++        log_add_entry(nlarn->log, _("That has no effect!"));
+@ src/spheres.c 152 1 648b774c9ca4d0ede409
++                log_add_entry(nlarn->log, _("%s waves the sphere away!"),
+@ src/spheres.c 167 1 e7199bbe6f7ed569df17
++                        "The %s snuffs out the sphere!",
+@ src/spheres.c 219 8 1507b8dc2c72f8d45ea1
++    log_add_entry(nlarn->log, _("The sphere of annihilation rolls over you!"));
++
++    if (player_effect(g->p, ET_CANCELLATION))
++    {
++        /* cancellation protects from spheres */
++        log_add_entry(nlarn->log,
++                "Your cancellation spell swallows the sphere, and thunder shakes the ground!");
+@ src/spheres.c 268 7 1ac87768b0394cd0a340
++                "Two spheres of annihilation meet, and thunder shakes the ground!");
++    }
++    else if(Z(g->p->pos) == Z(s->pos))
++    {
++        /* The player is on the same level as the spheres */
++        log_add_entry(nlarn->log, _("Thunder shakes the ground!"));
+@ src/traps.c 54 17 dce468d9cc74925f5f8e
++        N_("An arrow shoots out of the wall and into your side."),
++        N_("The arrow was poisoned."),
++        N_("%s gets an arrow in the side."),
++    },
++    {
++        TT_DART, ET_POISON, LIGHT_SLATE_BLUE,
++        75, 50, 5,
++        N_("dart trap"),
++        N_("A dart stings you."),
++        N_("The dart was poisoned."),
++        N_("%s gets stung by a dart."),
++    },
++    {
++        TT_TELEPORT, ET_NONE, OPERA_MAUVE,
++        55, 0, 0,
++        N_("teleport trap"),
++        N_("Something pulls at you, and you are elsewhere!"),
+@ src/traps.c 110 3 0ea5a26f216d82c3e803
++        N_("The floor opens under you!"),
++        NULL,
++        N_("%s drops through the floor!"),
