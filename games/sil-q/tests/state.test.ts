@@ -519,8 +519,13 @@ describe('Sil-Q situational docks', () => {
     });
     expect(mapLead({ ...base, underObject: 'object' })?.command).toBe('pickup');
     expect(mapLead({ ...base, underObject: 'crown' })?.command).toBe('prise');
-    // Escaping with a Silmaril: Up, even on a down staircase.
-    expect(mapLead({ ...base, onTheRun: true, underFeature: 'down' })?.command).toBe('upstairs');
+    // Escaping with a Silmaril: up is the way out; elsewhere nothing hides what is underfoot.
+    expect(mapLead({ ...base, onTheRun: true, underFeature: 'up' })).toMatchObject({
+      command: 'upstairs',
+      emphasis: 'primary',
+    });
+    expect(mapLead({ ...base, onTheRun: true, underFeature: 'down' })).toBeNull();
+    expect(mapLead({ ...base, onTheRun: true, underObject: 'object' })?.command).toBe('pickup');
     expect(mapLead({ ...base, newExp: 400, abilityCost: 500 })).toBeNull();
     expect(mapLead({ ...base, newExp: 600, abilityCost: 500 })?.command).toBe('abilities');
     // An ability before a skill point; neither with monsters about.
@@ -569,6 +574,35 @@ describe('Sil-Q situational docks', () => {
     // Without the abilities there is nothing to sing and no changing places.
     expect(commands(controlsFor('map', near)).slice(0, 3)).toEqual(['hold', 'throw', 'stealth']);
     expect(commands(controlsFor('map', { ...near, throwing: true }))[1]).toBe('throw-nearest');
+    // A potion for the fight takes the place of Hold (the middle of the pad holds).
+    expect(commands(controlsFor('map', { ...near, potions: 2 }))[0]).toBe('quaff');
+    // A song stays in sight while exploring; on the run there is no time to rest.
+    expect(commands(controlsFor('map', { ...base, song1: 5 }))).toContain('sing');
+    const running = commands(controlsFor('map', { ...base, onTheRun: true }));
+    expect(running).toContain('run');
+    expect(running).not.toContain('rest');
+    // The truce in the throne room: nothing that would break it is a tap away.
+    const throne = {
+      ...base,
+      truce: true,
+      monstersInView: 9,
+      bow: true,
+      quiver1: 20,
+      flask: 'c',
+      canSing: true,
+    };
+    expect(commands(controlsFor('map', throne))).toEqual([
+      'stealth',
+      'sing',
+      'look',
+      'inventory',
+      'shell:palette',
+    ]);
+    expect(commands(controlsFor('map', { ...throne, truce: false }))[0]).toBe('fire');
+    // Badly hurt with a staff and a horn: both are at hand.
+    expect(
+      commands(controlsFor('map', { ...near, hp: 5, potions: 1, staffs: 1, horns: 1 })).slice(0, 3),
+    ).toEqual(['quaff', 'activate', 'play']);
     // Low health: what heals, if it is carried.
     const healers = { potions: 1, foodCarried: 1 };
     const hurt = controlsFor('map', { ...near, hp: 5, ...healers });

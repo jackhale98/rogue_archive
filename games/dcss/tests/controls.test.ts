@@ -49,7 +49,8 @@ describe('DCSS map docks', () => {
     expect(commands(controlsFor('map', { ...base, hp: 5 }))[0]).toBe('rest');
     const fighting = controlsFor('map', { ...base, hp: 5, map: map({ hostiles: 1, adjacent: 1 }) });
     expect(commands(fighting)).not.toContain('rest');
-    expect(commands(fighting)[0]).toBe('autofight');
+    // (DCSS refuses autofight at half health or less: the attack it allows.)
+    expect(commands(fighting)[0]).toBe('primary-attack');
   });
 
   it('keeps a latched Run (or Attack) visible when wounded and in a fight', () => {
@@ -85,6 +86,7 @@ describe('DCSS map docks', () => {
     const nasty = fight({}, 3);
     expect(nasty.map((action) => action.command)).toEqual([
       'quaff',
+      'read',
       'autofight',
       'autofire',
       'cast',
@@ -92,14 +94,54 @@ describe('DCSS map docks', () => {
       'shell:palette',
     ]);
     expect(nasty[0]!.emphasis).toBe('primary');
-    expect(nasty[1]!.emphasis).toBeUndefined();
+    expect(nasty[2]!.emphasis).toBeUndefined();
     // Tough while badly hurt: the same.
     expect(fight({ hp: 5 }, 2)[0]!.command).toBe('quaff');
-    expect(fight({ hp: 5 }, 1)[0]!.command).toBe('autofight');
+    // A weak one while badly hurt: the attack DCSS still allows. (It refuses
+    // autofight and one-tap fire at half health or less.)
+    const injured = fight({ hp: 5 }, 1);
+    expect(injured[0]).toMatchObject({ command: 'primary-attack', label: 'Attack', emphasis: 'primary' });
+    for (const threat of [0, 1, 2, 3]) {
+      const ids = fight({ hp: 5 }, threat).map((action) => action.command);
+      expect(ids).toEqual(expect.arrayContaining(['primary-attack', 'fire', 'read', 'quaff']));
+      expect(ids).not.toContain('autofight');
+      expect(ids).not.toContain('autofire');
+    }
     // On stairs: taking them leads.
     expect(fight({}, 3, 'down')[0]).toMatchObject({ command: 'downstairs', emphasis: 'primary' });
     expect(fight({}, 3, 'up')[0]).toMatchObject({ command: 'upstairs', label: 'Up <', emphasis: 'primary' });
     expect(fight({}, 3, 'altar')[0]!.command).toBe('quaff');
+    // In an ordinary fight they are there, without the emphasis.
+    const easy = fight({}, 1, 'down');
+    expect(easy[0]!.command).toBe('autofight');
+    expect(easy.find((action) => action.command === 'downstairs')).toMatchObject({ label: 'Down >' });
+    expect(easy.find((action) => action.command === 'downstairs')!.emphasis).toBeUndefined();
+    // Hurt, with someone adjacent who would follow: drink or read first.
+    const followed = actions(
+      controlsFor('map', {
+        ...base,
+        hp: 5,
+        map: map({ hostiles: 1, adjacent: 1, maxThreat: 3, underfoot: 'up' }),
+      }),
+    ).map((action) => action.command);
+    expect(followed.slice(0, 3)).toEqual(['quaff', 'read', 'upstairs']);
+    // A spellcaster's god, when it matters; never more than seven buttons.
+    const priest = fight({ caster: true, here: { abilities: true } }, 3, 'up').map(
+      (action) => action.command,
+    );
+    expect(priest).toContain('abilities');
+    expect(priest.length).toBeLessThanOrEqual(7);
+    // Only what is in the pack: no Quaff without a potion, no Read without a scroll.
+    const pack = (potions: boolean, scrolls: boolean, wands: boolean, threat = 3) =>
+      fight({ hp: 5, carried: { potions, scrolls, wands } }, threat).map((action) => action.command);
+    expect(pack(false, true, false)[0]).toBe('read');
+    expect(pack(false, true, false)).not.toContain('quaff');
+    expect(pack(false, false, true)[0]).toBe('evoke');
+    expect(pack(false, false, false)[0]).toBe('primary-attack');
+    expect(pack(true, true, true).slice(0, 2)).toEqual(['quaff', 'read']);
+    // On the run with the Orb the stairs lead whoever is there.
+    expect(fight({ escape: true }, 0, 'up')[0]).toMatchObject({ command: 'upstairs', emphasis: 'primary' });
+    expect(fight({ escape: true }, 0).map((action) => action.command)).toContain('read');
   });
 
   it('labels the stairs button from what is underfoot', () => {

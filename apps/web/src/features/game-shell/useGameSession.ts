@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { loadAdapterModule } from '../../app/adapters.ts';
 import { gameSettingsScope } from '../../app/settings.tsx';
 import { getStore } from '../../app/store.ts';
+import { completeOffline } from '../offline/offline-store.ts';
 import { forgetRuntime } from '../offline/runtime-cache.ts';
 import { toShellError, type ShellError } from './errors.ts';
 import { acquireGameLock, trackStopping } from './game-lock.ts';
@@ -37,6 +38,8 @@ export type SessionPhase =
 export interface GameSession {
   phase: SessionPhase;
   status: RuntimeStatus;
+  /** Game files are coming from the network, not only from this device. */
+  downloading: boolean;
   error: ShellError | null;
   inputContext: InputContext;
   adapter: GameAdapter | null;
@@ -75,6 +78,9 @@ const STOP_MS = 20_000;
 /** A game that crashed may never answer. */
 const FAILED_STOP_MS = 3000;
 
+/** When to look whether a game is all on this device: once started, and when a large file may still be being written. */
+const COMPLETE_AFTER_MS = [8_000, 60_000];
+
 const MAX_LOG_ENTRIES = 1000;
 
 /** Merges log updates: known ids are replaced in place, new ids appended. */
@@ -96,6 +102,7 @@ export function mergeLog(current: LogEntry[], reset: boolean, entries: LogEntry[
 const INITIAL: GameSession = {
   phase: 'loading',
   status: { stage: 'idle', detail: 'Preparing' },
+  downloading: false,
   error: null,
   inputContext: { textEntry: false },
   adapter: null,
@@ -233,6 +240,23 @@ export function useGameSession(
       event.preventDefault();
       adapter.sendInput(input);
     };
+    // The service worker says when a game file is not on this device; without one, none are.
+    const worker = navigator.serviceWorker as ServiceWorkerContainer | undefined;
+    const onWorkerMessage = ({ data }: MessageEvent<{ type?: string; gameId?: string } | null>) => {
+      if (data?.type === 'downloading' && data.gameId === game.id) update({ downloading: true });
+    };
+    /** Then it is there for the next time, and for playing without a connection. */
+    let completing: ReturnType<typeof setTimeout> | undefined;
+    const complete = (runtime: LoadedRuntime, [wait, ...later]: readonly number[]) => {
+      if (wait === undefined) return;
+      completing = setTimeout(() => {
+        void completeOffline(game, runtime)
+          .catch(() => true)
+          .then((done) => {
+            if (!done && !controller.signal.aborted) complete(runtime, later);
+          });
+      }, wait);
+    };
     const onVisibility = () => adapter?.setVisible?.(document.visibilityState === 'visible');
     const onPageHide = () => void adapter?.persist().catch(() => undefined);
     // Desktop: closing the tab or the window asks first, as leaving does.
@@ -246,6 +270,8 @@ export function useGameSession(
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('beforeunload', onBeforeUnload);
+      worker?.removeEventListener('message', onWorkerMessage);
+      clearTimeout(completing);
       endMarker?.();
       endMarker = null;
     };
@@ -300,7 +326,10 @@ export function useGameSession(
         }
         if (controller.signal.aborted) return;
         endMarker = markSession(game.id);
-        update({ status: { stage: 'downloading', detail: 'Fetching game manifest' } });
+        update({
+          status: { stage: 'downloading', detail: 'Fetching game manifest' },
+          downloading: !worker?.controller,
+        });
         const [runtime, module, store] = await Promise.all([
           loadRuntime(game, controller.signal),
           loadAdapterModule(game.adapter!),
@@ -328,6 +357,7 @@ export function useGameSession(
         await adapter.start();
         update({ phase: 'running', status: { stage: 'running' } });
         void store?.recordRecentGame(game.id);
+        complete(runtime, COMPLETE_AFTER_MS);
         if (import.meta.env.DEV || new URLSearchParams(window.location.search).has('debug')) {
           // For tests: `emit` shows any layout or sheet, `sheet` is the one on show.
           (window as unknown as { __rogueArchive?: unknown }).__rogueArchive = {
@@ -344,6 +374,7 @@ export function useGameSession(
       }
     })();
 
+    worker?.addEventListener('message', onWorkerMessage);
     window.addEventListener('keydown', onKeyDown);
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onPageHide);

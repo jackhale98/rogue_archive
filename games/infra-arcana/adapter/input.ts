@@ -386,25 +386,34 @@ function mapControls(ask: Ask, state: DockState): TouchControlLayout {
       ...(gun && empty && !canReload && alt ? [swap] : []),
       ...cast,
       ...(gun ? [] : alt?.ranged ? [swap] : []),
+      // Dynamite and the like are lit with Use, then thrown.
+      ...((hud.explosive ?? 0) > 0 ? [use] : []),
       pack,
       look,
       more,
     ].slice(0, 7);
-    actions[0] = { ...actions[0]!, ...PRIMARY };
+    // Nobody has noticed the character yet: nothing to rush into.
+    if (ask.aware !== 0) actions[0] = { ...actions[0]!, ...PRIMARY };
   } else {
     // Quiet: what is here, then the ways to get about.
     const here = [
       ...(ask.item ? [a('get', { alternates: ['unload'], ...PRIMARY })] : []),
+      // A corpse that will rise again: kick it to pieces first.
+      ...((ask.rising ?? 0) > 0 ? [a('kick', { label: 'Kick corpse' })] : []),
       ...((ask.traps ?? 0) > 0 ? [a('disarm')] : []),
       ...((ask.doors ?? 0) > 0 ? [a('close')] : []),
     ].slice(0, 2);
-    const heal = hud.hp < hud.hpMax && (hud.medical ?? 0) > 0;
+    const supplies = (hud.medical ?? 0) > 0;
+    const heal = hud.hp < hud.hpMax && supplies;
+    // An infection turns into a disease, and a wound goes on hurting, whatever
+    // the hit points: the medical bag treats them first (item_misc.cpp).
+    const ill = supplies && hud.props.some(([text]) => /^(infected|wounded)\b/i.test(text));
     // The dark is frightening (src/property_data.cpp): it raises the shock.
     const dark = !!hud.lantern && !hud.lantern.on && hud.props.some(([text]) => /^dark area$/i.test(text));
     actions = [
       ...here,
       ...(canReload && !here.length ? [reload] : []),
-      ...(heal && hurt ? [a('medical')] : []),
+      ...(ill || (heal && hurt) ? [a('medical')] : []),
       ...(dark ? [a('lantern')] : []),
       run ?? a('run', { alternates: ['wait-long', 'wait'] }),
       use,
@@ -416,7 +425,8 @@ function mapControls(ask: Ask, state: DockState): TouchControlLayout {
     if (!ask.item) {
       const isLow = !!gun && (gun.loaded ?? 0) * 2 <= (gun.max ?? 0);
       const lead = actions.findIndex(
-        (entry) => entry.command === 'medical' || (entry.command === 'reload' && isLow),
+        (entry) =>
+          entry.command === 'medical' || entry.command === 'kick' || (entry.command === 'reload' && isLow),
       );
       if (lead >= 0) actions[lead] = { ...actions[lead]!, ...PRIMARY };
     }

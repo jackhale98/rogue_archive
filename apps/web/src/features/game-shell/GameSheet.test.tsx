@@ -315,4 +315,35 @@ describe('readableColor', () => {
     }
     expect(readableColor('var(--x)')).toBe('var(--x)');
   });
+
+  it('shows short facts by subject, a drawing in columns, and still takes the answer', () => {
+    render({
+      id: 'status',
+      title: 'Wynell',
+      facts: [
+        {
+          heading: 'Stats',
+          facts: [
+            { label: 'Str', value: '8' },
+            { label: [{ text: 'Heat', color: '#ffff00' }], value: 'Comfortable, for the time being' },
+          ],
+        },
+        { facts: [{ value: '##.\n#@.' }] },
+      ],
+      actions: [{ id: 'more', label: 'Skills' }],
+      cancel: 'Close',
+      size: 'full',
+    });
+    const facts = [...container.querySelectorAll<HTMLElement>('.sheet-fact')];
+    expect(facts.map((fact) => fact.textContent)).toEqual([
+      'Str 8',
+      'Heat Comfortable, for the time being',
+      '##.\n#@.',
+    ]);
+    expect(facts.map((fact) => fact.dataset.size)).toEqual([undefined, 'wide', 'full']);
+    expect(facts[2]!.dataset.drawn).toBe('true');
+    expect([...container.querySelectorAll('.sheet-facts h3')].map((h) => h.textContent)).toEqual(['Stats']);
+    click(button('Skills'));
+    expect(answers).toEqual([['status', { type: 'action', id: 'more' }]]);
+  });
 });

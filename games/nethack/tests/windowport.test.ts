@@ -478,7 +478,15 @@ describe('NetHack touch controls (docs/design/nethack-controls.md)', () => {
     expect(commands(at({ objects: 2 }))[0]).toBe('pickup');
     expect(commands(at({ objects: 1, containerHere: true }))[0]).toBe('loot');
     expect(commands(at({ underfoot: 'altar', carryingCorpse: true }))[0]).toBe('offer');
-    expect(labels(at({ underfoot: 'fountain' }))[0]).toBe('Drink');
+    expect(labels(at({ underfoot: 'fountain' }))[0]).toBe('Fountain…');
+    expect(commands(at({ underfoot: 'vibrating' }))[0]).toBe('apply');
+    // The Amulet: up is the way on, and on the Astral Plane an altar wins the game.
+    expect(controlsFor('map', dock(at({ underfoot: 'up', carryingAmulet: true }))).actions[0]).toMatchObject({
+      command: 'upstairs',
+      emphasis: 'primary',
+    });
+    expect(commands(at({ underfoot: 'altar', carryingAmulet: true, depth: -5 }))[0]).toBe('offer');
+    expect(commands(at({ underfoot: 'altar', carryingAmulet: true, depth: 30 }))[0]).toBe('here-menu');
     expect(commands(at({ underfoot: 'throne' }))[0]).toBe('sit');
     expect(commands(at({ hunger: 2 }))[0]).toBe('eat');
     expect(commands(at({ encumbrance: 2 }))[0]).toBe('drop-many');
@@ -555,6 +563,35 @@ describe('NetHack touch controls (docs/design/nethack-controls.md)', () => {
       command: `${FIGHT}4`,
       label: 'Fight',
     });
+  });
+
+  it('knows what a deep game adds: no prayer in Gehennom, wands beside spells, whom not to hit', () => {
+    const low = { trouble: TROUBLE.hp, hp: 5, hpMax: 100, adjacent: [4], adjacentChar: 'V' };
+    expect(commands(at(low))[0]).toBe('pray');
+    const hell = commands(at({ ...low, prayerless: true, carryingWand: true }));
+    expect(hell).not.toContain('pray');
+    expect(hell).toEqual(expect.arrayContaining(['quaff', 'fight:4', 'zap']));
+    // Spells and wands both.
+    const caster = at({ adjacent: [4], adjacentChar: 'V', spellsKnown: true, carryingWand: true });
+    expect(commands(caster)).toEqual(
+      expect.arrayContaining(['fight:4', 'cast', 'zap', 'inventory', 'shell:palette']),
+    );
+    // A floating eye: never a one-tap Fight, unless someone else is there to hit.
+    const eye = { adjacent: [4], adjacentChar: 'e', noMelee: [4] };
+    expect(commands(at(eye)).filter((id) => id.startsWith('fight'))).toEqual([]);
+    expect(commands(at({ ...eye, quiverReady: true, target: { dir: 4, char: 'e', distance: 1 } }))[0]).toBe(
+      'fire:4',
+    );
+    expect(commands(at({ ...eye, adjacent: [0, 4], noMelee: [0] }))[0]).toBe('fight:4');
+    // Half the hit points gone: the known way up, then healing.
+    const hurt = commands(
+      at({ adjacent: [4], adjacentChar: 'T', hp: 40, hpMax: 100, stairsUp: { x: 3, y: 3 } }),
+    );
+    expect(hurt.slice(0, 3)).toEqual(['fight:4', 'travel-up', 'quaff']);
+    // Nobody about: rest, not one turn's search. A unicorn horn cures what ails.
+    expect(commands(at({ hp: 40, hpMax: 100 }))[0]).toBe('rest-20');
+    expect(commands(at({ trouble: TROUBLE.confused, carryingHorn: true }))[0]).toBe('apply');
+    expect(commands(at({ trouble: TROUBLE.confused }))[0]).toBe('search');
   });
 
   it('prays, heals and holds them off when in trouble the player can see', () => {

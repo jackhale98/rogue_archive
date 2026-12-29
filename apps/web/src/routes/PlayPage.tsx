@@ -498,6 +498,7 @@ function GameShell({ gameId }: { gameId: string }) {
           <LoadingView
             title={game.title}
             status={session.status}
+            downloading={session.downloading}
             note={
               interruption === 'discarded'
                 ? 'The browser had closed the game while it was in the background.'

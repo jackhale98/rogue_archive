@@ -56,6 +56,16 @@ export interface PlayerState {
   quiver_desc: string;
 }
 
+/** upstream object-class-type.h: the kinds of things carried the dock asks about. */
+const ItemKind = { WANDS: 3, SCROLLS: 5, POTIONS: 7 } as const;
+
+/** Which of the things that save a life the character carries. */
+export interface Carried {
+  potions: boolean;
+  scrolls: boolean;
+  wands: boolean;
+}
+
 /** upstream menu.h MenuFlag (enums.js menu_flag). */
 export const MenuFlag = {
   NOSELECT: 0x0001,
@@ -301,6 +311,9 @@ export class GameTracker {
   confirmWord: string | null = null;
   /** The stat increase question was asked and the game is still in that prompt. */
   #statAsked = false;
+  /** The kind of thing in each slot of the pack that holds something, and each slot's last kind. */
+  readonly #pack = new Map<string, number>();
+  readonly #kinds = new Map<string, number>();
   /**
    * Whether the character has spells. DCSS only tells inside its menus: true
    * once the spell menu has opened, false once it said "You don't know any
@@ -374,8 +387,34 @@ export class GameTracker {
     );
   }
 
+  /** What is in the pack, once the game has said (null before). */
+  get carried(): Carried | null {
+    if (this.#kinds.size === 0) return null;
+    const kinds = new Set(this.#pack.values());
+    return {
+      potions: kinds.has(ItemKind.POTIONS),
+      scrolls: kinds.has(ItemKind.SCROLLS),
+      wands: kinds.has(ItemKind.WANDS),
+    };
+  }
+
+  /** The pack's slots that changed (tileweb.cc _send_item: always the quantity, the kind when it changes). */
+  #carry(inv: unknown): void {
+    if (typeof inv !== 'object' || inv === null) return;
+    for (const [slot, item] of Object.entries(
+      inv as Record<string, { base_type?: number; quantity?: number }>,
+    )) {
+      const kind = item?.base_type ?? this.#kinds.get(slot);
+      if (kind !== undefined) this.#kinds.set(slot, kind);
+      if (item?.quantity === 0) this.#pack.delete(slot);
+      else if (kind !== undefined && (item?.quantity || this.#pack.has(slot))) this.#pack.set(slot, kind);
+    }
+  }
+
   reset(): void {
     this.player = {};
+    this.#pack.clear();
+    this.#kinds.clear();
     this.inputMode = InputMode.NORMAL;
     this.uiState = UiState.NORMAL;
     this.layer = '';
@@ -421,6 +460,7 @@ export class GameTracker {
   apply(message: WebTilesMessage): boolean {
     switch (message.msg) {
       case 'player':
+        this.#carry(message.inv);
         Object.assign(this.player, message);
         return true;
       case 'input_mode': {

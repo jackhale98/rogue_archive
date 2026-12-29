@@ -58,7 +58,7 @@ function grid(lines: string[], cursor?: Grid['cursor']): Grid {
 }
 
 const raw = (fields: Partial<Record<number, number>>) => {
-  const values = new Int32Array(51);
+  const values = new Int32Array(53);
   values[10] = 13;
   values[11] = 1;
   values[13] = 1;
@@ -128,6 +128,12 @@ describe('state snapshot', () => {
       diggableAdjacent: 2,
       autoexplore: true,
       autoMore: true,
+    });
+    expect(parseState(raw({ ...TOWN_STATE, 51: 3, 52: 6 }))).toMatchObject({
+      devices: 3,
+      blind: false,
+      confused: true,
+      poisoned: true,
     });
   });
 
@@ -399,6 +405,49 @@ describe('docks', () => {
       'inventory',
       'shell:palette',
     ]);
+  });
+
+  it('keeps wands, staffs, rods and activations at hand while there is one that works', () => {
+    const at = (extra: Partial<DockState>) => ids(controlsFor('map', { ...base, ...extra }));
+    const near = { monstersInView: 1, monstersAdjacent: 1, attackDir: 4 };
+    for (const situation of [{}, { monstersInView: 1 }, near, { ...near, hp: 3 }]) {
+      expect(at({ ...situation, devices: 2 })).toContain('use');
+      expect(at({ ...situation, devices: 0 })).not.toContain('use');
+    }
+    // In good health, detecting (a spell, a device) comes before resting; hurt or drained, after.
+    const mage = { caster: true, devices: 1, sp: 30, maxSp: 30 };
+    expect(at(mage).slice(0, 3)).toEqual(['cast', 'use', 'rest']);
+    expect(at({ ...mage, sp: 12 }).slice(0, 3)).toEqual(['rest', 'cast', 'use']);
+  });
+
+  it('blind or confused, leads with a potion', () => {
+    const at = (extra: Partial<DockState>) => actions(controlsFor('map', { ...base, potions: 1, ...extra }));
+    for (const ailment of [{ blind: true }, { confused: true }]) {
+      expect(at({ ...ailment, monstersInView: 1 })[0]).toMatchObject({
+        command: 'quaff',
+        emphasis: 'primary',
+      });
+      expect(at(ailment)[0]!.command).toBe('quaff');
+    }
+    expect(at({}).map((action) => action.command)).not.toContain('quaff');
+  });
+
+  it('leaves what lies on the floor until the fight is over', () => {
+    const near = { monstersInView: 1, monstersAdjacent: 1, attackDir: 4, underObjects: 1 };
+    expect(ids(controlsFor('map', { ...base, ...near }))).not.toContain('pickup');
+    expect(ids(controlsFor('map', { ...base, underObjects: 1 }))[0]).toBe('pickup');
+    // An archer shoots first; the stairs still lead.
+    const archer = { ...base, monstersInView: 1, canFire: true, underObjects: 1 };
+    expect(ids(controlsFor('map', archer))[0]).toBe('fire-nearest');
+    expect(ids(controlsFor('map', { ...base, ...near, underFeature: 'down' }))[0]).toBe('downstairs');
+  });
+
+  it('turns the pages that have keys of their own for it', () => {
+    const page = controlsFor('menu', {
+      ...base,
+      bottom: '[Arrow keys, p/PgUp for previous page, n/PgDn for next page, ? for help, ESCAPE to exit.]',
+    });
+    expect(ids(page)).toEqual(['cancel', 'choose:p', 'choose:n', 'choose:?']);
   });
 
   it("offers Angband's own exploring only to those who turned it on", () => {

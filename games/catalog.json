@@ -1208,7 +1208,7 @@
       "title": "Infra Arcana",
       "subtitle": "Version 24.0.0",
       "description": "Early 20th-century cosmic horror with dynamite, tommy guns and a mind that can crack, as you descend beneath the Church of Starry Wisdom toward a relic no one should touch.",
-      "status": "experimental",
+      "status": "playable",
       "priority": 11,
       "effort": "high",
       "rationale": "A horror theme no other game here has, still released regularly, with its drawing kept apart from the game.",
@@ -1298,7 +1298,8 @@
         },
         {
           "environment": "Safari (macOS / iOS)",
-          "result": "untested"
+          "result": "partial",
+          "notes": "Played on a physical iPhone (iOS Safari) in December 2026: playable, with the touch controls. Desktop Safari not yet tested."
         },
         {
           "environment": "Chrome for Android",

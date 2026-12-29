@@ -65,16 +65,22 @@
 #include "messages.h"
 #include "move_mode.h"
 #include "output.h"
+#include "panels.h"
 #include "popup.h"
 #include "string_input_popup.h"
 #include "uilist.h"
 #include "veh_type.h"
 #include "vehicle.h"
 #include "vpart_position.h"
+#include "widget.h"
 #include "worldfactory.h"
 #include "third-party/imgui/imgui.h"
 
 #include "rogue-archive.h"
+
+static const efftype_id effect_bite( "bite" );
+static const efftype_id effect_bleed( "bleed" );
+static const efftype_id effect_infected( "infected" );
 
 // inventory_ui.cpp keeps this to itself (tests/conformance/upstream-drift.ts
 // checks that it stays the same).
@@ -337,7 +343,10 @@ void write_list( std::string &out, const uilist &menu )
         out += '}';
     }
     out += ']';
-    if( !menu.additional_actions.empty() ) {
+    // In these two the extra actions are shortcuts for the rows themselves
+    // (and, for item actions, for every action any item could have).
+    const bool shortcuts = menu.input_category == "ITEM_ACTIONS" || menu.input_category == "VEHICLE";
+    if( !menu.additional_actions.empty() && !shortcuts ) {
         out += ",\"actions\":[";
         first = true;
         input_context ctxt( menu.input_category );
@@ -561,6 +570,7 @@ struct surroundings {
     bool close = false;
     bool examine = false;
     bool butcher = false;
+    bool pulp = false;
     bool up = false;
     bool down = false;
 };
@@ -592,6 +602,12 @@ const surroundings &within_reach()
             near.pick_up = near.pick_up || ( cargo && !cargo->items().empty() );
         }
         near.pick_up = near.pick_up || can_interact_at( ACTION_PICKUP, here, p );
+        // A corpse that will rise again unless it is smashed (avatar::smash's own test).
+        if( !near.pulp && u.sees( here, p ) ) {
+            for( const item &it : here.i_at( p ) ) {
+                near.pulp = near.pulp || it.can_revive();
+            }
+        }
         if( p != at ) {
             near.close = near.close || can_interact_at( ACTION_CLOSE, here, p );
             near.examine = near.examine || can_interact_at( ACTION_EXAMINE, here, p );
@@ -615,21 +631,40 @@ std::vector<action_id> suggestions()
     const surroundings &near = within_reach();
     // Safe mode stopped the player: a creature came into view.
     if( g->safe_mode == SAFE_MODE_STOP ) {
+        // (Not "safe mode off": one tap would end the warnings for good. It is in More.)
         now.push_back( ACTION_IGNORE_ENEMY );
-        now.push_back( ACTION_TOGGLE_SAFEMODE );
     }
     const bool driving = u.controlling_vehicle;
-    if( !u.get_hostile_creatures( MAX_VIEW_DISTANCE ).empty() ) {
+    const bool hostiles = !u.get_hostile_creatures( MAX_VIEW_DISTANCE ).empty();
+    // Out of breath: blows get slower and weaker, and there is no running.
+    const bool winded = u.get_stamina() * 2 < u.get_stamina_max();
+    const bool bleeding = u.has_effect( effect_bleed );
+    if( hostiles ) {
+        if( winded && !driving ) {
+            now.push_back( ACTION_CYCLE_MOVE );
+        }
         const item_location wielded = u.get_wielded_item();
         if( wielded && ( wielded->is_gun() || wielded->has_flag( flag_REACH_ATTACK ) ) ) {
             now.push_back( ACTION_FIRE );
         }
-        if( !driving ) {
+        if( !winded && !driving ) {
             now.push_back( ACTION_CYCLE_MOVE );
         }
+        if( bleeding ) {
+            now.push_back( ACTION_USE );
+        }
+    } else if( bleeding || u.has_effect( effect_bite ) || u.has_effect( effect_infected ) ) {
+        // A bandage, disinfectant or antibiotics, from the list of what can be used.
+        now.push_back( ACTION_USE );
     }
     if( driving || near.controls ) {
         now.push_back( ACTION_CONTROL_VEHICLE );
+    }
+    if( near.pulp && !hostiles && !driving ) {
+        now.push_back( ACTION_SMASH );
+    }
+    if( winded && !hostiles && !driving ) {
+        now.push_back( ACTION_WAIT );
     }
     if( near.pick_up ) {
         now.push_back( ACTION_PICKUP );
@@ -771,6 +806,62 @@ screen_up *open_screen( int id )
 }
 
 std::string result;
+
+/** An entry of the sidebar: its label and what it says, both with colour tags. */
+using sidebar_entry = std::pair<std::string, std::string>;
+
+/** Whether the sidebar writes a widget's label before it (widget::layout). */
+std::string shown_label( const widget &own )
+{
+    static const flag_id no_label( "W_LABEL_NONE" );
+    return own._label.empty() || own.has_flag( no_label ) ? std::string() : own._label.translated();
+}
+
+/**
+ * What a widget of the sidebar says, as entries: the widgets a layout arranges
+ * one by one, and those that stand beside each other without labels (a limb
+ * and its bar, a direction and who is there) as one, the first being the label.
+ * Those with nothing to say are left out.
+ */
+void add_entries( const widget_id &id, const avatar &u, const int width,
+                  std::vector<sidebar_entry> &entries )
+{
+    // (A copy: showing one sets its range and height, as in widget::layout.)
+    widget own = id.obj();
+    if( own._style != "layout" ) {
+        const std::string text = own.show( u, width );
+        if( !string_empty_or_whitespace( remove_color_tags( text ) ) ) {
+            const std::string label = shown_label( own );
+            // The sidebar gives a drawing (the overmap around the player) no label: the page does.
+            entries.emplace_back( label.empty() && text.find( '\n' ) != std::string::npos ?
+                                  own._label.translated() : label, text );
+        }
+        return;
+    }
+    const std::vector<widget_id> parts = own.widgets( !own._clauses.empty() );
+    const bool one = own._arrange != "rows" && parts.size() > 1 &&
+    std::all_of( parts.begin(), parts.end(), []( const widget_id & part ) {
+        return part->_style != "layout" && shown_label( *part ).empty();
+    } );
+    if( !one ) {
+        for( const widget_id &part : parts ) {
+            add_entries( part, u, width, entries );
+        }
+        return;
+    }
+    widget name = parts.front().obj();
+    std::string says;
+    for( auto part = parts.begin() + 1; part != parts.end(); ++part ) {
+        widget beside = part->obj();
+        const std::string text = beside.show( u, width );
+        if( !string_empty_or_whitespace( remove_color_tags( text ) ) ) {
+            says += ( says.empty() ? "" : " " ) + text;
+        }
+    }
+    if( !says.empty() ) {
+        entries.emplace_back( name.show( u, width ), says );
+    }
+}
 
 } // namespace
 
@@ -1098,6 +1189,49 @@ EMSCRIPTEN_KEEPALIVE const char *ra_hud()
     if( time != _( "???" ) ) {
         // (No watch, and no sky to tell it by.)
         say( "", time );
+    }
+    result += ']';
+    return result.c_str();
+}
+
+/**
+ * The sidebar the player chose, as JSON [[panel, [[label, text], ...]], ...]:
+ * all of it, however few rows the screen has, with the game's own words and
+ * colours. Without the message log and the pixel minimap, which are drawn, not
+ * written. "" outside a game.
+ */
+EMSCRIPTEN_KEEPALIVE const char *ra_sidebar()
+{
+    result.clear();
+    if( !ra_in_game() || !ra_waiting_context() ) {
+        return result.c_str();
+    }
+    const avatar &u = get_avatar();
+    result += '[';
+    bool first = true;
+    for( const window_panel &panel : panel_manager::get_manager().get_current_layout().panels() ) {
+        const widget_id &wgt = panel.get_widget();
+        if( !panel.toggle || !panel.render() || wgt.is_null() || !wgt.is_valid() ) {
+            continue;
+        }
+        std::vector<sidebar_entry> entries;
+        // (custom_draw_func leaves a column free on each side.)
+        add_entries( wgt, u, panel.get_width() - 2, entries );
+        if( entries.empty() ) {
+            continue;
+        }
+        result += first ? "[" : ",[";
+        first = false;
+        ra_json_string( result, panel.get_name() );
+        result += ",[";
+        for( size_t i = 0; i < entries.size(); i++ ) {
+            result += i == 0 ? "[" : ",[";
+            ra_json_string( result, entries[i].first );
+            result += ',';
+            ra_json_string( result, entries[i].second );
+            result += ']';
+        }
+        result += "]]";
     }
     result += ']';
     return result.c_str();

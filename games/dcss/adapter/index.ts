@@ -782,6 +782,7 @@ class DcssAdapter implements GameAdapter {
       quiver: player.quiver_desc,
       escape: tracker.orb || tracker.zotLow,
       caster: tracker.caster,
+      ...(tracker.carried ? { carried: tracker.carried } : {}),
       ...(tracker.engine?.command ? { here: tracker.engine } : {}),
       pages: tracker.engine?.pages,
       popup: this.#popupState(),

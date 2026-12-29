@@ -229,7 +229,8 @@ test('Shift latches for one action: Shift + tap in a menu shows item details ins
   await expect(shift).toHaveAttribute('aria-pressed', 'true');
 
   // Every new game starts with food in slot a; without Shift, tapping it would eat it.
-  const food = (await findCell(page, 'Some food'))!;
+  // (With its symbol: food lying in view is in the sidebar too, as ";: Some food".)
+  const food = (await findCell(page, '; Some food'))!;
   const point = await cellCenter(page, { x: food.x + 2, y: food.y });
   await page.touchscreen.tap(point.x, point.y);
   await waitForScreenText(page, 'A ration of food');

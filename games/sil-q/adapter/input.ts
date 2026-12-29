@@ -667,6 +667,10 @@ export interface DockState {
   potions?: number;
   foodCarried?: number;
   throwing?: boolean;
+  staffs?: number;
+  horns?: number;
+  /** The truce in Morgoth's throne room: a shot or a blow ends it. */
+  truce?: boolean;
   underContainer?: 'none' | 'chest' | 'trapped-chest' | 'skeleton' | 'done';
   /** The price of a point in the cheapest trained skill (0: none). */
   skillCost?: number;
@@ -750,10 +754,8 @@ export function mapLead(state: DockState): TouchAction | null {
   const under = state.underFeature ?? 'none';
   const primary = { emphasis: 'primary' as const };
   if (state.underObject === 'crown') return a('prise', { ...primary, alternates: ['pickup'] });
-  if (state.onTheRun)
-    // Escaping with a Silmaril: up is the way out.
-    return a('upstairs', { ...(under === 'up' ? primary : {}), alternates: ['downstairs'] });
-  if (under === 'down') return a('downstairs', { ...primary, alternates: ['upstairs'] });
+  // (Escaping with a Silmaril, up is the way out, and down is not offered.)
+  if (under === 'down' && !state.onTheRun) return a('downstairs', { ...primary, alternates: ['upstairs'] });
   if (under === 'up') return a('upstairs', { ...primary, alternates: ['downstairs'] });
   // What takes a while waits until nobody is watching.
   const quiet = !(state.monstersInView ?? 0);
@@ -803,8 +805,24 @@ function mapControls(state: DockState): TouchControlLayout {
   const oil = state.flask
     ? a(`${OIL}${state.flask}`, { label: 'Oil', alternates: ['throw', 'throw-nearest'] })
     : null;
+  // Staffs and horns put them to sleep, frighten them or slow them.
+  const devices = [
+    ...((state.staffs ?? 0) > 0 ? [a('activate', { alternates: ['play', 'use'] })] : []),
+    ...((state.horns ?? 0) > 0 ? [a('play', { label: 'Horn', alternates: ['activate', 'use'] })] : []),
+  ];
   let actions: TouchAction[];
-  if (wounded && inView > 0) {
+  if (state.truce && inView > 0 && !adjacent && !wounded) {
+    // Morgoth's throne room, before the first blow: one shot ends the truce, so
+    // stealth and song lead and nothing that attacks is a tap away.
+    actions = [
+      { ...stealth, alternates: ['fire', 'throw', 'run'] },
+      ...sing,
+      ...leading.map((action) => ({ ...action, emphasis: undefined })),
+      look,
+      pack,
+      more,
+    ];
+  } else if (wounded && inView > 0) {
     // Low health with enemies about: heal, or leave by the stairs underfoot.
     const stairs = state.underFeature === 'down' || state.underFeature === 'up' ? leading : [];
     const heal = [
@@ -816,17 +834,21 @@ function mapControls(state: DockState): TouchControlLayout {
       ...stairs,
       ...heal,
       // Nothing to heal with: a way to keep them off.
-      ...(heal.length ? [] : [shoot]),
+      ...devices,
+      ...(heal.length || devices.length ? [] : [shoot]),
       ...sing,
       pack,
       look,
       more,
     ];
   } else if (adjacent > 0) {
-    // In melee (attack by moving into the monster with the pad): hold, sing, throw, swap places.
+    // In melee (attack by moving into the monster with the pad, whose middle
+    // holds): a potion for the fight, or hold; sing, throw, swap places.
     actions = [
       ...leading,
-      a('hold', { alternates: ['rest', ...DOOR_ALTERNATES] }),
+      (state.potions ?? 0) > 0
+        ? a('quaff', { alternates: ['eat', 'activate', 'play', 'hold'] })
+        : a('hold', { alternates: ['rest', ...DOOR_ALTERNATES] }),
       ...sing,
       oil ?? throwing,
       ...(state.canExchange ? [a('exchange', { alternates: DOOR_ALTERNATES })] : [stealth]),
@@ -859,7 +881,11 @@ function mapControls(state: DockState): TouchControlLayout {
               'pickup',
             ],
           });
-    actions = [...leading, stealth, run ?? rest, pack, look, more];
+    // A song goes on (and uses the voice) while exploring, so it stays in sight.
+    // On the run with a Silmaril there is no time to rest.
+    const pace =
+      state.onTheRun && !wounded ? a('run', { label: 'Run ⇧', alternates: ['rest', 'hold'] }) : rest;
+    actions = [...leading, stealth, ...sing, run ?? pace, pack, look, more];
   }
   // A latched Run stays visible whatever the situation.
   if (run && !actions.includes(run)) actions.splice(leading.length, 0, run);

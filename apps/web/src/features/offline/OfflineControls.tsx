@@ -109,7 +109,9 @@ export function OfflineButton({ game }: { game: CatalogGame }) {
           ? `Download ${game.title} again for offline play (the last try failed: ${status.message})`
           : status.kind === 'outdated'
             ? `Update the offline copy of ${game.title}`
-            : `Download ${game.title} for offline play`;
+            : status.kind === 'partial'
+              ? `Download the rest of ${game.title} (${formatBytes(status.missing)}) for offline play`
+              : `Download ${game.title} for offline play`;
       return (
         <button
           type="button"

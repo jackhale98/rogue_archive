@@ -2,7 +2,7 @@ import type { RuntimeStage, RuntimeStatus } from '@rogue-archive/game-api';
 import { formatBytes } from './runtime.ts';
 
 const STAGES: { stage: RuntimeStage; label: string }[] = [
-  { stage: 'downloading', label: 'Downloading game files' },
+  { stage: 'downloading', label: 'Loading game files' },
   { stage: 'initializing', label: 'Starting the runtime' },
   { stage: 'restoring-saves', label: 'Restoring saved games' },
   { stage: 'ready', label: 'Ready' },
@@ -11,11 +11,14 @@ const STAGES: { stage: RuntimeStage; label: string }[] = [
 export function LoadingView({
   title,
   status,
+  downloading,
   note,
   onCancel,
 }: {
   title: string;
   status: RuntimeStatus;
+  /** Game files are coming from the network, not only from this device. */
+  downloading: boolean;
   /** Why the game is loading again. */
   note?: string;
   onCancel(): void;
@@ -41,7 +44,7 @@ export function LoadingView({
             return (
               <li key={entry.stage} className={`stage-list__item stage-list__item--${state}`}>
                 <span aria-hidden="true">{state === 'done' ? '✓' : state === 'active' ? '›' : '·'}</span>{' '}
-                {entry.label}
+                {entry.stage === 'downloading' && downloading ? 'Downloading game files' : entry.label}
                 {state === 'done' ? <span className="visually-hidden"> (done)</span> : null}
               </li>
             );
@@ -49,10 +52,16 @@ export function LoadingView({
         </ol>
         {progress && progress.total > 0 ? (
           <div className="progress">
-            <progress max={progress.total} value={progress.loaded} aria-label="Download progress" />
-            <span className="muted">
-              {formatBytes(progress.loaded)} of {formatBytes(progress.total)}
-            </span>
+            <progress
+              max={progress.total}
+              value={progress.loaded}
+              aria-label={downloading ? 'Download progress' : 'Loading progress'}
+            />
+            {downloading ? (
+              <span className="muted">
+                {formatBytes(progress.loaded)} of {formatBytes(progress.total)}
+              </span>
+            ) : null}
           </div>
         ) : null}
         <button type="button" className="button button--quiet" onClick={onCancel}>

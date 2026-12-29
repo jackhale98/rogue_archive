@@ -469,7 +469,6 @@ const SUGGESTIONS = 3;
 /** Names that need no thought on a button, for what the game suggests. */
 export const SUGGESTED: Record<string, string> = {
   ignore_enemy: 'Ignore enemy',
-  safemode: 'Safe mode off',
   cycle_move: 'Run / walk',
   control_vehicle: 'Drive',
   pickup: 'Pick up',
@@ -477,6 +476,9 @@ export const SUGGESTED: Record<string, string> = {
   LEVEL_DOWN: 'Go down',
   examine: 'Examine',
   eat: 'Eat',
+  apply: 'Treat wound',
+  smash: 'Smash corpse',
+  wait: 'Catch breath',
   toggle_run: 'Stop running',
   toggle_crouch: 'Stand up',
   toggle_prone: 'Stand up',
@@ -506,10 +508,10 @@ export function controlsFor(
       return {
         directionPad: PAD,
         actions: [
-          'inventory',
-          'look',
-          'action_menu',
-          MORE,
+          a('inventory', { alternates: ['apply', 'eat', 'wield', 'wear', 'reload_item', 'throw', 'craft'] }),
+          a('look', { alternates: ['map', 'listitems', 'examine', 'peek', 'messages'] }),
+          a('action_menu', { alternates: ['smash', 'grab', 'autoattack', 'wait', 'sleep'] }),
+          { ...MORE, alternates: ['player_data', 'medical', 'bionics', 'zones', 'safemode'] },
           ...(ui?.now ?? []).slice(0, SUGGESTIONS).map((action) =>
             a(DO + action.id, {
               label: SUGGESTED[action.id] ?? shortName(action),

@@ -3,7 +3,8 @@
  * What the game's sidebar and message window say, over the map on a phone,
  * where both are off the edge of the screen: whatever is not as it should be,
  * the limbs' and stamina bars among them (port/rogue-archive-ui.cpp ra_hud),
- * and the latest messages. Pressing the status shows the game's own sidebar.
+ * and the latest messages. Pressing the status shows all the sidebar says, in a
+ * dialog, or the game's own sidebar where its menus are as the game draws them.
  * Over the game's other screens there is a button that makes them larger.
  */
 import type { TextRun } from '@rogue-archive/game-api';
@@ -102,7 +103,7 @@ export class Hud {
     this.status.setAttribute(
       'aria-label',
       `Status: ${entries.map(([name, text]) => `${name} ${stripTags(text)}`.trim()).join(', ')}. ${
-        open ? 'Back to the map' : 'Show the sidebar'
+        open ? 'Back to the map' : 'Show all of it'
       }`,
     );
     if (open) {

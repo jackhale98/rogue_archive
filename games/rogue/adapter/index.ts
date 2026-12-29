@@ -474,7 +474,7 @@ class RogueAdapter implements GameAdapter {
       this.#setRun(this.#run === input.commandId ? false : input.commandId);
       return;
     }
-    // "Fight ↖B": `f` and the direction in one gesture (or `t`, at a floating eye).
+    // "Fight ↖B": `f` and the direction in one gesture (or `t`, for a throw).
     const directed = directedKeys(input.commandId);
     if (directed) {
       this.#unlatchRun();
@@ -884,6 +884,8 @@ class RogueAdapter implements GameAdapter {
         monsters: leads?.monsters,
         missile: situation ? bestMissile(situation.pack) : null,
         wand: situation?.pack.some((item) => item.type === '/'),
+        potions: situation?.pack.some((item) => item.type === '!'),
+        scrolls: situation?.pack.some((item) => item.type === '?'),
         aquator: leads?.aquator,
         picked: context === 'menu' ? this.#picked : null,
         asking: screen?.kind === 'options' ? screen.asking : undefined,

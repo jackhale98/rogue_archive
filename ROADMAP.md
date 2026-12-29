@@ -31,7 +31,9 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] A game in progress is not lost by accident (docs/architecture/game-api.md, "Keeping a game in progress"): Back closes what is open, then asks; one tab per game; a page the browser killed offers Continue, with less memory where the game has a lighter display; exports say when they would leave the game out, imports when they would replace something (`e2e/session.spec.ts`)
 - [x] The game's own menus as native dialogs (`GameSheet`), driven by the engine
 - [x] Offline copies survive an update until the new build is complete; files stream while they are cached; a full device still plays (`e2e/offline.spec.ts`)
+- [x] Nothing is downloaded twice: an update fetches only the files that changed, a game that was played counts as downloaded, and the start screen says "Downloading" only when it is (docs/architecture/deployment.md, "Offline")
 - [x] The play screen in the site's palette, with 44 px targets; long-press options stay on the screen for both hands (`e2e/session.mobile.spec.ts`)
+- [x] The touch buttons late in every game, played deep down with each game's debug mode and a tester that has only what the page offers; the rules that were wrong there corrected; Angband, Sil-Q, Brogue, NetHack and Cataclysm kept as tests (`e2e/late-game.mobile.spec.ts`, docs/contributing/late-game-testing.md)
 - [x] No text is cut off on phones, on the site's pages, in dialogs, in the games' messages or on buttons (docs/design/mobile-play.md, "Nothing is cut off"; `e2e/cut-text.ts`)
 - [ ] Check on a real iPhone: the swipe back, a page the system discarded, export and import from the Home Screen app, safe areas, VoiceOver
 
@@ -80,6 +82,7 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] Phone layout: status band, stats drawer, minimap popup button, full-frame popups and menus, shorter message pane, long-press to describe a square
 - [x] Action structure for DCSS's ~70 commands: six-button dock with long-press fans, thumb pad with Run latch, context docks (menus, --more--, yes/no, item prompts, text, targeting, level map), full palette (docs/design/mobile-play.md#dcss)
 - [x] Message log from DCSS's message stream (colours, rollbacks)
+- [x] The map glides with each step and follows the finger, instead of moving a whole square at a time (docs/design/mobile-play.md)
 - [x] Touch controls from the controls audit (docs/design/controls-audit.md): combat dock when hostile monsters are in view (read from the client's own map, as upstream's monster list does; "Fire: *quiver*"; no Explore or Rest), stairs button from what is underfoot (Down/Up/Pray/Shop/Enter/Exit, else Travel), Orb or Zot → stairs first, Ability leads for non-casters, separate aim/look/direction docks, menu docks by tag (travel, pick up and multi-select, spells and abilities, yes/no with Always), Str/Int/Dex buttons at level-up, Attack latch (Ctrl+direction), quiver cycling, add macro, save now
 - [x] Engine conformance: key coverage against `cmd-keys.h` (and the keys prompts read themselves); upstream drift check (including what the touch controls read); native (clang + libc++) vs WebAssembly replay of seeded games through the same platform interface, message for message
 - [x] e2e: desktop (new character, auto-explore, log, menus, save, reload, continue) and phone (tap creation, status drawer, dock, fans, stairs button, look dock, Attack latch, Ability for a Fighter, travel menu dock, combat dock when a monster comes into view)
@@ -222,6 +225,7 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] Starts and plays on an iPhone 15 Pro (iOS 27, Safari), Text and Tiles
 - [ ] A long game on real phones: memory, load time, late-game screens
 - [x] In the library as `experimental`
+- [x] Everything the sidebar says as a dialog, readable upright and sideways (press the status)
 
 ## Phase 6g — DRL 0.10.12c 🟡 experimental
 
@@ -244,7 +248,7 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] `experimental`: the definition of done met, with a cover captured from the Tiles display
 - [ ] `playable` once Tiles has been played on a physical phone and death and the mortem have an e2e test by touch
 
-## Phase 6h — Infra Arcana 24.0.0 🟡 experimental
+## Phase 6h — Infra Arcana 24.0.0 ✅ playable
 
 - [x] Feasibility report: docs/games/infra-arcana-feasibility.md
 - [x] License/provenance report (AGPL-3.0-or-later code and data; tinyxml2 zlib, mINI MIT; the map tiles as part of the game; no logo, fonts or sounds shipped)
@@ -257,8 +261,8 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] CI build, deploy, weekly canary (latest release and `main`)
 - [x] Tiles: the game's own, as a Display setting that can be changed while playing, coloured and outlined by upstream's rules; shipped as part of the game under its licence
 - [ ] Sounds whose licences allow it
-- [ ] Played on physical phones (iOS Safari, Android Chrome), Firefox and desktop Safari
-- [ ] `playable` once it has been played on a physical phone
+- [x] Played on a physical iPhone (iOS Safari): `playable`
+- [ ] Android Chrome, Firefox and desktop Safari
 
 ## Phase 6i — IVAN 0.60 🟠 prototype
 
@@ -285,5 +289,5 @@ Brought forward, before Shattered Pixel Dungeon, at the owner's request.
 
 ## Phase 6 — Catalog expansion (after DCSS)
 
-~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.1~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.12c~~ (experimental, Phase 6g) → ~~Cataclysm: DDA 0.I-1~~ (experimental, Phase 6f) → ~~Infra Arcana 24.0.0~~ (experimental, Phase 6h) → IVAN 0.60 (prototype, Phase 6i) → Shattered Pixel Dungeon.
+~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.1~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.12c~~ (experimental, Phase 6g) → ~~Cataclysm: DDA 0.I-1~~ (experimental, Phase 6f) → ~~Infra Arcana 24.0.0~~ (Phase 6h) → IVAN 0.60 (Phase 6i) → Shattered Pixel Dungeon.
 Watchlist: ToME (asset licensing), GearHead (noncommercial assets).

@@ -97,7 +97,7 @@ describe('Rogue state', () => {
 
   it('reads the monsters next to the hero and an aquator in sight', () => {
     const map = (rows: string[]) => grid(['', ...Array(9).fill(''), ...rows]);
-    // The hero at 40,11: a bat above, a floating eye to the right; an aquator further off.
+    // The hero at 40,11: a bat above, an emu to the right; an aquator further off.
     const screen = map([`${' '.repeat(36)}|A..B..|`, `${' '.repeat(36)}|...@E.|`]);
     expect(mapLeads(screen, playing)).toEqual({
       adjacent: [
@@ -462,19 +462,40 @@ describe('Rogue keys and docks', () => {
     expect(directedKeys('fight-at:y')).toEqual({ keys: [102, 121], item: null });
     expect(directedKeys('throw-at:n:f')).toEqual({ keys: [116, 110], item: 'f' });
     expect(directedKeys('fight-at:x')).toBeNull();
-    // A floating eye paralyses whoever hits it: throw instead, unless another monster is there.
+    // (E is an emu in this version, and harmless: a fight like any other.)
     expect(map({ adjacent: [{ key: 'l', arrow: '→', letter: 'E' }] })[1]).toMatchObject({
-      command: 'throw-at:l',
-      label: 'Throw →E',
+      command: 'fight-at:l',
+      label: 'Fight →E',
     });
+    // With a wand, Zap takes the place of Search.
+    const troll = [{ key: 'j', arrow: '↓', letter: 'T' }];
+    const commands = (extra: Parameters<typeof map>[0]) => map(extra).map((action) => action.command);
+    expect(commands({ adjacent: troll, monsters: true, wand: true }).slice(0, 2)).toEqual([
+      'zap',
+      'fight-at:j',
+    ]);
+    // Badly hurt: what the pack has against it, then the fight.
     expect(
-      map({
-        adjacent: [
-          { key: 'l', arrow: '→', letter: 'E' },
-          { key: 'j', arrow: '↓', letter: 'K' },
-        ],
-      })[1],
-    ).toMatchObject({ command: 'fight-at:j', label: 'Fight ↓K' });
+      commands({
+        hp: 20,
+        maxHp: 90,
+        adjacent: troll,
+        monsters: true,
+        wand: true,
+        potions: true,
+        scrolls: true,
+      }),
+    ).toEqual(['zap', 'read', 'quaff', 'fight-at:j', 'inventory', 'run', 'shell:palette']);
+    expect(
+      commands({ hp: 20, maxHp: 90, adjacent: troll, monsters: true, onStairs: true, potions: true }),
+    ).toEqual(['downstairs', 'quaff', 'fight-at:j', 'inventory', 'identify', 'shell:palette']);
+    expect(commands({ hp: 20, maxHp: 90, adjacent: troll, monsters: true })).toEqual([
+      'fight-at:j',
+      'inventory',
+      'run',
+      'identify',
+      'shell:palette',
+    ]);
     // Hallucinating: the direction, not the letter.
     expect(map({ adjacent: [{ key: 'h', arrow: '←', letter: '' }] })[1]).toMatchObject({
       command: 'fight-at:h',

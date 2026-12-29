@@ -157,10 +157,16 @@
     var map_listener = null;
     function handle_message_backlog() {
       var map_changed = false;
+      var map_drawn = false;
+      var map_cleared = false;
       var messages_changed = false;
       while (message_queue.length && message_inhibit === 0) {
         var msg = message_queue.shift();
         if (msg.msg === 'map' || msg.msg === 'player') map_changed = true;
+        if (msg.msg === 'map') {
+          map_drawn = true;
+          if (msg.clear) map_cleared = true;
+        }
         if (msg.msg === 'input_mode') note_input_mode(msg.mode);
         try {
           comm.handle_message(msg);
@@ -171,7 +177,7 @@
         if (msg.msg === 'msgs' || msg.msg === 'layout') messages_changed = true;
       }
       if (messages_changed) fit_messages();
-      if (map_changed && map_listener) map_listener();
+      if (map_changed && map_listener) map_listener(map_drawn, map_cleared);
     }
 
     function inhibit_messages() {
@@ -650,7 +656,7 @@
    * - Taps and long presses keep working (the view's position is the
    *   client's, so a tap still lands on the cell under the finger).
    */
-  function map_gestures(renderer, options, minimap, enums) {
+  function map_gestures(renderer, options, minimap, enums, glide) {
     var MIN_ZOOM = 0.5;
     var MAX_ZOOM = 4;
     var SLOP_PX = 12;
@@ -707,6 +713,7 @@
         if (!on_map(event)) return;
         if (event.touches.length === 2) {
           drag = null;
+          glide.stop();
           pinch = { distance: distance(event.touches), zoom: zoom };
         } else if (event.touches.length === 1) {
           var touch = event.touches[0];
@@ -745,12 +752,16 @@
         drag.moving = true;
         event.preventDefault();
         // Cell size in CSS pixels (cell_width is in CSS pixels; the canvas is scaled for the device).
-        var x = drag.center.x - Math.round(dx / renderer.cell_width);
-        var y = drag.center.y - Math.round(dy / renderer.cell_height);
+        // The client's view goes by whole squares; the glide shows the part of one between them.
+        var to_x = drag.center.x - dx / renderer.cell_width;
+        var to_y = drag.center.y - dy / renderer.cell_height;
+        var x = Math.round(to_x);
+        var y = Math.round(to_y);
         if (x !== renderer.view_center.x || y !== renderer.view_center.y) {
           renderer.set_view_center(x, y);
           minimap.update_overlay();
         }
+        glide.hold(to_x - x, to_y - y);
       },
       { passive: false },
     );
@@ -760,6 +771,7 @@
         if (bridge.zoomChanged) bridge.zoomChanged(zoom);
       }
       if (drag && drag.moving) {
+        glide.release();
         // A drag is not a tap: no click on the cell where it ended.
         event.preventDefault();
       }
@@ -767,6 +779,347 @@
     }
     document.addEventListener('touchend', end, { passive: false });
     document.addEventListener('touchcancel', end, { passive: false });
+  }
+
+  /**
+   * The map glides with the character. The client keeps the character in the
+   * middle and redraws the map a square further on with every step, so it
+   * jumps from square to square. Here a layer over the map (the client's own
+   * picture, with the squares it has just scrolled away) slides from where the
+   * map was to where it is, while the character stays where they are on the
+   * screen, and so do the monsters that come along. The client's map under the
+   * layer is as upstream draws it, already in its new place: taps go there.
+   *
+   * A finger looking around moves it the same way, by pixels (map_gestures).
+   */
+  function map_glide(renderer, map_knowledge, player, enums) {
+    /** Squares drawn past the view's edges, and the most the map trails behind (while exploring). */
+    var MARGIN = 3;
+    /** A longer way than this at once is no walk (a teleport, back from looking around). */
+    var STEP = 2;
+    /** How long a step on its own takes, and the least and most for one of several (ms). */
+    var ALONE_MS = 120;
+    var LEAST_MS = 60;
+    var MOST_MS = 170;
+    /** Steps further apart than this are not one walk. */
+    var PAUSE_MS = 400;
+    /** Letting go of the map: back to whole squares. */
+    var SETTLE_MS = 80;
+    var FRAME_MS = 16;
+
+    var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var layer = null;
+    var layer_ctx = null;
+    var frame = 0;
+    /**
+     * Under way: `camera`, how many squares behind the map was at `start` (as
+     * much is left of it at `end` as of the time), and `movers`, who glides.
+     * `held`: a finger holds the map there.
+     */
+    var glide = null;
+    /** Where all was when the map was last drawn. */
+    var last = null;
+    var step_at = -Infinity;
+    var pace = 0;
+
+    /** The client's renderer on a canvas of its own, with a margin around the view, without the movers. */
+    var wide = Object.create(renderer);
+    var world = document.createElement('canvas');
+    var grounds = {};
+    wide.draw_minibars = function () {};
+    wide.render_grid_cell = function (x, y) {
+      renderer.render_grid_cell.call(this, x, y, grounds[x + ',' + y]);
+    };
+    /** The same for one figure alone, on nothing. */
+    var figure = Object.create(renderer);
+    figure.draw_background = figure.render_flash = figure.render_cursors = function () {};
+    var figure_canvases = [];
+
+    function copy(cell, tile) {
+      return Object.assign({}, cell, { t: Object.assign({}, cell.t, tile) });
+    }
+    /** A square without who stands on it. */
+    function ground_of(cell) {
+      var bare = copy(cell, {
+        fg: { value: 0 },
+        doll: null,
+        mcache: null,
+        icons: [],
+        sy: 0,
+        left_overlap: 0,
+      });
+      bare.g = ' ';
+      return bare;
+    }
+    /** Who stands on a square, without the square (its water still hides their feet). */
+    function draw_figure(canvas, x, y) {
+      var size = renderer.scaled_size();
+      // Figures reach over the square's upper and left edges.
+      canvas.width = 2 * size.width;
+      canvas.height = 2 * size.height;
+      figure.init(canvas);
+      var cell = map_knowledge.get(x, y);
+      var bg = (cell.t && cell.t.bg) || {};
+      var ground = true;
+      // do_render_cell starts with the square's black ground.
+      figure.ctx.fillRect = function () {
+        if (ground) ground = false;
+        else CanvasRenderingContext2D.prototype.fillRect.apply(this, arguments);
+      };
+      figure.render_cell(
+        x,
+        y,
+        size.width,
+        size.height,
+        copy(cell, { bg: { value: bg.value, WATER: bg.WATER }, cloud: 0, travel_trail: 0, ov: null }),
+      );
+      delete figure.ctx.fillRect;
+    }
+
+    /** Where the view, the character and the monsters in it are; null where the view does not follow. */
+    function look() {
+      if (!renderer.cols || renderer.ui_state === enums.ui.VIEW_MAP) return null;
+      if (map_knowledge.player_on_level() === false) return null;
+      var monsters = {};
+      for (var y = renderer.view.y; y < renderer.view.y + renderer.rows; y++) {
+        for (var x = renderer.view.x; x < renderer.view.x + renderer.cols; x++) {
+          var cell = map_knowledge.get(x, y);
+          if (cell.mon && cell.mon.id && cell.t && map_knowledge.visible(cell))
+            monsters[cell.mon.id] = { x: x, y: y };
+        }
+      }
+      return {
+        center: { x: renderer.view_center.x, y: renderer.view_center.y },
+        player: { x: player.pos.x, y: player.pos.y },
+        monsters: monsters,
+      };
+    }
+
+    function left_at(time) {
+      if (!glide) return 0;
+      if (glide.held) return 1;
+      return Math.min(1, Math.max(0, (glide.end - time) / (glide.end - glide.start)));
+    }
+    function limit(squares) {
+      return Math.min(MARGIN, Math.max(-MARGIN, squares));
+    }
+    function far(a, b) {
+      return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+    }
+    /** What is left of an old lag, and the step just made. */
+    function behind(lag, left, from, to) {
+      return {
+        x: limit((lag ? lag.x * left : 0) + from.x - to.x),
+        y: limit((lag ? lag.y * left : 0) + from.y - to.y),
+      };
+    }
+
+    function show_layer() {
+      var dungeon = renderer.element;
+      // (A new game replaces the page's markup.)
+      if (!layer || !layer.isConnected) {
+        layer = document.createElement('canvas');
+        layer.id = 'ra_glide';
+        layer_ctx = layer.getContext('2d', { alpha: false });
+        dungeon.insertAdjacentElement('afterend', layer);
+      }
+      if (layer.width !== dungeon.width || layer.height !== dungeon.height) {
+        layer.width = dungeon.width;
+        layer.height = dungeon.height;
+      }
+      layer.style.width = dungeon.style.width;
+      layer.style.height = dungeon.style.height;
+      layer.style.left = dungeon.offsetLeft + 'px';
+      layer.style.top = dungeon.offsetTop + 'px';
+      layer.style.display = 'block';
+    }
+
+    function stop() {
+      glide = null;
+      cancelAnimationFrame(frame);
+      frame = 0;
+      if (layer) layer.style.display = 'none';
+    }
+
+    /** The view and the squares around it the glide passes over, without the movers; and the movers. */
+    function draw_world() {
+      // Any way the finger goes, or the way that is left.
+      var past = glide.held
+        ? { x: 1, y: 1 }
+        : { x: Math.max(0, glide.camera.x), y: Math.max(0, glide.camera.y) };
+      var before = glide.held
+        ? { x: 1, y: 1 }
+        : { x: Math.max(0, -glide.camera.x), y: Math.max(0, -glide.camera.y) };
+      var size = renderer.scaled_size();
+      var cols = renderer.cols;
+      var rows = renderer.rows;
+      var width = (cols + 2 * MARGIN) * size.width;
+      var height = (rows + 2 * MARGIN) * size.height;
+      if (world.width !== width || world.height !== height) {
+        world.width = width;
+        world.height = height;
+      }
+      wide.init(world);
+      wide.cols = cols + 2 * MARGIN;
+      wide.rows = rows + 2 * MARGIN;
+      wide.view = { x: renderer.view.x - MARGIN, y: renderer.view.y - MARGIN };
+      wide.ctx.drawImage(
+        renderer.element,
+        0,
+        0,
+        cols * size.width,
+        rows * size.height,
+        MARGIN * size.width,
+        MARGIN * size.height,
+        cols * size.width,
+        rows * size.height,
+      );
+      grounds = {};
+      glide.movers.forEach(function (mover) {
+        grounds[mover.x + ',' + mover.y] = ground_of(map_knowledge.get(mover.x, mover.y));
+      });
+      var top = renderer.view.y - Math.ceil(before.y);
+      var bottom = renderer.view.y + rows + Math.ceil(past.y);
+      var left = renderer.view.x - Math.ceil(before.x);
+      var right = renderer.view.x + cols + Math.ceil(past.x);
+      for (var y = top; y < bottom; y++)
+        for (var x = left; x < right; x++) if (!renderer.in_view(x, y)) wide.render_grid_cell(x, y);
+      glide.movers.forEach(function (mover, i) {
+        var tile = map_knowledge.get(mover.x, mover.y).t;
+        if (tile.sy < 0) wide.render_grid_cell(mover.x, mover.y - 1);
+        if (tile.left_overlap < 0) {
+          wide.render_grid_cell(mover.x - 1, mover.y);
+          if (tile.sy < 0) wide.render_grid_cell(mover.x - 1, mover.y - 1);
+        }
+        wide.render_loc(mover.x, mover.y);
+        mover.canvas = figure_canvases[i] || (figure_canvases[i] = document.createElement('canvas'));
+        draw_figure(mover.canvas, mover.x, mover.y);
+      });
+    }
+
+    function paint(time) {
+      var size = renderer.scaled_size();
+      var left = left_at(time);
+      var camera = glide.camera;
+      layer_ctx.drawImage(
+        world,
+        Math.round((-MARGIN - camera.x * left) * size.width),
+        Math.round((-MARGIN - camera.y * left) * size.height),
+      );
+      glide.movers.forEach(function (mover) {
+        // (Its canvas has a square's room above and to the left.)
+        layer_ctx.drawImage(
+          mover.canvas,
+          Math.round((mover.x - renderer.view.x - 1 + (mover.lag.x - camera.x) * left) * size.width),
+          Math.round((mover.y - renderer.view.y - 1 + (mover.lag.y - camera.y) * left) * size.height),
+        );
+      });
+    }
+
+    function run() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(function next() {
+        var time = performance.now();
+        if (!glide || (!glide.held && time >= glide.end)) return stop();
+        paint(time);
+        frame = glide.held ? 0 : requestAnimationFrame(next);
+      });
+    }
+
+    /** The client has drawn the map anew: from where it was, glide there. */
+    function drawn(cleared) {
+      var was = cleared ? null : last;
+      var now = look();
+      last = now;
+      if (!was || !now || reduced.matches || document.hidden) return stop();
+      var way = far(was.center, now.center);
+      if (way > STEP) return stop();
+      var time = performance.now();
+      if (way === 0) {
+        // Something else changed: the same glide over the new picture.
+        if (!glide) return;
+      } else {
+        var since = time - step_at;
+        step_at = time;
+        // Steps that follow each other take as long as they are apart, so the map moves evenly.
+        pace = since > PAUSE_MS ? 0 : pace ? (pace + since) / 2 : since;
+      }
+      var left = left_at(time);
+      var old = {};
+      if (glide)
+        glide.movers.forEach(function (mover) {
+          old[mover.id] = mover.lag;
+        });
+      var movers = [];
+      function add(id, from, to) {
+        if (!from || far(from, to) > STEP) return;
+        var lag = behind(old[id], left, from, to);
+        if (lag.x || lag.y) movers.push({ id: id, x: to.x, y: to.y, lag: lag });
+      }
+      Object.keys(now.monsters).forEach(function (id) {
+        add(id, was.monsters[id], now.monsters[id]);
+      });
+      // (Last: over the others.)
+      if (map_knowledge.get(now.player.x, now.player.y).t) add('player', was.player, now.player);
+      var camera = behind(glide && glide.camera, left, was.center, now.center);
+      if (!camera.x && !camera.y) return stop();
+      var ms = pace ? Math.min(MOST_MS, Math.max(LEAST_MS, pace * 1.1)) : ALONE_MS;
+      glide =
+        way === 0
+          ? {
+              camera: camera,
+              movers: movers,
+              start: time,
+              end: Math.max(time + 1, glide.end),
+              held: glide.held,
+            }
+          : {
+              camera: camera,
+              movers: movers,
+              start: glide ? time : time - FRAME_MS,
+              end: time + ms,
+              held: false,
+            };
+      show_layer();
+      draw_world();
+      paint(time);
+      run();
+    }
+
+    /** A finger holds the map this part of a square away from the client's view. */
+    function hold(x, y) {
+      if (reduced.matches) return;
+      var same =
+        glide &&
+        glide.held &&
+        last &&
+        last.center.x === renderer.view_center.x &&
+        last.center.y === renderer.view_center.y;
+      last = look();
+      if (!last) return stop();
+      glide = { camera: { x: x, y: y }, movers: [], start: 0, end: 1, held: true };
+      if (!same) draw_world();
+      show_layer();
+      run();
+    }
+    /** The finger let go. */
+    function release() {
+      if (!glide || !glide.held) return;
+      var time = performance.now();
+      glide.held = false;
+      glide.start = time - FRAME_MS;
+      glide.end = time + SETTLE_MS;
+      run();
+    }
+
+    // Another size of the map or of its squares: nothing to glide from.
+    var set_size = renderer.set_size;
+    renderer.set_size = function () {
+      stop();
+      return set_size.apply(this, arguments);
+    };
+
+    return { drawn: drawn, hold: hold, release: release, stop: stop };
   }
 
   /**
@@ -909,12 +1262,14 @@
           'game/options',
         ], function (game, minimap, enums, display, map_knowledge, player, dngn, feat, renderer, options) {
           attach_long_press();
-          map_gestures(renderer, options, minimap, enums);
+          var glide = map_glide(renderer, map_knowledge, player, enums);
+          map_gestures(renderer, options, minimap, enums, glide);
           order_newgame_choices();
           preview_newgame_choices($);
           var read_map_context = map_context_reader(map_knowledge, player, enums, dngn, feat);
           var last_map_context = '';
-          client.on_map_change(function () {
+          client.on_map_change(function (drawn, cleared) {
+            if (drawn) glide.drawn(cleared);
             if (!bridge.mapContext) return;
             var context;
             try {

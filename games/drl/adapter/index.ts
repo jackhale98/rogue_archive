@@ -55,6 +55,8 @@ import {
   controlsFor,
   findCommand,
   keyToCurses,
+  medkits,
+  phaseDevices,
   KEY,
   type DrlContext,
 } from './input.ts';
@@ -352,9 +354,16 @@ class DrlAdapter implements GameAdapter {
   #command(id: string): void {
     switch (id) {
       case 'heal':
-      case 'heal-large': {
-        const kits = this.#engine?.player?.medkits ?? [];
-        const kit = id === 'heal' ? kits[0] : kits.at(-1);
+      case 'heal-large':
+      case 'phase': {
+        const player = this.#engine?.player;
+        if (!player) return;
+        const kit =
+          id === 'phase'
+            ? phaseDevices(player)[0]
+            : id === 'heal'
+              ? medkits(player)[0]
+              : medkits(player).at(-1);
         if (kit) this.#post({ type: 'use', item: kit.id });
         return;
       }
