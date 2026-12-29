@@ -1,55 +1,286 @@
-import { expect, test } from '@playwright/test';
-import { command, ivan, openIvan, waitForAsk } from './ivan-helpers.ts';
+import { expect, test, type Page } from '@playwright/test';
+import { expectNothingCut } from './cut-text.ts';
+import {
+  andWait,
+  comeBack,
+  command,
+  createByTaps,
+  ivan,
+  openIvan,
+  squareAt,
+  throughTexts,
+  untilKept,
+  waitForAsk,
+} from './ivan-helpers.ts';
+import { gameSheet, tapInSheet } from './sheet-helpers.ts';
+import { hidePage, showPage } from './sheets.ts';
 
-test.describe.configure({ timeout: 180_000 });
+test.describe.configure({ timeout: 240_000 });
 
-type DebugWindow = {
-  __rogueArchive: {
-    adapter: { debug: { squareToClient(x: number, y: number): { x: number; y: number } | null } };
-  };
-};
+const dockButton = (page: Page, name: RegExp) =>
+  page.getByRole('group', { name: 'Actions' }).getByRole('button', { name }).first();
+const tapDock = (page: Page, name: RegExp) => andWait(page, () => dockButton(page, name).tap());
 
-test('IVAN on a phone: the map in whole pixels around the character, buttons and taps', async ({ page }) => {
+test('IVAN phone: creation, the map, walking, looking, the bag, by taps', async ({ page }) => {
   await openIvan(page);
-  await page.getByRole('button', { name: /^Enter/ }).tap();
-  await waitForAsk(page, 'text');
-  // The name the game proposes will do.
-  await page.getByRole('button', { name: /^Enter/ }).tap();
-  await waitForAsk(page, 'page');
-  while ((await ivan(page))!.context === 'page') await command(page, 'space');
-  await waitForAsk(page, 'command');
+  await expectNothingCut(page, 'the main menu');
+  await page.screenshot({ path: test.info().outputPath('menu.png') });
+  let now = await createByTaps(page, 'Ada');
+  const band = page.locator('.ivan-band');
+  await expect(band).toContainText(/HP \d+\/\d+/);
+  await expect(band).toContainText('New Attnam');
+  for (const name of [/^Explore/, /^Go/, /^Bag/, /^Look/, /^More/])
+    await expect(dockButton(page, name)).toBeVisible();
+  await expectNothingCut(page, 'the map');
 
-  let now = await command(page, 'descend');
-  expect(now.ask!.status!.place).toBe('New Attnam');
-  // The window is large enough to hold the whole village.
-  expect(now.ask!.view!.area).toEqual([55, 55]);
-  const squareAt = (x: number, y: number) =>
-    page.evaluate(
-      ([x, y]) => (window as unknown as DebugWindow).__rogueArchive.adapter.debug.squareToClient(x!, y!),
-      [x, y],
-    );
+  // Every square has a whole number of the screen's pixels for each of the game's.
   const [x, y] = now.ask!.view!.player;
-  const here = (await squareAt(x, y))!;
-  const ratio = await page.evaluate(() => window.devicePixelRatio);
   const side = x > 27 ? -1 : 1;
-  const beside = (await squareAt(x + side, y))!;
-  const scale = (Math.abs(beside.x - here.x) * ratio) / 16;
+  const here = await squareAt(page, x, y);
+  const beside = await squareAt(page, x + side, y);
+  const scale = (Math.abs(beside.x - here.x) * (await page.evaluate(() => devicePixelRatio))) / 16;
   expect(scale).toBeCloseTo(Math.round(scale), 3);
   expect(scale).toBeGreaterThan(1);
 
+  // A long press looks; the cursor follows taps, and Done is done.
+  await page.evaluate(({ x, y }) => {
+    const canvas = document.querySelector('canvas.ivan-canvas')!;
+    const init = {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 7,
+      pointerType: 'touch',
+      isPrimary: true,
+      clientX: x,
+      clientY: y,
+    };
+    canvas.dispatchEvent(new PointerEvent('pointerdown', init));
+    setTimeout(() => canvas.dispatchEvent(new PointerEvent('pointerup', init)), 900);
+  }, beside);
+  now = await waitForAsk(page, 'position');
+  await expect.poll(async () => (await ivan(page))!.ask!.view!.cursor).toEqual([x + side, y]);
+  await expect(band).toContainText('Tap a square to look at it');
+  await expect(dockButton(page, /^Who/)).toBeVisible();
+  const other = await squareAt(page, x + 2 * side, y + 1);
+  await andWait(page, () => page.touchscreen.tap(other.x, other.y));
+  expect((await ivan(page))!.ask!.view!.cursor).toEqual([x + 2 * side, y + 1]);
+  await expectNothingCut(page, 'looking');
+  await tapDock(page, /^Done/);
+
   // A tap on the map walks: one step, or the way there.
   for (const dy of [0, -1, 1]) {
-    const target = (await squareAt(x + 2 * side, y + dy))!;
+    const target = await squareAt(page, x + 2 * side, y + dy);
     await page.touchscreen.tap(target.x, target.y);
     await page.waitForTimeout(500);
-    now = await waitForAsk(page, 'command');
+    now = (await ivan(page))!;
+    if (now.ask!.ask.kind !== 'command') now = await command(page, 'escape');
     if (now.ask!.view!.player[0] !== x) break;
   }
   expect(now.ask!.view!.player[0]).not.toBe(x);
-  await page.screenshot({ path: test.info().outputPath('phone.png') });
+  await page.screenshot({ path: test.info().outputPath('map.png') });
 
-  await page.getByRole('button', { name: /^Bag/ }).tap();
+  // What the character carries, one thing of it, and what can be done with it.
+  await tapDock(page, /^Bag/);
+  const dialog = gameSheet(page);
+  await expect(dialog).toContainText('Total weight');
+  await tapInSheet(page, /encrypted scroll/);
+  await expect(dialog).toContainText('for the eyes of the high priest Petrus');
+  await expect(dialog).toContainText('Drop item');
+  await page.waitForTimeout(300);
+  await expectNothingCut(page, 'an item');
+  await page.screenshot({ path: test.info().outputPath('item.png') });
+  await tapInSheet(page, /Drop item/);
+  now = await throughTexts(page);
+  await expect(band).toContainText('Here: an encrypted scroll');
+  await tapDock(page, /^Pick up/);
+  expect((await ivan(page))!.messages.join(' ')).toMatch(/picked up.*encrypted scroll/);
+
+  // Walking on in one direction: the dock says what the game's key is for.
+  await tapDock(page, /^Go/);
+  await expect(band).toContainText('Where to?');
+  await expect(dockButton(page, /^Explore/)).toBeVisible();
+  await expectNothingCut(page, 'Go');
+  await tapDock(page, /^Cancel/);
+  expect((await ivan(page))!.context).toBe('map');
+});
+
+test('IVAN phone: every page of the menus is whole, and leads back', async ({ page }) => {
+  await createByTaps(page, 'Agnes');
+  const dialog = gameSheet(page);
+  // The character: what the game's panel has no room for on a phone.
+  await page.getByRole('button', { name: /\(character\)/ }).tap();
+  for (const text of ['Agnes', 'Torso', 'Arm strength', 'Weapon skills'])
+    await expect(dialog).toContainText(text);
+  await page.waitForTimeout(300);
+  await expectNothingCut(page, 'the character');
+  await page.screenshot({ path: test.info().outputPath('character.png') });
+  await tapInSheet(page, /^Equipment/);
+  await expect(dialog).toContainText('Right hand wielded');
+  await expectNothingCut(page, 'the equipment');
+  await tapInSheet(page, /^Close/);
+
+  for (const [id, text] of [
+    ['history', /You commence your journey/],
+    ['options', /Autosave interval/],
+    ['help', /wait a turn/],
+    ['pray', /To Whom|not know/],
+    ['craft', /./],
+    ['swap-menu', /./],
+  ] as const) {
+    await command(page, id);
+    const { ask } = (await ivan(page))!.ask!;
+    if (ask.kind === 'command') continue; // (Nothing to craft or to pray to, it says.)
+    await expect(dialog).toContainText(text);
+    // (The dialog fades in.)
+    await page.waitForTimeout(300);
+    await expectNothingCut(page, id);
+    await page.screenshot({ path: test.info().outputPath(`${id}.png`) });
+    if (id === 'options') {
+      await expect(dialog).not.toContainText(/Window width|Use sound effects/);
+      await tapInSheet(page, /^Starting pet's default name/);
+      await waitForAsk(page, 'text');
+      await expectNothingCut(page, 'an option');
+      await tapInSheet(page, /^Cancel/);
+    }
+    for (let i = 0; i < 5 && (await ivan(page))!.ask!.ask.kind !== 'command'; i++)
+      await tapInSheet(page, /^(Close|Cancel|Continue|Back)$/);
+    await waitForAsk(page, 'command');
+  }
+  await expect(dialog).toHaveCount(0);
+
+  // The whole list of commands, giving up included.
+  await dockButton(page, /^More/).tap();
+  const menu = page.getByRole('dialog');
+  await expect(menu.getByRole('button', { name: /Give up this character/ })).toBeVisible();
+  await expect(menu.getByRole('button', { name: /Engrave/ })).toBeVisible();
+  await expectNothingCut(page, 'the command list');
+});
+
+test('IVAN phone: from death to a new game', async ({ page }) => {
+  await createByTaps(page, 'Jonas');
+  // The colonists are many, and take it ill if one of them is hit.
+  const steps = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];
+  const pad = page.getByRole('group', { name: 'Movement' });
+  const step = (to: string) =>
+    andWait(page, () =>
+      pad
+        .getByRole('button', {
+          name: new RegExp(
+            `^Move ${{ n: 'north', ne: 'north-east', e: 'east', se: 'south-east', s: 'south', sw: 'south-west', w: 'west', nw: 'north-west' }[to]!}$`,
+          ),
+        })
+        .tap(),
+    );
+  let hostile = false;
+  for (let i = 0; i < 60 && !hostile; i++) {
+    const now = (await ivan(page))!;
+    if (now.ask!.ask.kind === 'command' && now.ask!.scene!.near?.people?.some(({ team }) => !team))
+      for (const to of steps) {
+        await step(to);
+        if (!/hostile reaction/.test((await ivan(page))!.prompt ?? '')) continue;
+        // The game warns: the button that goes back leads.
+        await expect(gameSheet(page).getByRole('button', { name: /^No/ })).toBeVisible();
+        await expectNothingCut(page, 'the warning');
+        await page.waitForTimeout(250);
+        await tapInSheet(page, /^Yes/);
+        hostile = true;
+        break;
+      }
+    else if (now.ask!.ask.kind === 'command') await tapDock(page, /^Explore/);
+    else await tapInSheet(page, /^(No|Close|Continue)/);
+  }
+  expect(hostile).toBe(true);
+  const over = async () => /^Do you want to see/.test((await ivan(page))!.prompt ?? '');
+  let fought = false;
+  for (let i = 0; i < 400 && !(await over()); i++) {
+    const now = (await ivan(page))!;
+    if (now.ask!.ask.kind !== 'command') {
+      await page.waitForTimeout(250);
+      await andWait(page, () =>
+        page
+          .getByRole('button', { name: /^(Continue|No|Close|Cancel)/ })
+          .last()
+          .tap(),
+      );
+      continue;
+    }
+    const attack = dockButton(page, /^Attack/);
+    if (await attack.count()) {
+      if (!fought) await page.screenshot({ path: test.info().outputPath('fight.png') });
+      fought = true;
+      await expect(page.locator('.ivan-band__facts')).toContainText('beside you');
+    }
+    // It stands still, and is hit.
+    await andWait(page, () => pad.getByRole('button', { name: /^Wait/ }).tap());
+  }
+  expect(await over()).toBe(true);
+  expect(fought).toBe(true);
+  expect((await ivan(page))!.messages.join(' ')).toContain('You die');
+  const dialog = gameSheet(page);
+  await expectNothingCut(page, 'the end');
+  await page.screenshot({ path: test.info().outputPath('end.png') });
+  // What the character had can be seen once more, and the end leads to the scores and the menu.
+  await tapInSheet(page, /inventory/i);
+  await expect(dialog).toContainText('encrypted scroll');
+  await tapInSheet(page, /^(Close|Continue)$/);
+  await tapInSheet(page, /End the game/);
+  for (let i = 0; i < 6 && (await ivan(page))!.ask!.ask.kind !== 'menu'; i++) {
+    await page.waitForTimeout(300);
+    await expectNothingCut(page, 'after the end');
+    await tapInSheet(page, /^(Continue|Close)$/);
+  }
+  await waitForAsk(page, 'menu');
+  // Nothing of the dead character is left to go on with, but for its score.
+  await expect(dialog.getByRole('button', { name: /^Continue game/ })).toHaveCount(0);
+  await tapInSheet(page, /^High scores/);
+  await expect(dialog).toContainText(/Jonas/);
+  await expect(dialog).toContainText(/Number 1, -?\d+ points/);
+  await expectNothingCut(page, 'the scores');
+  await page.screenshot({ path: test.info().outputPath('scores.png') });
+  await tapInSheet(page, /^(Continue|Close)$/);
+  await waitForAsk(page, 'menu');
+  await tapInSheet(page, /^New game/);
+  await waitForAsk(page, 'text');
+});
+
+test('IVAN phone: hidden and then closed, the game goes on from there', async ({ page, context }) => {
+  await createByTaps(page, 'Ivy');
+  await tapDock(page, /^Bag/);
+  const before = (await ivan(page))!;
+  await hidePage(page);
+  await page.waitForTimeout(600);
+  // Coming back finds everything as it was ...
+  await showPage(page);
+  expect((await ivan(page))!.ask).toEqual(before.ask);
+  await tapInSheet(page, /^Close/);
+  const { ask } = await untilKept(page);
+  await hidePage(page);
+  // ... and so does a new page, at once, on the map.
+  const next = await comeBack(context, page);
+  await expect(gameSheet(next)).toHaveCount(0);
+  expect((await ivan(next))!.ask!.status).toEqual(ask!.status);
+  expect((await ivan(next))!.ask!.view!.player).toEqual(ask!.view!.player);
+  expect((await ivan(next))!.problem).toBeNull();
+  await expect(dockButton(next, /^Bag/)).toBeVisible();
+});
+
+test('IVAN phone: the menus as the game draws them can be used by touch', async ({ page }) => {
+  await page.goto('?debug=1#/games/ivan');
+  await page.getByRole('combobox', { name: /^Menus/ }).selectOption({ label: 'As the game draws them' });
+  await openIvan(page);
+  await expect(gameSheet(page)).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('drawn-menu.png') });
+  await tapDock(page, /^Choose|^Enter/);
+  // The name the game proposes will do.
+  await waitForAsk(page, 'text');
+  await tapDock(page, /^Choose|^Enter/);
+  for (let i = 0; i < 8 && (await ivan(page))!.ask!.ask.kind === 'page'; i++)
+    await tapDock(page, /^Go on|^Space/);
+  await waitForAsk(page, 'command');
+  await tapDock(page, /^Bag/);
   await waitForAsk(page, 'list');
-  await page.getByRole('button', { name: /^Esc/ }).tap();
+  await expect(gameSheet(page)).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('drawn-bag.png') });
+  await tapDock(page, /^Back|^Esc/);
   await waitForAsk(page, 'command');
 });

@@ -1,5 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
-import { command, ivan, newGame, openIvan, press, waitForAsk, walk, comeBack } from './ivan-helpers.ts';
+import {
+  comeBack,
+  command,
+  intoTheVillage,
+  ivan,
+  newGame,
+  openIvan,
+  press,
+  untilKept,
+  waitForAsk,
+  walk,
+} from './ivan-helpers.ts';
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -22,17 +33,15 @@ test('IVAN: a new game, a walk, save and leave, reload, and the game goes on', a
   expect(now.messages.join(' ')).toContain('You commence your journey to Attnam');
   await expect.poll(() => colours(page)).toBeGreaterThan(100);
 
-  // Into the first village, and some steps there.
-  now = await press(page, '>');
-  for (let i = 0; i < 8 && now.context !== 'command'; i++) now = await press(page, 'Space');
-  expect(now.ask!.status!.place).toBe('New Attnam');
+  await intoTheVillage(page);
   for (let i = 0; i < 3; i++) await walk(page);
   await page.screenshot({ path: test.info().outputPath('village.png') });
 
-  // The inventory is a list, and arrives as one.
+  // The inventory is a list, drawn by the game itself on a desktop.
   const bag = await press(page, 'i');
   expect(bag.ask!.ask).toMatchObject({ kind: 'list' });
   expect(bag.ask!.ask.entries!.map((entry) => entry.text).join(' ')).toMatch(/encrypted scroll/);
+  await expect(page.locator('dialog.game-sheet[open]')).toHaveCount(0);
   now = await press(page, 'Escape');
   const { player } = now.ask!.view!;
   const { turn } = now.ask!.status!;
@@ -44,6 +53,7 @@ test('IVAN: a new game, a walk, save and leave, reload, and the game goes on', a
   await waitForAsk(page, 'menu');
 
   // The page is gone as soon as the menu is there: the save is stored by then.
+  // Who left the game with its own command finds its menu, and the game there.
   await page.reload();
   await waitForAsk(page, 'menu', 90_000);
   await page.locator('canvas').first().focus();
@@ -63,44 +73,113 @@ test('IVAN: a new game, a walk, save and leave, reload, and the game goes on', a
   expect(errors).toEqual([]);
 });
 
-test('IVAN: a page closed in the middle of a level loses nothing after a pause', async ({
+test('IVAN: a page closed in the middle of a level goes on there, again and again', async ({
   page,
   context,
 }) => {
   await openIvan(page);
   await newGame(page, 'Ben');
-  let now = await press(page, '>');
-  for (let i = 0; i < 8 && now.context !== 'command'; i++) now = await press(page, 'Space');
-  now = await walk(page);
-  const { player } = now.ask!.view!;
-  const { turn } = now.ask!.status!;
-  // Nobody saves: the game is kept by itself.
-  await expect.poll(async () => (await ivan(page))!.kept).toBe(now.ask!.wait);
+  await intoTheVillage(page);
+  let at = page;
+  for (let i = 0; i < 3; i++) {
+    await walk(at);
+    // Nobody saves: the game is kept by itself.
+    const before = await untilKept(at);
+    at = await comeBack(context, at);
+    const after = (await ivan(at))!;
+    expect(after.ask!.status).toMatchObject({
+      name: 'Ben',
+      place: 'New Attnam',
+      turn: before.ask!.status!.turn,
+    });
+    expect(after.ask!.view!.player).toEqual(before.ask!.view!.player);
+  }
+});
 
-  const next = await comeBack(context, page);
-  await next.locator('canvas').first().focus();
-  await next.keyboard.press('ArrowDown');
-  await next.keyboard.press('Enter');
-  const saves = await waitForAsk(next, 'list');
-  expect(saves.ask!.ask.entries![0]!.text).toMatch(/Ben_.*AutoSave/);
-  await next.keyboard.press('Enter');
-  now = await waitForAsk(next, 'command');
-  expect(now.ask!.status).toMatchObject({ name: 'Ben', place: 'New Attnam', turn });
-  expect(now.ask!.view!.player).toEqual(player);
+test('IVAN: a kept game that did not open the last time is offered, not opened by itself', async ({
+  page,
+  context,
+}) => {
+  await openIvan(page);
+  await newGame(page, 'Cleo');
+  await untilKept(page);
+  let next = await comeBack(context, page);
+  const { kept } = (await ivan(next))!.saved;
+  expect(kept).toMatch(/^Cleo_/);
+  // As it is left by a page that ends while the game is being loaded.
+  await next.evaluate((name) => localStorage.setItem('ivan:opening', name!), kept);
+  next = await comeBack(context, next, 'menu');
+  // Only once: whoever tries again gets the game.
+  next = await comeBack(context, next);
+  expect((await ivan(next))!.ask!.status!.name).toBe('Cleo');
 });
 
 test('IVAN: commands work as the touch controls send them', async ({ page }) => {
   await openIvan(page);
   await newGame(page, 'Cleo');
   expect((await command(page, 'equipment')).ask!.ask.kind).toBe('list');
-  expect((await command(page, 'escape')).context).toBe('command');
-  expect((await command(page, 'kick')).ask!.ask.kind).toMatch(/direction|command/);
+  expect((await command(page, 'escape')).ask!.ask.kind).toBe('command');
+  await intoTheVillage(page);
+  expect((await command(page, 'kick')).ask!.ask.kind).toBe('direction');
+  await command(page, 'escape');
+  // One command for the page, two keys for the game.
+  await command(page, 'to-place');
+  expect((await waitForAsk(page, 'position')).ask!.ask.topic).toMatch(/location/);
+});
+
+test('IVAN: the game in progress can be carried to another browser', async ({ page, browser, baseURL }) => {
+  await openIvan(page);
+  await newGame(page, 'Fay');
+  await intoTheVillage(page);
+  const before = await walk(page);
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('dialog').getByRole('button', { name: 'Export saves' }).click();
+  const file = test.info().outputPath('saves.roguearchive');
+  await (await downloading).saveAs(file);
+
+  const other = await (await browser.newContext({ baseURL })).newPage();
+  await openIvan(other);
+  await other.getByRole('button', { name: 'Menu', exact: true }).click();
+  const dialog = other.getByRole('dialog');
+  await dialog.locator('input[type=file]').setInputFiles(file);
+  await dialog.getByRole('button', { name: /^(Replace and import|Import)$/ }).click();
+  await expect(dialog.getByText(/Imported \d+ file/)).toBeVisible();
+  await other.reload();
+  const after = await waitForAsk(other, 'command', 90_000);
+  expect(after.ask!.status).toEqual(before.ask!.status);
+  expect(after.ask!.view!.player).toEqual(before.ask!.view!.player);
+  await other.context().close();
+});
+
+test('IVAN: says so when the browser cannot store the game, and plays on', async ({ page }) => {
+  await openIvan(page);
+  await newGame(page, 'Gil');
+  await intoTheVillage(page);
+  // The browser's storage is full.
+  const worker = page.workers().at(-1)!;
+  await worker.evaluate(() => {
+    const { put } = IDBObjectStore.prototype;
+    Object.assign(globalThis, { restorePut: () => (IDBObjectStore.prototype.put = put) });
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException('The disk is full.', 'QuotaExceededError');
+    };
+  });
+  await walk(page);
+  await expect(page.locator('.ivan-notice')).toContainText('The disk is full');
+  await page.screenshot({ path: test.info().outputPath('storage-full.png') });
+  await walk(page);
+  // There is room again: the game is stored again.
+  await worker.evaluate(() => (globalThis as unknown as { restorePut(): void }).restorePut());
+  await walk(page);
+  await untilKept(page);
+  await expect(page.locator('.ivan-notice')).toBeHidden();
 });
 
 test('IVAN: an error in the engine is told, and is not the end of the game', async ({ page, context }) => {
   await openIvan(page);
   await newGame(page, 'Dora');
-  await expect.poll(async () => (await ivan(page))!.kept).toBeGreaterThan(0);
+  await untilKept(page);
   // The next time the engine asks for the time, it gets an error in the middle of what it does.
   const worker = page.workers().at(-1)!;
   await worker.evaluate(() => {
@@ -110,11 +189,8 @@ test('IVAN: an error in the engine is told, and is not the end of the game', asy
   });
   await page.keyboard.press('ArrowRight');
   await expect(page.getByText('Something went wrong')).toBeVisible();
-  await expect(page.getByText(/Continue Game has the game/)).toBeVisible();
+  await expect(page.getByText(/goes on where it was last kept/)).toBeVisible();
 
   const next = await comeBack(context, page);
-  await next.locator('canvas').first().focus();
-  await next.keyboard.press('ArrowDown');
-  await next.keyboard.press('Enter');
-  expect((await waitForAsk(next, 'list')).ask!.ask.entries![0]!.text).toMatch(/Dora_.*AutoSave/);
+  expect((await ivan(next))!.ask!.status!.name).toBe('Dora');
 });

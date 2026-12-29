@@ -125,7 +125,8 @@ describe('lists', () => {
       ],
     );
     const sheet = open(bag);
-    expect(sheet.title).toBe('Your inventory (total weight: 850g)');
+    expect(sheet.title).toBe('Your inventory');
+    expect(sheet.subtitle).toBe('Total weight: 850g');
     expect(rows(sheet)).toEqual([
       'pick:0 | Weapons | a balsa spear | 650g',
       'pick:1 | Scrolls | an encrypted scroll | 200g',
@@ -191,13 +192,15 @@ describe('lists', () => {
         [
           'General Setup',
           ['Autosave interval      100 turns', 'Autosave interval\n\nHow often\nthe game is kept.'],
+          ["Player's default name      -             "],
           ['Use sound effects      no'],
           ['* Window width in pixels      800'],
         ],
       ),
     );
     expect(rows(sheet)).toEqual([
-      'pick:0 | General Setup | Autosave interval | 100 turns. How often the game is kept.',
+      'pick:0 | General Setup | Autosave interval | 100 turns · How often the game is kept.',
+      "pick:1 | General Setup | Player's default name | none",
     ]);
   });
 

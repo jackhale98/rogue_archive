@@ -287,8 +287,10 @@ function itemText(text: string): { label: string; detail?: string } {
 
 function list(id: string, ask: Kind<'list'>): GameSheet {
   const [first, ...others] = ask.title.map(({ text }) => text);
-  const title = question(first ?? '') || 'High scores';
-  const lines = others.filter((line) => line.trim() !== '');
+  // "Your inventory (total weight: 850g)"
+  const [, name, aside] = /^(.*\S) \(([^()]+)\)$/.exec(question(first ?? '')) ?? [];
+  const title = name ?? (question(first ?? '') || 'High scores');
+  const lines = [...(aside ? [capital(aside)] : []), ...others.filter((line) => line.trim() !== '')];
   const header = lines.length > 0 && cells(lines.at(-1)!).length > 1 ? cells(lines.pop()!) : null;
   const base = {
     id,
@@ -412,8 +414,8 @@ function setting({ text, help = '' }: ListEntry): Row | null {
   return {
     label: name!.replace(/^\* /, ''),
     detail: [
-      { text: value.join(' ') || 'none' },
-      ...(about ? [{ text: `. ${about.replace(/\s+/g, ' ')}` }] : []),
+      { text: value.join(' ').replace(/^-$/, '') || 'none' },
+      ...(about ? [{ text: ` · ${about.replace(/\s+/g, ' ')}` }] : []),
     ],
   };
 }

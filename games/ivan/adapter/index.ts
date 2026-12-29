@@ -525,6 +525,7 @@ class IvanAdapter implements GameAdapter {
         break;
       case 'storage':
         this.debug.problem = message.problem;
+        this.#band?.warn(message.problem);
         if (message.problem !== null)
           host.emit({ type: 'save-state', state: { state: 'error', message: message.problem } });
         break;

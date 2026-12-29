@@ -16,7 +16,9 @@ const STYLE = `
   font: 13px/1.35 var(--font-body, system-ui, sans-serif); }
 .ivan-band button { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 4px 10px; border: 0;
   background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.ivan-band__state { min-height: var(--ivan-tools, 0); }
+/* Between the rails of a phone held sideways there is width, and no height to spare. */
+.ivan-band .ivan-band__state { display: flex; flex-direction: column; justify-content: center; min-height: var(--ivan-tools, 0); }
+.ivan-band--flat .ivan-band__state { flex-flow: row wrap; justify-content: start; gap: 0 12px; }
 .ivan-band__line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .ivan-band__health { font-weight: 600; font-variant-numeric: tabular-nums; }
 .ivan-band__bar { flex: none; width: 56px; height: 9px; border: 1px solid var(--line-strong, #5d6670); }
@@ -28,6 +30,10 @@ const STYLE = `
 .ivan-band__said { min-height: calc(2.7em + 8px); }
 .ivan-band__said p { margin: 0; }
 .ivan-band__prompt { font-weight: 600; }
+.ivan-notice { position: absolute; left: 50%; transform: translateX(-50%); z-index: 1; box-sizing: border-box;
+  width: max-content; max-width: calc(100% - 16px); margin: 0; padding: 6px 10px; border: 1px solid var(--danger, #ff7a6b);
+  background: var(--surface, #15181a); color: var(--text, #dfe4e0);
+  font: 13px/1.35 var(--font-body, system-ui, sans-serif); }
 `;
 
 function part(tag: string, name: string, text = ''): HTMLElement {
@@ -100,17 +106,19 @@ export function promptOf({ ask }: Ask): string | null {
 }
 
 export class Band {
+  readonly #style = document.createElement('style');
   readonly #root = document.createElement('div');
   readonly #state = document.createElement('button');
   readonly #facts = part('div', 'facts');
   readonly #said = document.createElement('button');
+  /** On a desktop, too: the game goes on, but closing the page would lose it. */
+  readonly #notice = document.createElement('p');
   #heard: string[] = [];
   /** What was heard belongs to an earlier turn. */
   #old = false;
 
   constructor(mount: HTMLElement, onCharacter: () => void, onLog: (command: string) => void) {
-    const style = document.createElement('style');
-    style.textContent = STYLE;
+    this.#style.textContent = STYLE;
     this.#root.className = 'ivan-band';
     this.#root.hidden = true;
     this.#state.className = 'ivan-band__state';
@@ -118,8 +126,11 @@ export class Band {
     this.#state.type = this.#said.type = 'button';
     this.#state.addEventListener('click', onCharacter);
     this.#said.addEventListener('click', () => onLog(SHELL_COMMAND.log));
-    this.#root.append(style, this.#state, this.#facts, this.#said);
-    mount.append(this.#root);
+    this.#root.append(this.#state, this.#facts, this.#said);
+    this.#notice.className = 'ivan-notice';
+    this.#notice.setAttribute('role', 'status');
+    this.#notice.hidden = true;
+    mount.append(this.#style, this.#root, this.#notice);
   }
 
   /** New messages; a wait without any makes the last ones old. */
@@ -130,16 +141,26 @@ export class Band {
     } else if (ask.ask.kind === 'command') this.#old = true;
   }
 
+  /** Why the game cannot be stored; null once it is. */
+  warn(problem: string | null): void {
+    this.#notice.hidden = problem === null;
+    this.#notice.textContent = problem === null ? '' : `The game is not being stored: ${problem}`;
+  }
+
   /** Shows it; returns how much of the page it covers when it says little (CSS px). */
   show(ask: Ask | null, { topRightReserve = 0 }: Presentation): number {
     const status = ask?.status;
     this.#root.hidden = !ask || !status;
+    this.#notice.style.top = '8px';
     if (!ask || !status) return topRightReserve > 0 ? TOOLS_ROW : 0;
     this.#root.style.setProperty('--ivan-tools', topRightReserve > 0 ? `${TOOLS_ROW}px` : '0');
+    this.#root.classList.toggle('ivan-band--flat', topRightReserve === 0);
     // Beside the shell's tools, not under them.
     this.#state.style.width = `calc(100% - ${topRightReserve}px)`;
-    this.#writeState(status);
-    this.#writeFacts(status, ask.scene);
+    // On the narrowest phones only the health has room there.
+    const apart = topRightReserve > 0 && this.#root.offsetWidth - topRightReserve < 120;
+    this.#writeState(status, apart);
+    this.#writeFacts(status, ask.scene, apart);
     const prompt = promptOf(ask);
     const lines = this.#latest(prompt ? 1 : 2);
     this.#said.replaceChildren(
@@ -147,13 +168,14 @@ export class Band {
       ...lines.map((text) => part('p', this.#old && !prompt ? 'muted' : 'heard', text)),
     );
     this.#said.setAttribute('aria-label', `${[prompt, ...lines].filter(Boolean).join(' ')} (messages)`);
+    this.#notice.style.top = `${this.#root.offsetHeight + 8}px`;
     // What it takes with one line of facts and two of messages: more hangs over the map, which stays where it is.
     const least = (element: HTMLElement) => parseFloat(getComputedStyle(element).minHeight) || 0;
     return this.#state.offsetHeight + least(this.#facts) + least(this.#said);
   }
 
   destroy(): void {
-    this.#root.remove();
+    for (const element of [this.#style, this.#root, this.#notice]) element.remove();
   }
 
   #latest(least: number): string[] {
@@ -163,7 +185,7 @@ export class Band {
     return this.#heard.slice(this.#old ? Math.max(first, this.#heard.length - least) : first);
   }
 
-  #writeState(status: Status): void {
+  #writeState(status: Status, apart: boolean): void {
     const { hp, maxHp, bad, condition, place, hour, minute, name } = status;
     const share = Math.max(0, Math.min(1, hp / maxHp));
     const bar = part('span', 'bar');
@@ -175,15 +197,17 @@ export class Band {
     line.append(health, bar);
     const about = part('span', 'line muted');
     about.append(part('span', 'place', capital(place)), part('span', 'time', clock(hour, minute)));
-    this.#state.replaceChildren(line, about);
+    this.#state.replaceChildren(line, ...(apart ? [] : [about]));
     this.#state.setAttribute(
       'aria-label',
       `${name}: ${condition ?? `${hp} of ${maxHp} health`}, ${place}, ${clock(hour, minute)} (character)`,
     );
   }
 
-  #writeFacts(status: Status, scene: Scene | null): void {
+  #writeFacts(status: Status, scene: Scene | null, apart: boolean): void {
+    const where = `${capital(status.place)} ${clock(status.hour, status.minute)}`;
     const facts = [
+      ...(apart ? [{ text: where, bad: false }] : []),
       ...(scene ? facing(scene) : []),
       ...troubles(status, scene),
       ...(scene ? underfoot(scene) : []),
