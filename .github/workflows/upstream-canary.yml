@@ -33,6 +33,7 @@ jobs:
             infra-arcana,
             ivan,
             umoria,
+            nlarn,
           ]
         ref: [latest-release, master]
         # NetHack has no master branch: its development branch for 5.0 is NetHack-5.0.
@@ -79,6 +80,9 @@ jobs:
       - name: Host compiler (IVAN's and Umoria's native reference)
         if: matrix.game == 'ivan' || matrix.game == 'umoria'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld libc++-dev libc++abi-dev
+      - name: Host compiler and libraries (NLarn's native reference)
+        if: matrix.game == 'nlarn'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld libglib2.0-dev zlib1g-dev
       - name: FreePascal (DRL)
         if: matrix.game == 'drl'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fpc

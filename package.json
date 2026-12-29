@@ -35,6 +35,8 @@
     "test:engine:ivan": "bash games/ivan/scripts/test-engine.sh",
     "build:umoria": "bash games/umoria/scripts/build.sh",
     "test:engine:umoria": "bash games/umoria/scripts/test-engine.sh",
+    "build:nlarn": "bash games/nlarn/scripts/build.sh",
+    "test:engine:nlarn": "bash games/nlarn/scripts/test-engine.sh",
     "stage:runtimes": "node tools/stage-runtimes.mjs",
     "validate:catalog": "node --experimental-strip-types tools/validate-catalog.ts",
     "typecheck": "tsc -p tsconfig.json",
@@ -56,7 +58,8 @@
     "canary:cataclysm-dda": "ROGUE_ARCHIVE_UPSTREAM_REF=${ROGUE_ARCHIVE_UPSTREAM_REF:-latest-release} sh -c \"bash games/cataclysm-dda/scripts/build.sh && bash games/cataclysm-dda/scripts/test-engine.sh\"",
     "canary:infra-arcana": "ROGUE_ARCHIVE_UPSTREAM_REF=${ROGUE_ARCHIVE_UPSTREAM_REF:-latest-release} sh -c \"bash games/infra-arcana/scripts/build.sh && bash games/infra-arcana/scripts/test-engine.sh\"",
     "canary:ivan": "ROGUE_ARCHIVE_UPSTREAM_REF=${ROGUE_ARCHIVE_UPSTREAM_REF:-latest-release} sh -c \"bash games/ivan/scripts/build.sh && bash games/ivan/scripts/test-engine.sh\"",
-    "canary:umoria": "ROGUE_ARCHIVE_UPSTREAM_REF=${ROGUE_ARCHIVE_UPSTREAM_REF:-latest-release} sh -c \"bash games/umoria/scripts/build.sh && bash games/umoria/scripts/test-engine.sh\""
+    "canary:umoria": "ROGUE_ARCHIVE_UPSTREAM_REF=${ROGUE_ARCHIVE_UPSTREAM_REF:-latest-release} sh -c \"bash games/umoria/scripts/build.sh && bash games/umoria/scripts/test-engine.sh\"",
+    "canary:nlarn": "ROGUE_ARCHIVE_UPSTREAM_REF=${ROGUE_ARCHIVE_UPSTREAM_REF:-latest-release} sh -c \"bash games/nlarn/scripts/build.sh && bash games/nlarn/scripts/test-engine.sh\""
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

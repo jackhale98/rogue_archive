@@ -1,0 +1,69 @@
+ 
+@choose 0
+@choose 1
+i
+@act 0 n
+@text my old sword
+\e
+^I
+ 
+?
+ 
+^R
+ 
+^D
+\r
+:
+;
+@aim 52 12
+\r
+\e
+v
+@aim 26 9
+>
+@choose 0
+\e
+v
+@aim 14 8
+>
+\e
+\e
+v
+@aim 20 8
+>
+\e
+\e
+v
+@aim 8 9
+>
+\e
+v
+@aim 24 12
+>
+\e
+v
+@aim 29 12
+>
+\e
+v
+@aim 19 10
+p
+\e
+^A
+@choose 2
+\e
+^P
+\e
+P
+\e
+@mouse 52 14 4
+@mouse 40 8 4096
+\e
+v
+@aim 57 1
+>
+/
+2
+H
+s
+^S

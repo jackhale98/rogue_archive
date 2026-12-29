@@ -1,0 +1,15 @@
+diff --git a/src/display.c b/src/display.c
+index 93d0362..b05b1f1 100644
+--- a/src/display.c
++++ b/src/display.c
+@@ -1354,6 +1354,10 @@ item *display_inventory(const char *title, player *p, inventory **inv,
+     /* store inventory length */
+     guint len_orig = len_curr = inv_length_filtered(*inv, ifilter);
+ 
++    /* nothing to select from, e.g. nothing to sell in the trading post */
++    if (len_curr == 0)
++        return NULL;
++
+     /* main loop */
+     bool keep_running = true;
+     int autoscroll = 0; /* scroll-arrow auto-repeat state */

@@ -7,7 +7,7 @@ The dock changes with the situation, and most situations are deep in a game: a t
 3. **Check the buttons** for that place, and let the tester play on: `playWithButtons` (`e2e/late-game.ts`) presses only what the page offers (dock, dialogs, pad, command list), at random with a fixed seed. It reports every situation it met with the buttons offered there, any place where 25 presses in a row changed nothing, and errors on the page. Read the situations: that nothing is stuck does not mean that the right button leads.
 4. **Fix the rule, not the case.** What a dock needs to know comes from the game (the port's snapshot), as the player sees it, never from guessing and never from hidden state.
 
-`e2e/late-game.mobile.spec.ts` keeps the places that the shipped builds can reach: Angband, Sil-Q, Brogue, NetHack, Cataclysm and Umoria.
+`e2e/late-game.mobile.spec.ts` keeps the places that the shipped builds can reach: Angband, Sil-Q, Brogue, NetHack, Cataclysm, Umoria and NLarn.
 
 ## Getting there
 
@@ -18,6 +18,7 @@ The dock changes with the situation, and most situations are deep in a game: a t
 | Brogue | Title menu → Change mode → Wizard; `Shift+C` makes items | yes |
 | Cataclysm | The debug menu, complete only when `debug` has a key: import a `config/keybindings.json` with one | yes |
 | Umoria | `Ctrl+W` and Yes, then `Ctrl+D` go to a level, `Ctrl+E` edit the character, `+` more experience, `Ctrl+U` summon, `Ctrl+T` teleport, `Ctrl+A` cure, `%` make an object by its number (only with the roguelike keys). A wizard sees every creature on the level, so the dock is that of a fight more often than for a player; there is no score | yes |
+| NLarn | `Ctrl+W` and Yes, then `+` and `-` a level up or down (the volcano comes after the tenth), `Ctrl+X` a level of experience, `*` 1000 gold in the bank (then buy things in the town), `Ctrl+G` make a monster, `Ctrl+F` see the whole level, `Ctrl+T` teleport, `&` heal everything. Dying asks first; there is no score, and no story at the end | yes |
 | HyperRogue | Quest status → Special modes → cheat mode, then its capital letters | yes |
 | NetHack | `playmode:debug` and a `WIZARDS` line in `sysconf`: the test changes the worker's script as it is loaded; `Ctrl+W` wishes, `Ctrl+V` changes level | with that change |
 | DCSS | `&` commands; needs a private build without `NOWIZARD=y` (`scripts/build.sh`) | no |

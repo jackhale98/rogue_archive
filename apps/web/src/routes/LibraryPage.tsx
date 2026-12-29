@@ -10,6 +10,7 @@ import { href } from '../app/router.ts';
 import { getStore } from '../app/store.ts';
 import { GameCard } from '../components/GameCard.tsx';
 import { GameCover } from '../components/GameCover.tsx';
+import { ComingNext } from '../features/library/ComingNext.tsx';
 import {
   EMPTY_FILTERS,
   filtersFrom,
@@ -20,7 +21,6 @@ import {
   type LibrarySort,
 } from '../features/library/filter.ts';
 import { DownloadAll } from '../features/offline/OfflineControls.tsx';
-import { leadAuthor } from '../lib/authors.ts';
 import { relativeTime } from '../lib/relative-time.ts';
 
 const INTERFACE_LABELS: Record<InterfaceStyle, string> = {
@@ -33,8 +33,6 @@ const SORT_LABELS: Record<LibrarySort, string> = {
   newest: 'Newest first',
   oldest: 'Oldest first',
 };
-/** Roadmap entries shown before "the full roadmap". */
-const NEXT_UP = 3;
 
 interface RecentEntry {
   game: CatalogGame;
@@ -190,30 +188,6 @@ function LibraryToolbar({
   );
 }
 
-function RoadmapList({ games }: { games: CatalogGame[] }) {
-  return (
-    <ol className="roadmap">
-      {games.map((game) => (
-        <li key={game.id} className="roadmap__item">
-          <a href={href(`/games/${game.id}`)} className="roadmap__link">
-            <span className="roadmap__glyph" aria-hidden="true">
-              {game.glyph}
-            </span>
-            <span className="roadmap__text">
-              <span className="roadmap__title">{game.title}</span>
-              <span className="roadmap__rationale">{game.description}</span>
-            </span>
-            <span className="roadmap__meta">
-              {game.firstReleased ? <span>{game.firstReleased}</span> : null}
-              <span className="roadmap__author">{leadAuthor(game.authors)}</span>
-            </span>
-          </a>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 const SCROLL_KEY = 'rogue-archive:library-scroll';
 const FILTERS_KEY = 'rogue-archive:library-filters';
 
@@ -262,8 +236,6 @@ export function LibraryPage() {
   const sections = useMemo(() => librarySections(catalog.games, filters), [filters]);
   const recent = useRecentGames();
   const filtered = isFiltering(filters);
-  const nextUp = filtered ? sections.roadmap : sections.roadmap.slice(0, NEXT_UP);
-  const later = filtered ? [] : sections.roadmap.slice(NEXT_UP);
   const clear = () => setFilters({ ...EMPTY_FILTERS, sort: filters.sort });
 
   return (
@@ -316,47 +288,7 @@ export function LibraryPage() {
         )}
       </section>
 
-      {nextUp.length > 0 || later.length > 0 || sections.watchlist.length > 0 ? (
-        <section className="library-section" aria-labelledby="roadmap-title">
-          <div className="section-heading">
-            <h2 id="roadmap-title" className="section-title">
-              Coming next
-            </h2>
-            <p className="section-note">
-              Not playable yet. A game is added only when it runs completely and its licensing is clear.
-            </p>
-          </div>
-          {nextUp.length > 0 ? <RoadmapList games={nextUp} /> : null}
-          {later.length > 0 || sections.watchlist.length > 0 ? (
-            <details className="roadmap-more" open={filtered}>
-              <summary>
-                {later.length > 0
-                  ? `The full roadmap (${later.length} more)${sections.watchlist.length > 0 ? ' and the watchlist' : ''}`
-                  : 'The watchlist'}
-              </summary>
-              {later.length > 0 ? <RoadmapList games={later} /> : null}
-              {sections.watchlist.length > 0 ? (
-                <>
-                  <h3 className="subsection-title">Watchlist</h3>
-                  <p className="section-note">
-                    Games we would like to include once their redistribution rights are resolved.
-                  </p>
-                  <ul className="watchlist">
-                    {sections.watchlist.map((game) => (
-                      <li key={game.id}>
-                        <a href={href(`/games/${game.id}`)}>
-                          <strong>{game.title}</strong>
-                        </a>
-                        <span> — {game.blockers[0]}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : null}
-            </details>
-          ) : null}
-        </section>
-      ) : null}
+      <ComingNext roadmap={sections.roadmap} watchlist={sections.watchlist} filtered={filtered} />
     </div>
   );
 }

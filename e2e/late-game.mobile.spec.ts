@@ -4,12 +4,14 @@ import { BROGUE_COMMANDS } from '../games/brogue-ce/adapter/input.ts';
 import { CDDA_COMMANDS } from '../games/cataclysm-dda/adapter/input.ts';
 import { NETHACK_COMMANDS } from '../games/nethack/adapter/input.ts';
 import { SIL_COMMANDS } from '../games/sil-q/adapter/input.ts';
+import { TABLE as NLARN_COMMANDS } from '../games/nlarn/adapter/input.ts';
 import { TABLE as UMORIA_COMMANDS } from '../games/umoria/adapter/input.ts';
 import * as angband from './angband-helpers.ts';
 import { backToMap, openCataclysm, playNow } from './cataclysm-dda-helpers.ts';
 import { gameContext, openBrogue, screenText, waitInGame } from './helpers.ts';
 import { contextOf, dockOf, playWithButtons, sendKeys, type Report, type Tester } from './late-game.ts';
 import { nethack } from './nethack-helpers.ts';
+import * as nlarn from './nlarn-helpers.ts';
 import * as sil from './sil-q-helpers.ts';
 import * as umoria from './umoria-helpers.ts';
 
@@ -383,6 +385,58 @@ test.describe('Umoria', () => {
       const { ask } = await umoria.wizard(page, { depth });
       expect(ask!.scene!.books.flatMap(({ spells }) => spells).length).toBeGreaterThan(12);
       await meet(page);
+      const dock = await dockOf(page);
+      for (const wanted of offered) expect(dock).toContainEqual(expect.stringMatching(wanted));
+      await page.screenshot({ path: test.info().outputPath('deep.png') });
+      await play(page, tester);
+    });
+});
+
+test.describe('NLarn', () => {
+  const tester = {
+    commands: commandsBut(
+      NLARN_COMMANDS,
+      /quit|save|wizard|settings|^(stay|version|redraw|escape|enter|help|taxes|account)$/,
+    ),
+    avoid: 'quit|give up|settings',
+    // Who has the wizard's help is asked: no, not yet.
+    answers: [['Really die', 'n']] as [string, string][],
+    // Everything cured.
+    care: { every: 30, keys: ['Escape', 'Escape', '&'] },
+  };
+  const places = [
+    {
+      name: 'a mage among the dragons of the volcano',
+      build: 'Smart',
+      level: 20,
+      buys: ['SP_MLE', 'SP_HEL', 'SP_PRO', 'SP_SLE', 'ST_TELEPORT'],
+      map: 12,
+      meets: [['platinum dragon', 3]],
+      offered: [/^Magic missile/, /^Teleport/, /^(Up|To stairs)/],
+    },
+    {
+      name: 'an archer at the bottom of the caverns',
+      build: 'Strong',
+      level: 12,
+      buys: ['WT_BOW', 'AMT_ARROW', 'ST_TELEPORT', 'WT_SPEAR'],
+      map: 10,
+      meets: [
+        ['rothe', 1],
+        ['troll', 4],
+      ],
+      offered: [/^Attack/, /^Fire/, /^Throw spear/],
+    },
+  ] as const;
+  for (const { name, build, level, buys, map, meets, offered } of places)
+    test(name, async ({ page }) => {
+      await nlarn.createByTaps(page, 'Late', { build, seed: 1 });
+      await nlarn.wizard(page, { gold: 20 });
+      await nlarn.buy(page, ...buys);
+      for (const what of buys)
+        if (what.startsWith('SP_')) await nlarn.use(page, 'read', what);
+        else if (/^(WT_BOW|AMT)/.test(what)) await nlarn.use(page, 'equip', what);
+      await nlarn.wizard(page, { level, map });
+      for (const [monster, steps] of meets) await nlarn.meet(page, monster, steps);
       const dock = await dockOf(page);
       for (const wanted of offered) expect(dock).toContainEqual(expect.stringMatching(wanted));
       await page.screenshot({ path: test.info().outputPath('deep.png') });

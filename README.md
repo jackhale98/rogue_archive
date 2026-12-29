@@ -18,7 +18,7 @@
 | [Infra Arcana](games/infra-arcana/PORTING.md) 24.0.0 | **Playable** | Upstream's C++ source without patches, the map in text or the game's own tiles (Display setting), without sound (the sound files have mixed licences); keyboard, mouse and touch with a phone layout (menus, items and questions as sheets); the level in progress is kept as well as upstream's own save; export/import; offline. |
 | [IVAN](games/ivan/PORTING.md) 0.60 | **Experimental** | Upstream's C++ source with small patches for crashes, and the game's own graphics; no music or sounds (nobody states where they are from); keyboard, mouse and touch with a phone layout (menus, items and questions as sheets); the game in progress is kept and goes on by itself; export/import, also to 64-bit desktop builds; offline. |
 | [Umoria](games/umoria/PORTING.md) 5.7.15 | **Experimental** | Upstream's C++ source without patches; the original 80×24 screen on a desktop; keyboard (both key sets), mouse and touch with a phone layout (map around the player; shops, bargains, items, spells and questions as sheets); the game in progress is kept and goes on by itself; export/import; offline. |
-| NLarn | Planned | See [ROADMAP.md](ROADMAP.md). |
+| [NLarn](games/nlarn/PORTING.md) 0.8.1 | **Experimental** | Upstream's C source; its own 90×28 screen on a desktop; keyboard, mouse (click to travel) and touch with a phone layout (map around the player; shops, buildings, items, spells and questions as sheets); the game in progress is kept and goes on by itself; export/import; offline. A changed version: levels, rumours and texts that come from the original Larn, whose terms allow no profit, are replaced by the port's own ([LICENSES.md](games/nlarn/LICENSES.md)). |
 
 ## How it works
 
@@ -47,6 +47,7 @@ pnpm build:drl           # build the DRL WebAssembly runtime (needs fpc, clang; 
 pnpm build:infra-arcana  # build the Infra Arcana WebAssembly runtime (≈2.5 min)
 pnpm build:ivan          # build the IVAN WebAssembly runtime (≈1.5 min)
 pnpm build:umoria        # build the Umoria WebAssembly runtime (<1 min)
+pnpm build:nlarn         # build the NLarn WebAssembly runtime (<1 min)
 pnpm build:cataclysm-dda # build the Cataclysm: DDA WebAssembly runtime (≈45 min the first time, about 6 GB of memory)
 pnpm stage:runtimes      # make built runtimes available to the web app
 pnpm dev                 # http://localhost:5173

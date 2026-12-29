@@ -1,0 +1,502 @@
+diff --git a/inc/container.h b/inc/container.h
+index 1f40c4c..f26de01 100644
+--- a/inc/container.h
++++ b/inc/container.h
+@@ -58,6 +58,17 @@ struct player;
+   */
+ void container_open(struct player *p, inventory **inv, item *container);
+ 
++/**
++  * @brief Function used when an item is destroyed: is its content listed?
++  *
++  * The list of a container's content (see container_open()) refers to the
++  * container, so this must not be freed as long as the list is open.
++  *
++  * @param it the item which is about to be freed
++  * @return true if container_open() is going to free it
++  */
++bool container_keep(item *it);
++
+ /**
+   * @brief Function used to add an item to a container.
+   *
+diff --git a/inc/inventory.h b/inc/inventory.h
+index c9924d5..9cd607b 100644
+--- a/inc/inventory.h
++++ b/inc/inventory.h
+@@ -123,6 +123,16 @@ bool inv_del_element(inventory **inv, item *it);
+  */
+ bool inv_del_oid(inventory **inv, gpointer oid);
+ 
++/**
++ * Function to find out if an item is still in an inventory, e.g. after time
++ * has passed: it may have been burnt or stolen in the meantime.
++ *
++ * @param inv the inventory, may be NULL
++ * @param oid the oid of the item, as the item itself may be gone
++ * @return true if the item is in the inventory
++ */
++bool inv_contains(inventory *inv, gpointer oid);
++
+ /**
+  * Erode all items in an inventory.
+  *
+diff --git a/src/container.c b/src/container.c
+index 5159c31..bc1ad6b 100644
+--- a/src/container.c
++++ b/src/container.c
+@@ -38,6 +38,35 @@ const container_data containers[CT_MAX] =
+ static item *container_choose(player *p, inventory **floor, bool notice);
+ static bool container_trigger_trap(player *p, item *container, bool force);
+ 
++/* the container the content of which is listed, and if it has been destroyed */
++static item *opened = NULL;
++static bool opened_gone = false;
++
++bool container_keep(item *it)
++{
++    if (it != opened) return false;
++
++    opened_gone = true;
++    return true;
++}
++
++/* Is the container still at hand? It can be destroyed or stolen in no time. */
++static bool container_at_hand(player *p, gpointer oid)
++{
++    return inv_contains(p->inventory, oid)
++        || inv_contains(*map_ilist_at(game_map(nlarn, Z(p->pos)), p->pos), oid);
++}
++
++/* Return an item to the inventory it came from; to the floor
++   if that was the content of a container which is gone. */
++static void container_item_return(player *p, inventory **inv, item *element)
++{
++    if (opened_gone)
++        inv = map_ilist_at(game_map(nlarn, Z(p->pos)), p->pos);
++
++    inv_add(inv, element);
++}
++
+ void container_open(player *p, inventory **inv __attribute__((unused)), item *container)
+ {
+     bool container_provided = (container == NULL);
+@@ -62,9 +91,12 @@ void container_open(player *p, inventory **inv __attribute__((unused)), item *co
+     gchar *container_desc = item_describe(container,
+         player_item_known(p, container), true, true);
+ 
+-    if (!player_make_move(p, 2, true, _("opening %s"), container_desc))
++    const gpointer oid = container->oid;
++
++    if (!player_make_move(p, 2, true, _("opening %s"), container_desc)
++            || !container_at_hand(p, oid))
+     {
+-        /* interrupted */
++        /* interrupted, or the container is gone */
+         g_free(container_desc);
+         return;
+     }
+@@ -120,8 +152,16 @@ void container_open(player *p, inventory **inv __attribute__((unused)), item *co
+     /* upper case the first char for the dialogue title */
+     container_desc[0] = g_ascii_toupper(container_desc[0]);
+ 
++    opened = container;
+     display_inventory(container_desc, p, &container->content, callbacks, false,
+                       true, false, NULL);
++    opened = NULL;
++
++    if (opened_gone)
++    {
++        opened_gone = false;
++        g_free(container);
++    }
+ 
+     g_free(container_desc);
+     display_inv_callbacks_clean(callbacks);
+@@ -180,10 +220,15 @@ void container_item_add(player *p, inventory **inv, item *element)
+         /* prepare container description */
+         container_desc = item_describe(container, true, true, true);
+ 
+-        if (!player_make_move(p, 2, true, _("opening %s"), container_desc))
++        const gpointer coid = container->oid;
++        const gpointer eoid = element->oid;
++
++        if (!player_make_move(p, 2, true, _("opening %s"), container_desc)
++                || !container_at_hand(p, coid)
++                || !inv_contains(p->inventory, eoid))
+         {
+             g_free(container_desc);
+-            return; /* interrupted */
++            return; /* interrupted, or one of both is gone */
+         }
+     }
+ 
+@@ -293,7 +338,7 @@ void container_item_unpack(player *p, inventory **inv, item *element)
+     {
+         /* interrupted! */
+         /* return the item into the originating inventory */
+-        inv_add(inv, element);
++        container_item_return(p, inv, element);
+         g_free(desc);
+         return;
+     }
+@@ -310,7 +355,7 @@ void container_item_unpack(player *p, inventory **inv, item *element)
+     {
+         /* if adding the element to the player's pack
+            has failed put it back into the container */
+-        inv_add(inv, element);
++        container_item_return(p, inv, element);
+     }
+ 
+     g_free(desc);
+@@ -328,7 +373,7 @@ void container_items_unpack_all(player *p, inventory **inv,
+ 
+         if (!player_make_move(p, 2, true, _("putting %s in your pack"), desc))
+         {
+-            inv_add(inv, element);
++            container_item_return(p, inv, element);
+             g_free(desc);
+             return;
+         }
+@@ -342,7 +387,7 @@ void container_items_unpack_all(player *p, inventory **inv,
+         }
+         else
+         {
+-            inv_add(inv, element);
++            container_item_return(p, inv, element);
+             g_free(desc);
+             return;
+         }
+@@ -399,8 +444,11 @@ bool container_untrap(player *p)
+          -> a bag takes two turns,
+          -> a crate takes eight turns.
+      */
++    const gpointer oid = container->oid;
++
+     if (!player_make_move(p, container->id * 2, true,
+-                _("Removing the trap on %s?"), desc))
++                _("Removing the trap on %s?"), desc)
++            || !container_at_hand(p, oid))
+     {
+         /* action aborted */
+         g_free(desc);
+diff --git a/src/inventory.c b/src/inventory.c
+index 12f7334..ffc1557 100644
+--- a/src/inventory.c
++++ b/src/inventory.c
+@@ -261,6 +261,11 @@ bool inv_del_oid(inventory **inv, gpointer oid)
+     return true;
+ }
+ 
++bool inv_contains(inventory *inv, gpointer oid)
++{
++    return inv != NULL && g_ptr_array_find(inv->content, oid, NULL);
++}
++
+ void inv_erode(inventory **inv, item_erosion_type iet,
+                bool visible, int (*ifilter)(item *))
+ {
+diff --git a/src/items.c b/src/items.c
+index 677bf47..d24d444 100644
+--- a/src/items.c
++++ b/src/items.c
+@@ -473,6 +473,14 @@ void item_destroy(item *it)
+     /* unregister item */
+     game_item_unregister(nlarn, it->oid);
+ 
++    if (container_keep(it))
++    {
++        it->effects = NULL;
++        it->content = NULL;
++        it->notes = NULL;
++        return;
++    }
++
+     g_free(it);
+ }
+ 
+diff --git a/src/player.c b/src/player.c
+index dc2abe2..9a788f6 100644
+--- a/src/player.c
++++ b/src/player.c
+@@ -3015,6 +3015,7 @@ void player_item_equip(player *p, inventory **inv __attribute__((unused)), item
+     item **islot = NULL;  /* pointer to chosen item slot */
+     int atime = 0;        /* time the desired action takes */
+     bool known = player_item_known(p, it);
++    const gpointer oid = it->oid;
+     gchar *desc = item_describe(it, known, false, true);
+ 
+     /* the idea behind the time values: one turn to take one item off,
+@@ -3032,6 +3033,13 @@ void player_item_equip(player *p, inventory **inv __attribute__((unused)), item
+                 return;
+             }
+ 
++            /* it has been destroyed or stolen in the meantime */
++            if (!inv_contains(p->inventory, oid))
++            {
++                g_free(desc);
++                return;
++            }
++
+             p->eq_amulet = it;
+             log_add_entry(nlarn->log, _("You put %s on."), desc);
+             p->identified_amulets[it->id] = true;
+@@ -3048,6 +3056,13 @@ void player_item_equip(player *p, inventory **inv __attribute__((unused)), item
+                 return;
+             }
+ 
++            /* it has been destroyed or stolen in the meantime */
++            if (!inv_contains(p->inventory, oid))
++            {
++                g_free(desc);
++                return;
++            }
++
+             p->eq_quiver = it;
+             log_add_entry(nlarn->log, _("You put %s into your quiver."), desc);
+         }
+@@ -3100,6 +3115,13 @@ void player_item_equip(player *p, inventory **inv __attribute__((unused)), item
+                 return;
+             }
+ 
++            /* it has been destroyed or stolen in the meantime */
++            if (!inv_contains(p->inventory, oid))
++            {
++                g_free(desc);
++                return;
++            }
++
+             /* identify the armour while wearing */
+             p->identified_armour[it->id] = true;
+             /* the armour's bonus is revealed when putting it on */
+@@ -3131,6 +3153,13 @@ void player_item_equip(player *p, inventory **inv __attribute__((unused)), item
+                 return;
+             }
+ 
++            /* it has been destroyed or stolen in the meantime */
++            if (!inv_contains(p->inventory, oid))
++            {
++                g_free(desc);
++                return;
++            }
++
+             log_add_entry(nlarn->log, _("You put %s on."), desc);
+             *islot = it;
+             p->identified_rings[it->id] = true;
+@@ -3157,6 +3186,13 @@ void player_item_equip(player *p, inventory **inv __attribute__((unused)), item
+                 return;
+             }
+ 
++            /* it has been destroyed or stolen in the meantime */
++            if (!inv_contains(p->inventory, oid))
++            {
++                g_free(desc);
++                return;
++            }
++
+             p->eq_weapon = it;
+             log_add_entry(nlarn->log, _("You now wield %s."), desc);
+         }
+@@ -3217,6 +3253,7 @@ void player_item_unequip(player *p,
+ 
+     /* item description */
+     gchar *desc = item_describe(it, player_item_known(p, it), false, true);
++    const gpointer oid = it->oid;
+ 
+     switch (it->type)
+     {
+@@ -3234,6 +3271,13 @@ void player_item_unequip(player *p,
+                         return;
+                     }
+ 
++                    /* it has been destroyed or stolen in the meantime */
++                    if (!inv_contains(p->inventory, oid))
++                    {
++                        g_free(desc);
++                        return;
++                    }
++
+                     log_add_entry(nlarn->log, _("You remove %s."), desc);
+                 }
+ 
+@@ -3265,6 +3309,13 @@ void player_item_unequip(player *p,
+                     return;
+                 }
+ 
++                /* it has been destroyed or stolen in the meantime */
++                if (!inv_contains(p->inventory, oid))
++                {
++                    g_free(desc);
++                    return;
++                }
++
+                 log_add_entry(nlarn->log, _("You take %s out your quiver."), desc);
+             }
+ 
+@@ -3327,6 +3378,13 @@ void player_item_unequip(player *p,
+                         return;
+                     }
+ 
++                    /* it has been destroyed or stolen in the meantime */
++                    if (!inv_contains(p->inventory, oid))
++                    {
++                        g_free(desc);
++                        return;
++                    }
++
+                     log_add_entry(nlarn->log, _("You finish taking off %s."), desc);
+                 }
+                 if (*aslot)
+@@ -3369,6 +3427,13 @@ void player_item_unequip(player *p,
+                         return;
+                     }
+ 
++                    /* it has been destroyed or stolen in the meantime */
++                    if (!inv_contains(p->inventory, oid))
++                    {
++                        g_free(desc);
++                        return;
++                    }
++
+                     log_add_entry(nlarn->log, _("You remove %s."), desc);
+                 }
+ 
+@@ -3411,6 +3476,13 @@ void player_item_unequip(player *p,
+                         return;
+                     }
+ 
++                    /* it has been destroyed or stolen in the meantime */
++                    if (!inv_contains(p->inventory, oid))
++                    {
++                        g_free(desc);
++                        return;
++                    }
++
+                     log_add_entry(nlarn->log, _("You put away %s."), desc);
+                 }
+ 
+@@ -4164,8 +4236,17 @@ void player_item_drop(player *p, inventory **inv, item *it)
+     log_add_entry(nlarn->log, _("You drop %s."), buf);
+ 
+     /* if the action is aborted or if the callback failed return without dropping the item */
+-    if (!player_make_move(p, 2, true, _("dropping %s"), buf)
+-            || !inv_del_element(inv, it))
++    const gpointer oid = it->oid;
++    const bool dropping = player_make_move(p, 2, true, _("dropping %s"), buf);
++
++    /* the item has been destroyed or stolen in the meantime */
++    if (!split && !inv_contains(*inv, oid))
++    {
++        g_free(buf);
++        return;
++    }
++
++    if (!dropping || !inv_del_element(inv, it))
+     {
+         /* if the item has been split return it */
+         if (split)
+@@ -4857,7 +4938,16 @@ static guint player_item_pickup(player *p, inventory **inv, item *it, bool ask)
+     it->player_owned = false;
+ 
+     /* one turn to pick item up, one to stuff it into the pack */
+-    if (!player_make_move(p, 2, true, _("picking up %s"), buf))
++    const bool picked = player_make_move(p, 2, true, _("picking up %s"), buf);
++
++    /* the item has been destroyed in the meantime */
++    if (oid != NULL && !inv_contains(*inv, oid))
++    {
++        g_free(buf);
++        return 1;
++    }
++
++    if (!picked)
+     {
+         /* Adding the item to the player's inventory has failed.
+            If the item has been split, return it to the originating inventory */
+diff --git a/src/potions.c b/src/potions.c
+index eb75491..66060a9 100644
+--- a/src/potions.c
++++ b/src/potions.c
+@@ -118,6 +118,7 @@ colour_t potion_colour(potion_t potion_id)
+ item_usage_result potion_quaff(struct player *p, item *potion)
+ {
+     item_usage_result result = { false, false };
++    const gpointer oid = potion->oid;
+ 
+     // These potions aren't drunk.
+     bool drunk = !(potion->id == PO_CURE_DIANTHR || potion->id == PO_WATER
+@@ -149,6 +150,9 @@ item_usage_result potion_quaff(struct player *p, item *potion)
+ 
+     g_free(description);
+ 
++    /* the potion has been destroyed or stolen in the meantime */
++    if (!inv_contains(p->inventory, oid)) return result;
++
+     /* the potion has successfully been quaffed */
+     result.used_up = true;
+ 
+diff --git a/src/scrolls.c b/src/scrolls.c
+index ffb4be0..cd8b788 100644
+--- a/src/scrolls.c
++++ b/src/scrolls.c
+@@ -112,6 +112,7 @@ char *scroll_desc(scroll_t id)
+ item_usage_result scroll_read(struct player *p, item *r_scroll)
+ {
+     item_usage_result result  = { false, false };
++    const gpointer oid = r_scroll->oid;
+ 
+     gchar *desc = item_describe(r_scroll, player_item_known(p, r_scroll),
+                                 true, false);
+@@ -144,6 +145,9 @@ item_usage_result scroll_read(struct player *p, item *r_scroll)
+ 
+     g_free(desc);
+ 
++    /* the scroll has been destroyed or stolen in the meantime */
++    if (!inv_contains(p->inventory, oid)) return result;
++
+     /* the scroll has successfully been read */
+     result.used_up = true;
+ 
+diff --git a/src/spells.c b/src/spells.c
+index fb03c61..5b15cef 100644
+--- a/src/spells.c
++++ b/src/spells.c
+@@ -1741,6 +1741,7 @@ colour_t book_colour(item *book)
+ item_usage_result book_read(struct player *p, item *book)
+ {
+     item_usage_result result = { false, false };
++    const gpointer oid = book->oid;
+     gchar *desc = item_describe(book, player_item_known(p, book),
+                                 true, true);
+ 
+@@ -1776,6 +1777,9 @@ item_usage_result book_read(struct player *p, item *book)
+ 
+     g_free(desc);
+ 
++    /* the book has been destroyed or stolen in the meantime */
++    if (!inv_contains(p->inventory, oid)) return result;
++
+     /* the book has successfully been read - increase number of books read */
+     p->stats.books_read++;
+ 
+diff --git a/src/weapons.c b/src/weapons.c
+index d946798..db09636 100644
+--- a/src/weapons.c
++++ b/src/weapons.c
+@@ -272,9 +272,16 @@ void weapon_swap(struct player *p)
+         return;
+     }
+ 
++    const gpointer poid = pweapon ? pweapon->oid : NULL;
++    const gpointer soid = sweapon ? sweapon->oid : NULL;
++
+     if (!player_make_move(p, 2, true, _("swapping your weapons")))
+         return; /* interrupted */
+ 
++    /* a weapon may have been dropped, stolen or destroyed in the meantime */
++    if (pweapon && !inv_contains(p->inventory, poid)) pweapon = NULL;
++    if (sweapon && !inv_contains(p->inventory, soid)) sweapon = NULL;
++
+     p->eq_weapon  = sweapon;
+     p->eq_sweapon = pweapon;
+ 

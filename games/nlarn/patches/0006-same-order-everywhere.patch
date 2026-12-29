@@ -1,0 +1,17 @@
+diff --git a/src/fov.c b/src/fov.c
+index 6949002..9384556 100644
+--- a/src/fov.c
++++ b/src/fov.c
+@@ -396,5 +396,11 @@ static gint fov_visible_monster_sort(gconstpointer a, gconstpointer b, gpointer
+     if (da > db)
+         return 1;
+ 
+-    return 0;
++    /* equally far: by the place, not by where they are in the memory, so that
++       the same game goes the same way on every machine */
++    const position pa = monster_pos(ma), pb = monster_pos(mb);
++    if (Y(pa) != Y(pb))
++        return (int)Y(pa) - (int)Y(pb);
++
++    return (int)X(pa) - (int)X(pb);
+ }

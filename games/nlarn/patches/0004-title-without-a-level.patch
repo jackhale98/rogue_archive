@@ -1,0 +1,14 @@
+diff --git a/src/player.c b/src/player.c
+index 1a27544..dc2abe2 100644
+--- a/src/player.c
++++ b/src/player.c
+@@ -4548,7 +4548,8 @@ void player_remove_gold(player *p, guint amount)
+ const char *player_get_level_desc(player *p)
+ {
+     g_assert(p != NULL);
+-    return _(player_level_desc[p->level - 1]);
++    /* whoever has lost the first level dies of it, but is still shown once */
++    return _(player_level_desc[max(p->level, 1) - 1]);
+ }
+ 
+ void player_search(player *p)
