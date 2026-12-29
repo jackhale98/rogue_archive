@@ -242,6 +242,12 @@ Things that cost time on Brogue; check for their equivalents in every port.
 - **Two working directories:** WASI's (the first preopen) and Emscripten's C library's (`FS.cwd()`). Code that opens a relative path with C's `fopen` (Lua's `dofile`) uses the second; set it after start-up.
 - **One pixel a pixel:** a game that sizes its viewport by the window size it asked for breaks on high-density screens with `SDL_WINDOW_HIGH_PIXEL_DENSITY`; tell SDL the ratio is 1 and choose the canvas's resolution and CSS size on the page.
 
+### From IVAN
+
+- **Ask whether an object is still there, not whether there is a pointer to it.** Code that looks at the game from outside (each picture says where the character is) runs at moments the game's own code never looks: IVAN keeps a pointer to the last character until the next one is made. That memory mostly still looked right; one random game of eight stopped. Clear such pointers where the game takes its world down.
+- **Play by chance, long and often, and again after every change to the engine side.** `random.mjs` answers whatever is asked and records it, so the native program can play the same game. A native build with `-fsanitize=address` then names a bad read even when nothing crashes.
+- **Run the build scripts once with an empty cache.** The native build copied into a directory that was there only because of an earlier run; CI would have been the first to notice.
+
 ### From Infra Arcana
 
 - **Look for upstream's test target first.** Its CMake file links the game against stubs of the platform layer for its unit tests. That list of files and functions is exactly what a port has to replace, and the same target, compiled to WebAssembly, runs upstream's own suite as a conformance test.

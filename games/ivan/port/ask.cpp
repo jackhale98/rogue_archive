@@ -786,6 +786,16 @@ void wrap_Printf(const rawbitmap* Font, bitmap* To, v2 Pos, packcol16 Color, cch
   real_Printf(Font, To, Pos, Color, "%s", Text);
 }
 
+// The world is taken down, the character with it, but the game keeps pointing at
+// them: the next game says that it runs, and draws, before it has made its own.
+// With nobody there, as before the first game, in_game() knows.
+FRONT(void, TakeDown, "_ZN4game6DeInitEv");
+void wrap_TakeDown()
+{
+  real_TakeDown();
+  game::SetPlayer(0);
+}
+
 FRONT(void, SetSeed, "_ZN6femath7SetSeedEm", ulong);
 void wrap_SetSeed(ulong Seed)
 {

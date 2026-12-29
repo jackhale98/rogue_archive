@@ -138,6 +138,7 @@ IVAN_WRAPPED=(
   _ZN4game14AskForKeyPressERK8festring
   _ZN4game17DirectionQuestionERK8festringbbii
   _ZN4game16PositionQuestionERK8festring2v2PFvS3_EPFS3_S3_iEb
+  _ZN4game6DeInitEv
   _ZN9msgsystem10AddMessageEPKcz
   _ZNK9rawbitmap6PrintfEP6bitmap2v2tPKcz
   _ZN6femath7SetSeedEm
