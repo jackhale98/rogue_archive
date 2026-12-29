@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const DIST = fileURLToPath(new URL('../../dist/', import.meta.url));
 
-export const EVENT = { key: 1, pick: 2, char: 3, submit: 4, mark: 5, click: 6, redraw: 7, shown: 8 };
+export const EVENT = { key: 1, pick: 2, char: 3, submit: 4, mark: 5, click: 6, redraw: 7, shown: 8, keep: 9 };
 
 /** The engine files, read once. */
 export async function loadFiles(dir = DIST) {
@@ -51,7 +51,11 @@ function copyIn(FS, from, to) {
     if (statSync(source).isDirectory()) {
       if (!FS.analyzePath(target).exists) FS.mkdir(target);
       copyIn(FS, source, target);
-    } else FS.writeFile(target, readFileSync(source));
+    } else {
+      FS.writeFile(target, readFileSync(source));
+      // The game lists its saved games by date.
+      FS.utime(target, statSync(source).atimeMs, statSync(source).mtimeMs);
+    }
   }
 }
 
@@ -157,15 +161,23 @@ export class ScriptHost {
       } else if (what === 'mark' || what === 'click') {
         const [x, y] = rest.split(' ').map(Number);
         this.queue.push([EVENT[what], wait, (x << 16) | y]);
-      } else if (what === 'shot') this.onShot(rest, this);
+      } else if (what === 'keep') this.queue.push([EVENT.keep, 0, 0]);
+      else if (what === 'shot') this.onShot(rest, this);
     }
   }
 }
 
-/** Plays a script to its end. Returns how it ended and what the game asked. */
+/** A day without a feast (the game has presents on some): 1 March 2024, noon. */
+const START = 1709294400000;
+
+/** Plays a script to its end, on the script's clock. Returns how it ended and what the game asked. */
 export async function play(files, lines, { home, log, ...options } = {}) {
   const asks = [];
   const host = new ScriptHost(lines, { ...options, onAsk: (ask, json) => asks.push(json) });
+  // The game reads the clock for animations, names of files and the seed of
+  // the names it proposes (host-script.cpp does the same).
+  Object.defineProperty(performance, 'now', { value: () => host.clock, configurable: true });
+  Date.now = () => START + host.clock;
   const module = await createEngine(files, { host, home, log });
   Promise.resolve(module.callMain([])).catch((error) => host.abort(error?.stack ?? error));
   const end = await host.over;

@@ -1,0 +1,10 @@
+pick 1
+pick 0
+key 332
+key 336
+key 333
+key 'i'
+key 27
+shot picture.ppm
+key 'S'
+key 'y'

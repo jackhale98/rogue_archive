@@ -24,7 +24,8 @@ enum EventType
   EV_MARK = 5,   // a: wait, b: x << 16 | y: moves the cursor to a square of the map
   EV_CLICK = 6,  // a: wait, b: x << 16 | y: chooses a square of the map
   EV_REDRAW = 7, // send the whole picture and the question again
-  EV_SHOWN = 8   // the page is shown again (nothing to do but look)
+  EV_SHOWN = 8,  // the page is shown again (nothing to do but look)
+  EV_KEEP = 9    // write the game's autosave now, if it waits for a command
 };
 
 struct Event { int type, a, b; };

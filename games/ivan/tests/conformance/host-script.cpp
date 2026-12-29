@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <deque>
 #include <fstream>
 #include <iostream>
@@ -84,6 +85,8 @@ void next_line()
       words >> x >> y;
       pending.push_back({ what == "mark" ? ra::EV_MARK : ra::EV_CLICK, wait_number, x << 16 | y });
     }
+    else if(what == "keep")
+      pending.push_back({ ra::EV_KEEP, 0, 0 });
     else if(what == "shot")
     {
       std::string name;
@@ -96,6 +99,30 @@ void next_line()
 bool asked;
 int idle;
 
+// Time only passes when the game waits for it, so that a run repeats exactly.
+std::uint32_t clock_now;
+// A day without a feast (the game has presents on some): 1 March 2024, noon.
+const std::time_t START = 1709294400;
+
+}
+
+// The game reads the clock in all these ways, for animations, names of files and
+// the seed of the names it proposes.
+extern "C" std::time_t time(std::time_t* to) noexcept
+{
+  std::time_t now = START + clock_now / 1000;
+  if(to)
+    *to = now;
+  return now;
+}
+
+extern "C" std::clock_t clock() noexcept { return std::clock_t(clock_now) * (CLOCKS_PER_SEC / 1000); }
+
+extern "C" int clock_gettime(clockid_t which, timespec* to) noexcept
+{
+  to->tv_sec = clock_now / 1000 + (which == CLOCK_REALTIME ? START : 0);
+  to->tv_nsec = clock_now % 1000 * 1000000L;
+  return 0;
 }
 
 namespace ra
@@ -116,8 +143,6 @@ bool host_poll(Event& event)
   return true;
 }
 
-// Time only passes when the game waits for it, so that a run repeats exactly.
-std::uint32_t clock_now;
 void host_sleep(int milliseconds, bool wake)
 {
   clock_now += milliseconds > 0 ? milliseconds : 1;

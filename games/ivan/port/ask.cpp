@@ -484,8 +484,25 @@ void point_at(v2 square, bool click)
 
 bool is_waiting() { return waiting; }
 
+// The game's own autosave, which it writes every hundred turns: the page can
+// be closed at any moment. Saving draws a number and seeds the generator with
+// it; putting that back leaves the game as if it had not been saved.
+void keep()
+{
+  if(!waiting || !in_game() || !game::IsInGetCommand())
+    return;
+  femath::SaveSeed();
+  game::Save(game::GetAutoSaveFileName());
+  femath::LoadSeed();
+}
+
 void answer(const Event& event)
 {
+  if(event.type == EV_KEEP)
+  {
+    keep();
+    return;
+  }
   if(event.type == EV_REDRAW)
   {
     graphics::BlitDBToScreen();

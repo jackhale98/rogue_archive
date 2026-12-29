@@ -1,0 +1,10 @@
+--- a/Main/Source/actions.cpp
++++ b/Main/Source/actions.cpp
+@@ -705,6 +705,7 @@
+   {
+     v2 Pos = BFS[i].first;
+     int Dir = BFS[i].second;
++    if(!game::GetCurrentLevel()->IsValidPos(Pos)) continue;
+     lsquare *Square = game::GetCurrentLevel()->GetLSquare(Pos);
+     if(!Square->HasBeenSeen()) {
+       if(!Actor->TryMove(game::GetMoveVector(TryOrder[Dir]), true, game::PlayerIsRunning())){

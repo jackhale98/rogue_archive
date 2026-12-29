@@ -1,0 +1,151 @@
+pick 0
+text Tester
+key 32
+key 32
+key '>'
+keep
+key 'g'
+key 336
+keep
+key 's'
+keep
+key 333
+keep
+key 336
+keep
+key 336
+keep
+key 'g'
+key 'x'
+keep
+key 's'
+keep
+key 'g'
+key 336
+keep
+key 328
+keep
+key 's'
+keep
+key 'g'
+key 'x'
+keep
+key ','
+key 27
+keep
+key 336
+keep
+key 'g'
+key 336
+keep
+key ','
+key 27
+keep
+key 336
+keep
+key 336
+keep
+key 331
+keep
+key 'g'
+key 'x'
+keep
+key 328
+keep
+key 336
+keep
+key 328
+keep
+key ','
+key 27
+keep
+key 328
+keep
+key 333
+keep
+key 331
+keep
+key 331
+keep
+key ','
+key 27
+keep
+key 328
+keep
+key 333
+keep
+key 331
+keep
+key ','
+key 27
+keep
+key 333
+keep
+key 's'
+keep
+key 'g'
+key 'x'
+keep
+key 331
+keep
+key 'g'
+key 'x'
+keep
+key ','
+key 27
+keep
+key 'g'
+key 'x'
+keep
+key ','
+key 27
+keep
+key 'g'
+key 336
+keep
+key 336
+keep
+key 'g'
+key 'x'
+keep
+key 331
+keep
+key ','
+key 27
+keep
+key 328
+keep
+key 'g'
+key 'x'
+keep
+key 328
+keep
+key 331
+keep
+key 331
+keep
+key 's'
+keep
+key 'g'
+key 'x'
+keep
+key 328
+keep
+key 336
+keep
+key 'g'
+key 'x'
+keep
+key 328
+keep
+key 'g'
+key 336
+keep
+key 331
+keep
+key ','
+key 27
+keep
+key 328
+key 27
+shot picture.ppm
