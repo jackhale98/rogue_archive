@@ -9,7 +9,7 @@
   },
   "src/io.cpp": {
     "sha256": "93513f06d5cba05fafdfa0b88c216edc63b6a7d4397ce71b883f37350e224143",
-    "review": "what port/io.cpp stands in for: every function of namespace io, how text is cut, what a key press becomes and what a new window size does"
+    "review": "what port/io.cpp stands in for: every function of namespace io, how text is cut, what a key press becomes and what a new window size does; and how tiles are coloured and outlined, which adapter/tiles.ts repeats"
   },
   "src/io_draw_obj.cpp": {
     "sha256": "7f405d6aacb5ebb419b14449eea2013e1bfea2455db4b4c8e1f5b38eba43cff9",
@@ -233,7 +233,7 @@
   },
   "installed_files/credits.txt": {
     "sha256": "a94b909b7c36505464d535f4706e8987a3a200bb61e173ea93750f81d9f6f044",
-    "review": "LICENSES.md"
+    "review": "who made the tiles, and on what terms: LICENSES.md quotes it, and the Display setting and the catalog name the artist"
   },
   "installed_files/manual.txt": {
     "sha256": "95a1c9b7f5c7c17ba0338987d21bd4a4078be25e58877bd279c0731b7fcc7e51",

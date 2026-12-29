@@ -70,6 +70,7 @@ import {
 } from './input.ts';
 import { INFO, type FromWorker, type ToWorker } from './protocol.ts';
 import { Renderer } from './renderer.ts';
+import { TILE, loadTiles, type Tiles } from './tiles.ts';
 
 export const GAME_ID = 'infra-arcana';
 
@@ -110,6 +111,8 @@ export interface InfraArcanaDebugState {
   waits: number;
   /** The level in progress is not being stored, and why. */
   problem: string | null;
+  /** The map is drawn with tiles. */
+  tiled: boolean;
   screenText(): string;
   rowText(y: number): string;
   /** The character the game draws on a square of the map. */
@@ -143,7 +146,21 @@ class InfraArcanaAdapter implements GameAdapter {
   };
   readonly commands = COMMANDS;
   readonly touchLayout = TOUCH_LAYOUT;
-  readonly settings: readonly GameSettingDescriptor[] = [SHEET_SETTING];
+  readonly settings: readonly GameSettingDescriptor[] = [
+    {
+      key: 'display',
+      label: 'Display',
+      description:
+        "Text draws the map with letters and signs. Tiles draws it with the game's own pictures, by Christopher Barrett (Oryx Design Lab) and others.",
+      options: [
+        { value: 'text', label: 'Text' },
+        { value: 'tiles', label: 'Tiles' },
+      ],
+      default: 'text',
+      appliesOn: 'immediately',
+    },
+    SHEET_SETTING,
+  ];
   readonly resumeHint =
     'The game is kept as you play, wherever you are, and goes on from there next time. Infra Arcana’s own save, made on the stairs, is kept as well.';
 
@@ -166,6 +183,10 @@ class InfraArcanaAdapter implements GameAdapter {
   #plan: Step[] = [];
 
   #menus: unknown = SHEET_SETTING.default;
+  #display: unknown = 'text';
+  /** Downloads the tiles, once they are wanted for the first time. */
+  #loadTiles: (() => Promise<void>) | null = null;
+  #tiles: Tiles | null = null;
   #presentation: Presentation | null = null;
   #sheet: Sheet | null = null;
   #sheetKey = '';
@@ -203,6 +224,7 @@ class InfraArcanaAdapter implements GameAdapter {
     inGame: false,
     waits: 0,
     problem: null,
+    tiled: false,
     screenText: () => this.#frame?.textRows().join('\n') ?? '',
     rowText: (y) => this.#frame?.textRows()[y] ?? '',
     squareAt: (x, y) => this.#frame?.squareAt(x, y) ?? '',
@@ -215,6 +237,7 @@ class InfraArcanaAdapter implements GameAdapter {
     this.#mount = options.mount;
     const { runtime, runtimeBaseUrl, signal, settings } = options;
     this.#menus = settings[SHEET_SETTING.key];
+    this.#display = settings.display;
     const stored = Number(settings.mapCellCss);
     if (Number.isFinite(stored) && stored > 0) this.#mapCellCss = stored;
 
@@ -285,6 +308,8 @@ class InfraArcanaAdapter implements GameAdapter {
         pinch: (scale) => this.#zoomBy(scale),
       }),
     );
+    this.#offerTiles(() => loadTiles(runtime.files, runtimeBaseUrl));
+    if (this.#display === 'tiles') await this.#loadTiles?.();
     host.emit({ type: 'status', status: { stage: 'ready' } });
   }
 
@@ -605,10 +630,7 @@ class InfraArcanaAdapter implements GameAdapter {
         });
         break;
       case 'notice':
-        this.#hud?.notice(message.text);
-        setTimeout(() => {
-          if (!this.debug.problem) this.#hud?.notice(null);
-        }, NOTICE_MS);
+        this.#notice(message.text);
         break;
       case 'status':
         host?.emit({ type: 'status', status: message.status });
@@ -636,6 +658,13 @@ class InfraArcanaAdapter implements GameAdapter {
       case 'ready':
         break;
     }
+  }
+
+  #notice(text: string): void {
+    this.#hud?.notice(text);
+    setTimeout(() => {
+      if (!this.debug.problem) this.#hud?.notice(null);
+    }, NOTICE_MS);
   }
 
   #onFrame(message: Extract<FromWorker, { type: 'frame' }>): void {
@@ -784,10 +813,36 @@ class InfraArcanaAdapter implements GameAdapter {
   }
 
   applySetting(key: string, value: string | number): void {
-    if (key !== SHEET_SETTING.key) return;
-    this.#menus = value;
-    if (this.#ask) this.#publish();
+    if (key === 'display') {
+      this.#display = value;
+      if (value === 'tiles') void this.#loadTiles?.();
+    } else if (key === SHEET_SETTING.key) {
+      this.#menus = value;
+      if (this.#ask) this.#publish();
+    }
     this.#layout();
+  }
+
+  /** Tiles are downloaded when they are first chosen; until then, and if that fails, there is text. */
+  #offerTiles(load: () => Promise<Tiles>): void {
+    let loading: Promise<void> | null = null;
+    this.#loadTiles = () =>
+      (loading ??= load().then(
+        (tiles) => {
+          this.#tiles = tiles;
+          this.#layout();
+        },
+        (error: unknown) => {
+          loading = null;
+          this.#host?.logger.warn('Could not load the tiles', error);
+          this.#notice('The tiles could not be downloaded, so the map is shown as text.');
+        },
+      ));
+  }
+
+  /** The size of the map's squares: tiles only in whole multiples of their own, to stay sharp. */
+  #squareSize(wanted: number): number {
+    return this.#renderer?.tiles ? TILE * Math.max(1, Math.round(wanted / TILE)) : wanted;
   }
 
   /** How many characters the game's screen gets: as many as fit at a comfortable size. */
@@ -813,6 +868,8 @@ class InfraArcanaAdapter implements GameAdapter {
     const renderer = this.#renderer;
     const frame = this.#frame;
     if (!renderer || !frame) return;
+    renderer.tiles = this.#display === 'tiles' ? this.#tiles : null;
+    this.debug.tiled = !!renderer.tiles;
     const { width, height } = renderer.size;
     if (!this.#presentation?.compact) {
       this.#hud?.update(null, false, 0);
@@ -851,7 +908,7 @@ class InfraArcanaAdapter implements GameAdapter {
         'map',
         { x: 0, y: 0, width: mapWidth, height: mapHeight },
         area,
-        this.#mapCellCss * dpr,
+        this.#squareSize(this.#mapCellCss * dpr),
         { x, y },
         this.#pan,
         // The game counts distances in squares, whichever way they go.
@@ -866,17 +923,17 @@ class InfraArcanaAdapter implements GameAdapter {
     const screen = fittedView('screen', whole, box, Infinity, {}, TEXT_RATIO);
     const ask = this.#ask;
     if (!frame.hasMap || !ask?.map) return [screen];
-    const panel: Rect = {
-      x: frame.info[INFO.mapX]!,
-      y: frame.info[INFO.mapY]!,
-      width: frame.info[INFO.mapWidth]!,
-      height: frame.info[INFO.mapHeight]!,
-    };
+    const x = screen.originX + frame.info[INFO.mapX]! * screen.cellWidth;
+    const y = screen.originY + frame.info[INFO.mapY]! * screen.cellHeight;
+    const panelWidth = frame.info[INFO.mapWidth]! * screen.cellWidth;
+    const panelHeight = frame.info[INFO.mapHeight]! * screen.cellHeight;
+    // Characters are as large as the text's, tiles are square.
+    const cellHeight = this.#squareSize(screen.cellHeight);
+    const cellWidth = this.#renderer?.tiles ? cellHeight : screen.cellWidth;
+    const panel = { width: Math.floor(panelWidth / cellWidth), height: Math.floor(panelHeight / cellHeight) };
     const [width, height] = ask.map;
     const focus = ask.mark ?? ask.at ?? [0, 0];
     const origin = this.#camera.show(panel, { width, height }, focus, !!ask.centre || !!ask.mark);
-    const { cellWidth, cellHeight } = screen;
-    const [x, y] = [screen.originX + panel.x * cellWidth, screen.originY + panel.y * cellHeight];
     return [
       screen,
       {
@@ -884,8 +941,8 @@ class InfraArcanaAdapter implements GameAdapter {
         src: { x: 0, y: 0, width, height },
         x,
         y,
-        width: panel.width * cellWidth,
-        height: panel.height * cellHeight,
+        width: panelWidth,
+        height: panelHeight,
         cellWidth,
         cellHeight,
         originX: x - origin.x * cellWidth,

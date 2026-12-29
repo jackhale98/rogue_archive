@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  chooseDisplay,
   comeBack,
   command,
   gameScreen,
@@ -8,6 +9,7 @@ import {
   openInfraArcana,
   press,
   squareAt,
+  squarePixels,
   squareToClient,
   waitForGameScreen,
   walkToStairs,
@@ -46,6 +48,17 @@ test('Infra Arcana: a character by keyboard, the inventory, looking, a walk, and
   await page.mouse.click(beside.x, beside.y);
   await expect.poll(async () => (await infraArcana(page))!.ask!.at).toEqual([x + 1, y]);
   await page.screenshot({ path: test.info().outputPath('map.png') });
+
+  // The same map in tiles, which are square; a click still finds its square.
+  await chooseDisplay(page, 'tiles');
+  const [width, height] = await squarePixels(page, x + 1, y);
+  expect(width).toBeCloseTo(height);
+  expect(width / 20).toBeCloseTo(Math.round(width / 20));
+  await page.screenshot({ path: test.info().outputPath('tiles.png') });
+  const back = await squareToClient(page, x, y);
+  await page.mouse.click(back.x, back.y);
+  await expect.poll(async () => (await infraArcana(page))!.ask!.at).toEqual([x, y]);
+  await chooseDisplay(page, 'text');
 
   await page.getByRole('button', { name: 'Message log' }).click();
   const log = page.getByRole('dialog', { name: 'Messages' });

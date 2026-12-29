@@ -4,12 +4,13 @@
 #   games/infra-arcana/scripts/build.sh
 #
 # 1. Installs/activates the pinned Emscripten SDK (tools/toolchain.env).
-# 2. Fetches the pinned upstream tag, without its sounds and pictures, and
+# 2. Fetches the pinned upstream tag, without its sounds, fonts and logo, and
 #    verifies its commit (upstream.env); applies games/infra-arcana/patches
 #    (currently none).
 # 3. Compiles the sources upstream's CMakeLists.txt lists, with the port's
 #    io.cpp and audio.cpp in place of upstream's (scripts/sources.sh).
-# 4. Packs the game's data files and writes games/infra-arcana/dist with
+# 4. Packs the game's data files, and its map tiles into one picture
+#    (scripts/tile-sheet.py), and writes games/infra-arcana/dist with
 #    runtime-manifest.json. The conformance tests run this same build under
 #    Node (scripts/test-engine.sh).
 #
@@ -61,6 +62,8 @@ em++ "${IA_OBJECTS[@]}" -O2 "${wrap_flags[@]}" \
   -sDYNAMIC_EXECUTION=0 \
   --pre-js "$WORK/ia-data.js" \
   -o "$OUT/infra-arcana.mjs"
+
+python3 "$GAME_DIR/scripts/tile-sheet.py" "$SRC" "$OUT/tiles.png"
 
 mkdir -p "$OUT/licenses"
 cp "$SRC/installed_files/LICENSE.txt" "$OUT/licenses/InfraArcana-AGPL-3.0.txt"

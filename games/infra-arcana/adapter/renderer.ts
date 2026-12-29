@@ -2,20 +2,19 @@
 /**
  * Paints the game's frames (frame.ts) on a canvas: the text screen and the
  * map each in a view of their own (@rogue-archive/term-view's views and hit
- * test), so that a phone can show the map alone at any size.
+ * test), so that a phone can show the map alone at any size. The map is drawn
+ * with the game's characters or, once they are given, with its tiles.
  */
-import { hitTest, type HitResult, type View } from '@rogue-archive/term-view';
+import { hitTest, type HitResult, type Rect, type View } from '@rogue-archive/term-view';
 import { FILLED, OP, cssColor, type Frame, type Op } from './frame.ts';
 import { INFO } from './protocol.ts';
+import type { Tiles } from './tiles.ts';
 
 const FONT = "'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', monospace";
 /** The width of these fonts' characters, of their height. */
 const FONT_RATIO = 0.6;
 
-/** How the map is drawn: characters now; a tile set could be another one. */
-export type SquarePainter = (ctx: CanvasRenderingContext2D, op: Op, x: number, y: number, view: View) => void;
-
-const paintCharacter: SquarePainter = (ctx, op, x, y, view) => {
+function paintCharacter(ctx: CanvasRenderingContext2D, op: Op, x: number, y: number, view: View): void {
   if (op.bg >>> 24 && (op.bg & 0xffffff) !== 0) {
     ctx.fillStyle = cssColor(op.bg);
     ctx.fillRect(x, y, view.cellWidth, view.cellHeight);
@@ -23,7 +22,18 @@ const paintCharacter: SquarePainter = (ctx, op, x, y, view) => {
   ctx.fillStyle = cssColor(op.fg);
   if (op.ch === FILLED) ctx.fillRect(x, y, view.cellWidth, view.cellHeight);
   else ctx.fillText(String.fromCharCode(op.ch), x + view.cellWidth / 2, y + view.cellHeight * 0.54);
-};
+}
+
+/** Where something on the map is on the canvas, squares of the view's size unless said otherwise. */
+const squareRect = (op: Op, view: View, scaleX = view.cellWidth, scaleY = view.cellHeight): Rect => ({
+  x: view.originX + op.x * scaleX,
+  y: view.originY + op.y * scaleY,
+  width: op.w * scaleX,
+  height: op.h * scaleY,
+});
+
+const isInView = ({ x, y, width, height }: Rect, view: View): boolean =>
+  x < view.x + view.width && y < view.y + view.height && x + width > view.x && y + height > view.y;
 
 const fontOf = (view: View): string =>
   `${Math.max(4, Math.round(Math.min(view.cellHeight * 0.86, view.cellWidth / FONT_RATIO)))}px ${FONT}`;
@@ -32,11 +42,12 @@ export class Renderer {
   readonly canvas = document.createElement('canvas');
   readonly #ctx: CanvasRenderingContext2D;
   readonly #observer: ResizeObserver;
-  readonly #paintSquare: SquarePainter = paintCharacter;
   #frame: Frame | null = null;
   #views: View[] = [];
   #request = 0;
   onResize: (() => void) | null = null;
+  /** The map's tiles; null: characters. */
+  tiles: Tiles | null = null;
 
   constructor(container: HTMLElement) {
     this.canvas.style.cssText =
@@ -126,6 +137,13 @@ export class Renderer {
     if (!frame) return;
     const screen = this.#views.find((view) => view.name === 'screen');
     const map = this.#views.find((view) => view.name === 'map');
+    if (map && this.tiles) {
+      ctx.imageSmoothingEnabled = false;
+      for (let i = 0; i < frame.count; i++) {
+        const op = frame.at(i);
+        if (op.kind === OP.square && isInView(squareRect(op, map), map)) this.tiles.prepare(op);
+      }
+    }
     let current: View | undefined;
     // What the game drew on the text screen before the map can lie under it, and after it over it.
     for (let i = 0; i < frame.count; i++) {
@@ -161,17 +179,14 @@ export class Renderer {
     const inPixels = op.kind === OP.mapFill;
     const scaleX = inPixels ? view.cellWidth / frame.info[INFO.squareWidth]! : view.cellWidth;
     const scaleY = inPixels ? view.cellHeight / frame.info[INFO.squareHeight]! : view.cellHeight;
-    const x = view.originX + op.x * scaleX;
-    const y = view.originY + op.y * scaleY;
-    const [width, height] = [op.w * scaleX, op.h * scaleY];
-    const isOutside =
-      x >= view.x + view.width || y >= view.y + view.height || x + width <= view.x || y + height <= view.y;
-    if (isOutside) return;
+    const rect = squareRect(op, view, scaleX, scaleY);
+    if (!isInView(rect, view)) return;
+    const { x, y, width, height } = rect;
     if (inPixels) {
       ctx.fillStyle = cssColor(op.fg);
       ctx.fillRect(x, y, width, height);
-    } else {
-      this.#paintSquare(ctx, op, x, y, view);
+    } else if (!this.tiles?.paint(ctx, op, x, y, width, height)) {
+      paintCharacter(ctx, op, x, y, view);
     }
   }
 

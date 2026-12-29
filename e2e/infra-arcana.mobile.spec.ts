@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNothingCut } from './cut-text.ts';
 import {
+  chooseDisplay,
+  colorsOn,
   comeBack,
   command,
   createByTaps,
@@ -8,6 +10,7 @@ import {
   infraArcana,
   messages,
   openInfraArcana,
+  squarePixels,
   squareToClient,
   waitForGameScreen,
 } from './infra-arcana-helpers.ts';
@@ -85,6 +88,36 @@ test('Infra Arcana phone: creation, the map, looking, the inventory, dynamite, b
   await dockButton(page, /^Throw/).tap();
   await waitForGameScreen(page, 'map');
   await expect.poll(() => messages(page)).toContain('I throw a lit dynamite stick');
+});
+
+test('Infra Arcana phone: the map in tiles, chosen while playing, kept for the next time', async ({
+  page,
+  context,
+}) => {
+  await createByTaps(page, 'Clara Whitlock');
+  const [x, y] = (await infraArcana(page))!.ask!.at!;
+  // A letter has soft edges, in many shades; a tile has one colour (and a background, at most).
+  expect(await colorsOn(page, x, y)).toBeGreaterThan(2);
+  await chooseDisplay(page, 'tiles');
+  expect(await colorsOn(page, x, y)).toBeLessThanOrEqual(2);
+  expect(await colorsOn(page, x, y)).toBeGreaterThan(0);
+  const [width, height] = await squarePixels(page, x, y);
+  expect(width).toBeCloseTo(height);
+  expect(width / 20).toBeCloseTo(Math.round(width / 20));
+  await expectNothingCut(page, 'the map in tiles');
+  await page.screenshot({ path: test.info().outputPath('tiles.png') });
+
+  // Taps find the squares the tiles are on.
+  const beside = await squareToClient(page, x + 1, y);
+  await page.touchscreen.tap(beside.x, beside.y);
+  await expect.poll(async () => (await infraArcana(page))!.ask!.at).toEqual([x + 1, y]);
+
+  await hidePage(page);
+  await page.waitForTimeout(600);
+  const next = await comeBack(context, page);
+  await expect.poll(async () => (await infraArcana(next))!.tiled).toBe(true);
+  await chooseDisplay(next, 'text');
+  expect(await colorsOn(next, x + 1, y)).toBeGreaterThan(2);
 });
 
 test('Infra Arcana phone: every page of the menus is whole, and leads back', async ({ page }) => {

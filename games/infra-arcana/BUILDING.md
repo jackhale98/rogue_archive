@@ -10,9 +10,9 @@ pnpm dev                         # or: pnpm build && pnpm preview
 ## What the script does
 
 1. Installs and activates the **pinned** Emscripten SDK (`tools/toolchain.env`) in `~/.cache/rogue-archive/emsdk`, shared with the other games.
-2. Clones upstream at the tag in `upstream.env`, without its sounds and pictures, and **fails if the tag is not the pinned commit**. Applies `patches/*.patch` (none).
+2. Clones upstream at the tag in `upstream.env`, without its sounds, fonts and logo, and **fails if the tag is not the pinned commit**. Applies `patches/*.patch` (none).
 3. Compiles the sources upstream's `CMakeLists.txt` lists, without `io*.cpp` and `audio.cpp`, and the port's own (`scripts/sources.sh`).
-4. Packs `data/` and `manual.txt` into `ia-data.data` and links a Web Worker module: Asyncify, 16 MiB of memory that can grow, no `eval`.
+4. Packs `data/` and `manual.txt` into `ia-data.data`, puts the map tiles into `tiles.png` (`scripts/tile-sheet.py`), and links a Web Worker module: Asyncify, 16 MiB of memory that can grow, no `eval`.
 5. Copies the licence texts and writes `dist/runtime-manifest.json`.
 
 Needed: `git`, `python3`, `node` ≥ 22. The engine tests also need a host Clang with libc++ (`clang`, `libc++-dev`, `libc++abi-dev`).
@@ -28,6 +28,7 @@ A first build takes about 2.5 minutes with two jobs, the engine tests about 7 mi
 | `infra-arcana.wasm` | 3.2 MB | 0.89 MB | The game and the port's display |
 | `infra-arcana.mjs` | 75 KB | 21 KB | Emscripten's glue |
 | `ia-data.data` | 430 KB | 45 KB | The game's texts, rooms, monsters and manual |
+| `tiles.png` | 13 KB | 7 KB | The 249 map tiles; downloaded when Display is set to Tiles, or with the game for offline play |
 | `licenses/` | 37 KB | | AGPL-3.0, tinyxml2, mINI, upstream's credits |
 
 **Memory**, measured on a phone-sized page of the production build (headless, `VmRSS` of the page's process from Linux's `/proc`, which runs the worker too), over about 2000 commands at 40 a second:
