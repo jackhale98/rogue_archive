@@ -310,7 +310,13 @@ test.describe('Cataclysm', () => {
     await page.keyboard.press('%');
     const sheet = page.locator('dialog.game-sheet[open]');
     await expect(sheet).toContainText('Execute which action?');
-    await expect(sheet.locator('.game-sheet__actions button')).toHaveText([/^Back/, /^Find/]);
+    // (Find is for lists of more than twelve; how much there is to do depends on
+    // what the survivor, who is a different one each time, happens to carry.)
+    const rows = await sheet.getByRole('listitem').count();
+    expect(rows).toBeGreaterThan(0);
+    await expect(sheet.locator('.game-sheet__actions button')).toHaveText(
+      rows > 12 ? [/^Back/, /^Find/] : [/^Back/],
+    );
     await backToMap(page);
     await play(page, tester);
   });
