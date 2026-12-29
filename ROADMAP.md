@@ -260,6 +260,23 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [ ] Played on physical phones (iOS Safari, Android Chrome), Firefox and desktop Safari
 - [ ] `playable` once it has been played on a physical phone
 
+## Phase 6i — IVAN 0.60 🟠 prototype
+
+Brought forward, before Shattered Pixel Dungeon, at the owner's request.
+
+- [x] Feasibility report: docs/games/ivan-feasibility.md, with the design of the phone interface
+- [x] License/provenance report (GPL-2.0-or-later code, scripts and graphics; one font CC BY-SA 3.0; no music or sounds)
+- [x] Pinned, reproducible build with the port's own window and input (`pnpm build:ivan`), in a worker with Asyncify; four patches for upstream's crashes
+- [x] What the game asks as data: lists, menus, questions, directions, places, texts, numbers, messages and the panel's status
+- [x] Saves stored before the page hears of the next question; the game kept with its own autosave when the player pauses; export/import
+- [x] Engine conformance (`pnpm test:engine:ivan`): native vs WebAssembly (scripts, and games played by chance), saves in both directions, keeping changes nothing
+- [x] e2e: a new game, walking, save and quit, reload, continue; a closed page; an error in the engine; buttons and taps on a phone
+- [ ] Decisions of the feasibility report confirmed
+- [ ] Played on a physical iPhone for memory and depth of calls, before the interface is finished
+- [ ] Phone interface: status band, dock for each question, dialogs, pinch and drag, landscape
+- [ ] CI build, deploy, weekly canary; a cover
+- [ ] `experimental` once the definition of done is met
+
 ## Phase 5 — First public release
 
 - [ ] Pages deployment verified at the real URL
@@ -268,5 +285,5 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 
 ## Phase 6 — Catalog expansion (after DCSS)
 
-~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.1~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.12c~~ (experimental, Phase 6g) → ~~Cataclysm: DDA 0.I-1~~ (experimental, Phase 6f) → ~~Infra Arcana 24.0.0~~ (experimental, Phase 6h) → Shattered Pixel Dungeon → IVAN.
+~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.1~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.12c~~ (experimental, Phase 6g) → ~~Cataclysm: DDA 0.I-1~~ (experimental, Phase 6f) → ~~Infra Arcana 24.0.0~~ (experimental, Phase 6h) → IVAN 0.60 (prototype, Phase 6i) → Shattered Pixel Dungeon.
 Watchlist: ToME (asset licensing), GearHead (noncommercial assets).

@@ -10,7 +10,7 @@ All statements are from upstream's own files at the pinned commit (`v060`, `810d
 
 | Component | Origin | Version | License | Notes |
 |---|---|---|---|---|
-| Game code (`Main/`, `FeLib/`) | https://github.com/Attnam/ivan | `v060` @ `810dbdb8f72e5929ed7930848ce37beb39b4a8f1` | GPL-2.0-or-later (`LICENSING`; the headers say "Copyright (C) Timo Kiviluoto / Released under the GNU General Public License") | One documented patch ([patches/README.md](patches/README.md)). Compiled into `ivan.wasm`. |
+| Game code (`Main/`, `FeLib/`) | https://github.com/Attnam/ivan | `v060` @ `810dbdb8f72e5929ed7930848ce37beb39b4a8f1` | GPL-2.0-or-later (`LICENSING`; the headers say "Copyright (C) Timo Kiviluoto / Released under the GNU General Public License") | Four documented patches ([patches/README.md](patches/README.md)). Compiled into `ivan.wasm`. |
 | Random numbers (part of `FeLib/Source/femath.cpp`) | Same; © 1997 Makoto Matsumoto and Takuji Nishimura | As in the tag | GNU Library GPL, version 2 or later (header in the file) | The Mersenne Twister. Compatible with the GPL. |
 | Scripts (`Script/`) | Same | Same | GPL-2.0-or-later (`LICENSING` and the files' own headers) | Unmodified, in `ivan-data.data`. |
 | Graphics (`Graphics/`, without the fonts) | Same; by Tuukka Virtaperko and others | Same | GPL-2.0-or-later: see [The graphics](#the-graphics) | Unmodified, in `ivan-data.data`. |
@@ -49,7 +49,7 @@ This is the reasoning the site's owner settled on for [Infra Arcana's tiles](../
 
 ## Obligations and how they are met
 
-- **Source (GPL-2.0 section 3):** the game page and the About page link to this repository, which holds the port, the patch, the build recipe and the pinned upstream revision (verified by commit hash at build time).
+- **Source (GPL-2.0 section 3):** the game page and the About page link to this repository, which holds the port, the patches, the build recipe and the pinned upstream revision (verified by commit hash at build time).
 - **License texts:** in the runtime directory under `licenses/`.
 - **Attribution (CC BY-SA 3.0):** Neil Roy, the origin and the licence are named here, in the shipped `IVAN-LICENSING.txt` and in the game's catalog entry.
 - **Changes marked (GPL-2.0 section 2a):** [patches/README.md](patches/README.md) lists every change to upstream's files, with the reason.
