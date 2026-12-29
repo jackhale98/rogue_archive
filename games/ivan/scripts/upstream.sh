@@ -10,7 +10,8 @@ source "$_ra_game_dir/upstream.env"
 if [ -n "${ROGUE_ARCHIVE_UPSTREAM_REF:-}" ]; then
   ref="$ROGUE_ARCHIVE_UPSTREAM_REF"
   if [ "$ref" = "latest-release" ]; then
-    ref="$(git ls-remote --tags --refs "$UPSTREAM_REPO" 'v*' | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+$' | sort -V | tail -1)"
+    # v060 is 0.60. (There are v0502 to v0509, too, for 0.50.2 to 0.50.9.)
+    ref="$(git ls-remote --tags --refs "$UPSTREAM_REPO" 'v*' | sed 's#.*refs/tags/##' | grep -E '^v[0-9]{3}$' | sort | tail -1)"
   fi
   # An annotated tag is listed twice, the tag object and then the commit it
   # points to (`<tag>^{}`): take the commit. A branch has one line.

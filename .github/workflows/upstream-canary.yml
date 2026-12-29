@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        game: [brogue-ce, dcss, sil-q, rogue, hyperrogue, nethack, angband, cataclysm-dda, drl, infra-arcana]
+        game: [brogue-ce, dcss, sil-q, rogue, hyperrogue, nethack, angband, cataclysm-dda, drl, infra-arcana, ivan]
         ref: [latest-release, master]
         # NetHack has no master branch: its development branch for 5.0 is NetHack-5.0.
         # DRL's development branch is development (and FPC Valkyrie's follows it).
@@ -62,6 +62,9 @@ jobs:
       - name: Host compiler (Infra Arcana's native reference)
         if: matrix.game == 'infra-arcana'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libc++-dev libc++abi-dev
+      - name: Host compiler (IVAN's native reference)
+        if: matrix.game == 'ivan'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld libc++-dev libc++abi-dev
       - name: FreePascal (DRL)
         if: matrix.game == 'drl'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fpc libx11-dev

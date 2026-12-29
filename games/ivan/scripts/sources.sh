@@ -40,6 +40,11 @@ ivan_fetch() {
   local patch
   for patch in "$GAME_DIR"/patches/*.patch; do
     [ -e "$patch" ] || continue
+    # Some are corrections that upstream made after the pinned release.
+    if [ -n "${ROGUE_ARCHIVE_UPSTREAM_REF:-}" ] && git -C "$SRC" apply --check -R "$patch" 2> /dev/null; then
+      echo "note: $(basename "$patch") is in this upstream already" >&2
+      continue
+    fi
     echo "Applying $(basename "$patch")"
     git -C "$SRC" apply --whitespace=nowarn "$patch"
   done
