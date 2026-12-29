@@ -307,6 +307,9 @@ describe('danger dock', () => {
   it('with the Amulet, keeps the way up at hand', () => {
     const chased = mapActions(snapshot({ enemiesVisible: 1 }), { amulet: true, usable: true });
     expect(commands(chased).slice(0, 4)).toEqual(['throw', 'apply', 'ascend', 'explore']);
+    const quiet = mapActions(snapshot(), { explore: 'more', amulet: true });
+    expect(commands(quiet)).toContain('ascend');
+    expect(quiet[0]).toMatchObject({ command: 'explore' });
   });
 
   it('offers a potion known to be harmful, and the last weapon by name', () => {

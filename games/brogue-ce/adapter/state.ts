@@ -328,8 +328,9 @@ function mapDock(state: BrogueState, shift: boolean, now: Situation): TouchActio
               alternates: ['long-search', 'rest', restLong],
             }),
     );
-    // Nothing to explore: the way out, unless it leads already.
-    if (!shift && !route && lead !== 'stairs' && explore !== 'more' && stairs.length)
+    // Nothing to explore, or leaving with the Amulet: the way out, unless it leads already.
+    const leaving = explore !== 'more' || (now.amulet && state.up);
+    if (!shift && !route && lead !== 'stairs' && leaving && stairs.length)
       actions.push(a(stairs[0]!, { alternates: [...stairs.slice(1), 'shift'] }));
     if (now.lock) actions.push(a('use-key'));
   }
