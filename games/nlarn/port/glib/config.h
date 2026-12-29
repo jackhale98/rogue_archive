@@ -1,0 +1,116 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * What GLib's meson.build finds out about a system, written down for
+ * Emscripten's C library (musl): GLib is built here without meson
+ * (scripts/glib.sh). Only what the files NLarn needs ask for.
+ */
+#ifndef RA_NLARN_GLIB_CONFIG_H
+#define RA_NLARN_GLIB_CONFIG_H
+
+#define _GNU_SOURCE 1
+#define GETTEXT_PACKAGE "glib20"
+#define PACKAGE_BUGREPORT ""
+#define PACKAGE_NAME "glib"
+#define PACKAGE_STRING "glib"
+#define PACKAGE_TARNAME "glib"
+#define PACKAGE_URL ""
+#define PACKAGE_VERSION "0"
+#define GLIB_LOCALE_DIR "/usr/share/locale"
+#define GLIB_LOCALSTATEDIR "/var"
+#define GLIB_RUNSTATEDIR "/run"
+#define ALIGNOF_GUINT32 4
+#define ALIGNOF_GUINT64 8
+#define ALIGNOF_UNSIGNED_LONG 4
+#define SIZEOF_CHAR 1
+#define SIZEOF_INT 4
+#define SIZEOF_LONG 4
+#define SIZEOF_LONG_LONG 8
+#define SIZEOF_SHORT 2
+#define SIZEOF_SIZE_T 4
+#define SIZEOF_SSIZE_T 4
+#define SIZEOF_VOID_P 4
+#define SIZEOF_WCHAR_T 4
+#define SIZEOF___INT64 8
+#define HAVE_ALLOCA_H 1
+#define HAVE_DIRENT_H 1
+#define HAVE_FLOAT_H 1
+#define HAVE_INTTYPES_H 1
+#define HAVE_LANGINFO_CODESET 1
+#define HAVE_CODESET 1
+#define HAVE_LIMITS_H 1
+#define HAVE_LOCALE_H 1
+#define HAVE_LC_MESSAGES 1
+#define HAVE_LONG_LONG 1
+#define HAVE_LONG_DOUBLE 1
+#define HAVE_INTMAX_T 1
+#define HAVE_PTRDIFF_T 1
+#define HAVE_WCHAR_T 1
+#define HAVE_WINT_T 1
+#define HAVE_MEMORY_H 1
+#define HAVE_MMAP 1
+#define HAVE_POLL 1
+#define HAVE_POLL_H 1
+#define HAVE_PWD_H 1
+#define HAVE_SCHED_H 1
+#define HAVE_SETENV 1
+#define HAVE_UNSETENV 1
+#define HAVE_SNPRINTF 1
+#define HAVE_VSNPRINTF 1
+#define HAVE_C99_SNPRINTF 1
+#define HAVE_C99_VSNPRINTF 1
+#define HAVE_UNIX98_PRINTF 1
+#define HAVE_VASPRINTF 1
+#define HAVE_STDINT_H 1
+#define HAVE_STDLIB_H 1
+#define HAVE_STPCPY 1
+#define HAVE_STRCASECMP 1
+#define HAVE_STRNCASECMP 1
+#define HAVE_STRINGS_H 1
+#define HAVE_STRING_H 1
+#define HAVE_STRNLEN 1
+#define HAVE_STRSIGNAL 1
+#define HAVE_STRERROR_R 1
+#define HAVE_SYS_PARAM_H 1
+#define HAVE_SYS_POLL_H 1
+#define HAVE_SYS_RESOURCE_H 1
+#define HAVE_SYS_SELECT_H 1
+#define HAVE_SYS_STAT_H 1
+#define HAVE_SYS_TIME_H 1
+#define HAVE_SYS_TIMES_H 1
+#define HAVE_SYS_TYPES_H 1
+#define HAVE_SYS_UIO_H 1
+#define HAVE_SYS_WAIT_H 1
+#define HAVE_UNISTD_H 1
+#define HAVE_VALUES_H 1
+#define HAVE_WCHAR_H 1
+#define HAVE_FCHMOD 1
+#define HAVE_FCHOWN 1
+#define HAVE_FDATASYNC 1
+#define HAVE_FSYNC 1
+#define HAVE_LINK 1
+#define HAVE_LSTAT 1
+#define HAVE_SYMLINK 1
+#define HAVE_READLINK 1
+#define HAVE_GMTIME_R 1
+#define HAVE_LOCALTIME_R 1
+#define HAVE_LANGINFO_H 1
+#define HAVE_CLOCK_GETTIME 1
+#define HAVE_POSIX_MEMALIGN 1
+#define HAVE_MEMALIGN 1
+#define HAVE_NEWLOCALE 1
+#define HAVE_USELOCALE 1
+#define HAVE_STRTOD_L 1
+#define HAVE_PTHREAD_ATTR_SETSTACKSIZE 1
+#define USE_SYSTEM_PRINTF 1
+#define G_HAVE_GNUC_VISIBILITY 1
+#define ENABLE_NLS 1
+#define HAVE_DCGETTEXT 1
+#define HAVE_GETTEXT 1
+#define THREADS_POSIX 1
+#define HAVE_PTHREAD_CONDATTR_SETCLOCK 1
+#define STDC_HEADERS 1
+#define HAVE_BIND_TEXTDOMAIN_CODESET 1
+#define GLIB_BINARY_AGE 0
+#define GLIB_INTERFACE_AGE 0
+
+#endif

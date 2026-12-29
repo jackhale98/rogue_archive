@@ -1,0 +1,35 @@
+diff --git a/src/nlarn.c b/src/nlarn.c
+index 04c0ad5..b55e566 100644
+--- a/src/nlarn.c
++++ b/src/nlarn.c
+@@ -392,6 +392,9 @@ static void mainloop()
+         /* repaint screen */
+         display_paint_screen(nlarn->p);
+ 
++        /* to notice when somebody is in the way */
++        const position old_pos = nlarn->p->pos;
++
+         /* travel is not (or no longer) in progress: drop the cached path */
+         if (!pos_valid(pos) && travel_path != NULL)
+         {
+@@ -440,7 +443,7 @@ static void mainloop()
+                     path_element *el = g_queue_pop_head(travel_path->path);
+                     moves_count = player_move(nlarn->p, pos_dir(nlarn->p->pos, el->pos), true);
+ 
+-                    if (moves_count == 0)
++                    if (moves_count == 0 || pos_identical(old_pos, nlarn->p->pos))
+                     {
+                         /* for some reason movement is impossible, therefore
+                            stop auto travel. */
+@@ -1192,8 +1195,10 @@ static void mainloop()
+ 
+             // Interrupt running AND resting if:
+             // * last action cost no turns (we ran into a wall)
++            // * somebody harmless stands in the way
+             // * we took damage (trap, poison, or invisible monster)
+-            if (no_move || was_attacked)
++            if (no_move || was_attacked
++                    || (run_cmd != '.' && pos_identical(old_pos, nlarn->p->pos)))
+             {
+                 run_cmd = 0;
+             }

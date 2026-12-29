@@ -1,0 +1,85 @@
+diff --git a/inc/fov.h b/inc/fov.h
+index 2ad13dc..d141374 100644
+--- a/inc/fov.h
++++ b/inc/fov.h
+@@ -86,6 +86,13 @@ monster *fov_get_closest_monster(fov *fv);
+   */
+ GList *fov_get_visible_monsters(fov *fv);
+ 
++/** @brief Remove a monster that ceases to exist from the visible ones.
++  *
++  * @param fv pointer to a fov structure
++  * @param m the monster
++  */
++void fov_forget_monster(fov *fv, monster *m);
++
+ /** @brief destroy fov data
+   *
+   * @param fv A pointer to a fov structure.
+diff --git a/inc/monsters.h b/inc/monsters.h
+index 226b43b..e5e0b17 100644
+--- a/inc/monsters.h
++++ b/inc/monsters.h
+@@ -181,6 +181,8 @@ int monster_hp_max(monster *m);
+ int monster_hp(monster *m);
+ void monster_hp_inc(monster *m, int amount);
+ gpointer monster_oid(monster *m);
++/* a GHFunc for the monsters of a game: they do not see the dead one any more */
++void monster_forget_monster(gpointer key, gpointer value, gpointer dead);
+ position monster_pos(monster *m);
+ int monster_pos_set(monster *m, struct map *mp, position target);
+ int monster_valid_dest(struct map *m, position pos, int map_elem);
+diff --git a/src/fov.c b/src/fov.c
+index af7660c..6949002 100644
+--- a/src/fov.c
++++ b/src/fov.c
+@@ -180,6 +180,13 @@ GList *fov_get_visible_monsters(fov *fv)
+     return mlist;
+ }
+ 
++void fov_forget_monster(fov *fv, monster *m)
++{
++    g_assert (fv != NULL);
++
++    g_hash_table_remove(fv->mlist, m);
++}
++
+ void fov_free(fov *fv)
+ {
+     g_assert (fv != NULL);
+diff --git a/src/game.c b/src/game.c
+index c3fb08d..05ef5b6 100644
+--- a/src/game.c
++++ b/src/game.c
+@@ -494,6 +494,12 @@ void game_remove_dead_monsters(game *g)
+ 
+     while (g->dead_monsters->len > 0)
+     {
++        /* nobody sees it any more: the lists of the visible monsters are kept
++           until the next look around */
++        monster *dead = g_ptr_array_index(g->dead_monsters, g->dead_monsters->len - 1);
++        fov_forget_monster(g->p->fv, dead);
++        g_hash_table_foreach(g->monsters, monster_forget_monster, dead);
++
+         g_ptr_array_remove_index(g->dead_monsters, g->dead_monsters->len - 1);
+     }
+ }
+diff --git a/src/monsters.c b/src/monsters.c
+index a2531aa..ca23957 100644
+--- a/src/monsters.c
++++ b/src/monsters.c
+@@ -1289,6 +1289,14 @@ gpointer monster_oid(monster *m)
+     return m->oid;
+ }
+ 
++void monster_forget_monster(gpointer key __attribute__((unused)), gpointer value, gpointer dead)
++{
++    monster *m = value;
++
++    if (m->fv)
++        fov_forget_monster(m->fv, dead);
++}
++
+ position monster_pos(monster *m)
+ {
+     g_assert(m != NULL && m->type < MT_MAX);

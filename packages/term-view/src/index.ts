@@ -180,6 +180,8 @@ export interface RendererOptions {
    * the glyph in the background colour), e.g. curses standout.
    */
   inverse?: (color: number) => boolean;
+  /** The background of the cells of a colour index (a CSS colour), where they have one of their own. */
+  fill?: (color: number) => string | undefined;
   /**
    * Tiles: the images to draw for a cell instead of its glyph (drawn in
    * order, e.g. a floor then a monster), or null to draw the glyph. Called
@@ -209,6 +211,7 @@ export class TermRenderer {
       background: options.background ?? '#000',
       frameColor: options.frameColor ?? '#5d6670',
       inverse: options.inverse ?? (() => false),
+      fill: options.fill ?? (() => undefined),
       tile: options.tile ?? (() => null),
     };
     this.canvas = document.createElement('canvas');
@@ -358,15 +361,15 @@ export class TermRenderer {
           for (const image of images) ctx.drawImage(image, px, py, view.cellWidth, view.cellHeight);
           continue;
         }
-        if (this.#options.inverse(color)) {
-          ctx.fillStyle = this.#palette[color] ?? '#fff';
+        const ink = this.#palette[color] ?? '#fff';
+        const inverse = this.#options.inverse(color);
+        const fill = inverse ? ink : this.#options.fill(color);
+        if (fill !== undefined) {
+          ctx.fillStyle = fill;
           ctx.fillRect(view.originX + x * view.cellWidth, py, view.cellWidth, view.cellHeight);
-          if (code === 32 || code === 0) continue;
-          ctx.fillStyle = this.#options.background;
-        } else {
-          if (code === 32 || code === 0) continue;
-          ctx.fillStyle = this.#palette[color] ?? '#fff';
         }
+        if (code === 32 || code === 0) continue;
+        ctx.fillStyle = inverse ? this.#options.background : ink;
         ctx.fillText(
           this.#options.glyph(code),
           view.originX + (x + 0.5) * view.cellWidth,

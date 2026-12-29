@@ -1,0 +1,19 @@
+diff --git a/src/nlarn.c b/src/nlarn.c
+index b55e566..ab24877 100644
+--- a/src/nlarn.c
++++ b/src/nlarn.c
+@@ -1445,12 +1445,12 @@ static bool adjacent_corridor(position pos, int move)
+         break;
+     }
+ 
+-    if (X(p1) < MAP_MAX_X && Y(p1) < MAP_MAX_Y
++    if (pos_valid(p1)
+             && mt_is_passable(map_tiletype_at(game_map(nlarn, Z(nlarn->p->pos)), p1)))
+     {
+         return true;
+     }
+-    if (X(p2) < MAP_MAX_X && Y(p2) < MAP_MAX_Y
++    if (pos_valid(p2)
+             && mt_is_passable(map_tiletype_at(game_map(nlarn, Z(nlarn->p->pos)), p2)))
+     {
+         return true;

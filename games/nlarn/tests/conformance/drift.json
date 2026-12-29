@@ -1,0 +1,94 @@
+{
+  "Makefile": {
+    "sha256": "104e13a08c20b0b40812d087cd9c9376e24af079c462b0f88f940d5c38b05c08",
+    "review": "the flags and the list of sources scripts/sources.sh repeats"
+  },
+  "inc/display.h": {
+    "sha256": "0d86e78b2887d84ce9f945f688fa28a75a11f0fb7ff822dfa9dd76ffb060ba6c",
+    "review": "the functions that ask: port/ask.c has one in front of each, with the same parameters"
+  },
+  "src/display.c": {
+    "sha256": "3bf1577774770910d4d249b90dc43a1f7547a9af1eec49bee136c79b5aeea329",
+    "review": "how the windows take keys: port/ask.c moves their selection, port/terminal.c shows what they draw"
+  },
+  "src/nlarn.c": {
+    "sha256": "d8c44efedebb7cd0834bb9f747f35e4f67c500339004d274bb2a10b384e18272",
+    "review": "the main loop: what a key and a click do (adapter/input.ts, port/run.c), the way from start to end that setjmp.h shortens"
+  },
+  "inc/extdefs.h": {
+    "sha256": "936d3fa218f6c2e426079ad0eee092a06d237ebba0da83343bfd2a094e1fe4d7",
+    "review": "what of the main program the port uses"
+  },
+  "src/context.c": {
+    "sha256": "c5d2a17e4d70e27775991a50da9eeda5263c8752dd8e36d0e799d6d8154e6c56",
+    "review": "the menu of a right click: port/ask.c calls it a square's"
+  },
+  "src/config.c": {
+    "sha256": "02dde55e9c8807301b126c6f8acefa09b6ec51864e9f6df54edff862eb60054f",
+    "review": "the settings and the file nlarn.ini (adapter/files.ts), the order of the menu"
+  },
+  "src/game.c": {
+    "sha256": "32a748412c690b822de99c124d75957dd144b1ce007be58aab717aae7cf3fbc5",
+    "review": "writing and reading the saved game: port/keep.c, the version adapter/files.ts takes"
+  },
+  "inc/game.h": {
+    "sha256": "319c276ac9a45019c71b5a0a24f85b65370810a4ead7a546df04ff6724544c6d",
+    "review": "the number of turns and of a mobul port/scene.c shows"
+  },
+  "src/memorial.c": {
+    "sha256": "3d920f4d9c57731de07d3f6984a912158337b3b62f7776d80e64cdbf21788f1c",
+    "review": "where a memorial file goes (port/keep.c, adapter/files.ts)"
+  },
+  "src/scoreboard.c": {
+    "sha256": "7cf04a4385de242c37ce2c417564e7ef88007f52958048b748626938b0e0db9d",
+    "review": "the scores port/ask.c shows"
+  },
+  "src/buildings.c": {
+    "sha256": "f7f013a6e8647b5e55311040e5eeb27f999f593b64796179d4ad6de3172d14d1",
+    "review": "the buildings port/ask.c names, the texts data/own-text replaces"
+  },
+  "src/spells.c": {
+    "sha256": "5ce48d2ec90cdf256de706dd16cc3dbb646ade11b6cd700614329910f685c720",
+    "review": "the spells and their targets, the texts data/own-text replaces"
+  },
+  "src/player.c": {
+    "sha256": "bd1b4ba4b56d5901b630e816d2f934406d34235848d516839ab520ff3cdf9f6b",
+    "review": "the status and what the character sees (port/scene.c), the texts and tables data/own-text replaces"
+  },
+  "src/map.c": {
+    "sha256": "b7feeb5b9c2d269b67f3a183d138dfb88d6b0201155f37294a044543a09c6267",
+    "review": "what the levels of data/mazes have to be like, and the passages data/own-text has"
+  },
+  "src/items.c": {
+    "sha256": "e05c59c9d17f2149b0f820bb4becd090cda14475bb4eefa0e6604920e218736f",
+    "review": "how things are described (port/scene.c)"
+  },
+  "inc/external/enumFactory.h": {
+    "sha256": "9ee6eb034dab710e6afa1f3856ce9cda0f82f370210fae516b6a5e0df99e9e0c",
+    "review": "what port/enumFactory.h stands in for"
+  },
+  "lib/maze": {
+    "sha256": "a23ccbdbb1c3b330778e147cbbcc358751e8769c185df8b2f0b29021eec19c81",
+    "review": "the town, which is used, and the levels, which data/mazes replaces"
+  },
+  "lib/maze_doc.txt": {
+    "sha256": "f71711e30ba88bbbe3af6d22bd765c870702f2e07af99eea7957a8a63dc496dd",
+    "review": "the rules for data/mazes (tools/mazes.mjs)"
+  },
+  "lib/fortune": {
+    "sha256": "40a8e64a44d157648c074cad251bf312cf4e91524e0e2d483713b9ab35a06bcf",
+    "review": "which rumours are NLarn's own: data/fortune"
+  },
+  "lib/nlarn.msg": {
+    "sha256": "04338e2e32b162d96cc48b2605c2888bb7a2ca3243978117da2d1253ed79cc07",
+    "review": "the introduction data/introduction replaces"
+  },
+  "lib/nlarn.hlp": {
+    "sha256": "bf7731a8125b6828a192d20c3ad8c2861a05227f9c25b4e75e4074e0fc53e2a8",
+    "review": "the help, which is shipped as it is"
+  },
+  "LICENSE": {
+    "sha256": "c61f12da7cdad526bdcbed47a4c0a603e60dbbfdaf8b66933cd088e9132c303f",
+    "review": "the licence text that is shipped"
+  }
+}

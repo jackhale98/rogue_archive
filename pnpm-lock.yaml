@@ -89,6 +89,9 @@ importers:
       '@rogue-archive/game-nethack':
         specifier: workspace:*
         version: link:../../games/nethack
+      '@rogue-archive/game-nlarn':
+        specifier: workspace:*
+        version: link:../../games/nlarn
       '@rogue-archive/game-rogue':
         specifier: workspace:*
         version: link:../../games/rogue
@@ -188,6 +191,18 @@ importers:
         version: link:../../packages/term-view
 
   games/nethack:
+    dependencies:
+      '@rogue-archive/game-api':
+        specifier: workspace:*
+        version: link:../../packages/game-api
+      '@rogue-archive/start-screen':
+        specifier: workspace:*
+        version: link:../../packages/start-screen
+      '@rogue-archive/term-view':
+        specifier: workspace:*
+        version: link:../../packages/term-view
+
+  games/nlarn:
     dependencies:
       '@rogue-archive/game-api':
         specifier: workspace:*
