@@ -97,11 +97,12 @@ function check(what, a, b) {
 
 const script = (name) => path.join(scripts, `${name}.txt`);
 const unknown = readdirSync(scripts).filter(
-  (name) => !['village', 'explore', 'questions', 'continue'].includes(path.basename(name, '.txt')),
+  (name) =>
+    !['village', 'explore', 'questions', 'farewell', 'continue'].includes(path.basename(name, '.txt')),
 );
 if (unknown.length) throw new Error(`Not played: ${unknown.join(', ')}`);
 
-for (const name of ['village', 'explore', 'questions'])
+for (const name of ['village', 'explore', 'questions', 'farewell'])
   for (const seed of [1, 2, 3, 6, 8])
     check(`${name}, seed ${seed}`, playNative(script(name), seed), await playWasm(script(name), seed));
 
@@ -113,6 +114,14 @@ if (!first.asks.some((ask) => ask.includes('Game loaded successfully')))
   throw new Error('The saved game was not loaded.');
 check('native save in WebAssembly', first, await playWasm(script('continue'), 9, a));
 check('WebAssembly save in native', first, playNative(script('continue'), 9, b));
+
+// The exploring script stops in the middle of a game that was only kept: the
+// game's own list of saved games offers that as well.
+const kept = (await playWasm(script('explore'), 4)).home;
+const taken = playNative(script('continue'), 9, kept);
+if (!taken.asks.some((ask) => ask.includes('Game loaded successfully')))
+  throw new Error('The kept game was not loaded.');
+check('a game that was only kept', taken, await playWasm(script('continue'), 9, kept));
 
 // Keeping the game while it waits (EV_KEEP) must not change it. A key that
 // means nothing takes the place of `keep`, because an event takes time.

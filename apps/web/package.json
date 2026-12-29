@@ -22,6 +22,7 @@
     "@rogue-archive/game-drl": "workspace:*",
     "@rogue-archive/game-hyperrogue": "workspace:*",
     "@rogue-archive/game-infra-arcana": "workspace:*",
+    "@rogue-archive/game-ivan": "workspace:*",
     "@rogue-archive/game-nethack": "workspace:*",
     "@rogue-archive/game-rogue": "workspace:*",
     "@rogue-archive/game-sil-q": "workspace:*",

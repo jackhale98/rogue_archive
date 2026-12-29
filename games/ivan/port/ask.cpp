@@ -470,14 +470,11 @@ void point_at(v2 square, bool click)
   mouseclick mouse;
   mouse.pos = game::CalculateScreenCoordinates(square) + v2(TILE_SIZE / 2, TILE_SIZE / 2);
   mouse.pos *= graphics::GetScale();
+  // One event for both: the game forgets what is left when it asks for the next key.
   mouse.IsMotion = true;
-  globalwindowhandler::BufferMouseEvent(mouse);
   if(click)
-  {
-    mouse.IsMotion = false;
     mouse.btn = 1;
-    globalwindowhandler::BufferMouseEvent(mouse);
-  }
+  globalwindowhandler::BufferMouseEvent(mouse);
 }
 
 }

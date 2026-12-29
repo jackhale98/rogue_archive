@@ -1165,27 +1165,39 @@
       "title": "IVAN",
       "subtitle": "Iter Vehemens ad Necem",
       "description": "Every limb can be wounded or cut off, and every item is made of a real material. IVAN's Violent Road to Death is as brutal as its name, and darkly funny along the way.",
-      "status": "planned",
+      "status": "prototype",
       "priority": 10,
       "effort": "high",
       "rationale": "Interesting traditional roguelike with a custom C++ engine.",
       "authors": "Timo Kiviluoto and Heikki Sairanen; continued by the Attnam community",
       "upstream": {
         "name": "IVAN",
+        "website": "https://attnam.com/",
         "repository": "https://github.com/Attnam/ivan"
       },
       "license": {
-        "code": "To be verified",
-        "assets": "To be verified"
+        "code": "GPL-2.0-or-later (FastNoise: MIT; fantasyname: public domain; PCRE2: BSD-3-Clause; libpng and zlib: their own)",
+        "assets": "The game's graphics, text and data, under the same licence. One of its fonts, Font2.png, is under CC BY-SA 3.0, from work by Neil Roy. Its music and sounds are not shipped.",
+        "report": "games/ivan/LICENSES.md"
       },
       "interface": ["graphical"],
       "input": {
         "keyboard": true,
         "mouse": false,
-        "touch": false
+        "touch": true
       },
       "tags": ["Classic", "Detailed combat"],
       "glyph": "I",
+      "version": "0.60",
+      "sourceRevision": "810dbdb8f72e5929ed7930848ce37beb39b4a8f1",
+      "renderMode": "native-canvas",
+      "saves": {
+        "local": true,
+        "export": true
+      },
+      "offline": true,
+      "adapter": "ivan",
+      "runtimeManifest": "runtime/ivan/runtime-manifest.json",
       "firstReleased": 2001,
       "about": [
         "Timo Kiviluoto wrote IVAN with Heikki Sairanen, with graphics by Tuukka Virtaperko. The first release, 0.301, came out in December 2001 and the original team stopped in 2004; members of the Attnam forum took it up again in 2015. The manual promises great magic, equipment of mysterious materials, the blessings of mighty gods and loyal allies, then warns that you will be poisoned, catch diseases, lose limbs and be turned into pitiful creatures, and that “at the end of the road, you are bound to perish in a most gruesome and painful way.”"

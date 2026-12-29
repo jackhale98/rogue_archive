@@ -1,0 +1,35 @@
+pick 2
+pick 23
+key 331
+key 331
+key 13
+key 27
+pick 0
+text Tester
+key 32
+key 32
+key 'l'
+mark 17 16
+key 27
+key 'i'
+key 351
+key 32
+key 27
+key '>'
+key 'l'
+mark 3 30
+click 4 30
+click 1 33
+click 5 36
+key 'k'
+click 0 0
+key 27
+shot picture.ppm
+key 'Q'
+key 'y'
+pick 4
+key 27
+pick 0
+key 27
+pick 3
+key 27
