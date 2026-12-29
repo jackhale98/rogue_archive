@@ -396,10 +396,10 @@ function tableRow({ text, color }: ListEntry, header: string[] | null): Row | nu
     };
   }
   const [name, ...values] = cells(text);
-  if (values.length === 0 || /^\S$/.test(name!)) return null;
-  // Rank, points and name of a dead character: the last of them carry no names.
-  if (!header && /^\d+$/.test(name!) && values.length === 2)
+  // Rank, points and what became of a character: these columns have no names.
+  if (!header && values.length === 2 && /^\d+$/.test(name!) && /^-?\d+$/.test(values[0]!))
     return { label: [run(values[1]!, color)], detail: `Number ${name}, ${values[0]} points` };
+  if (values.length === 0 || /^\S$/.test(name!)) return null;
   const names = header?.slice(1) ?? [];
   const told = values.map((value, i) => (names.length > 1 && names[i] ? `${names[i]} ${value}` : value));
   return { label: [run(capital(name!), color)], detail: told.join(' · ') };
