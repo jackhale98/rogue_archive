@@ -66,5 +66,9 @@
   "Main/Source/main.cpp": {
     "sha256": "f34ed695eb08f0dbd05494b98866a5f1a8e84c7df8cdc8b5d4f0e3baf5bb7957",
     "review": "the main menu (adapter/sheets.ts)"
+  },
+  "Main/Source/actions.cpp": {
+    "sha256": "7a268edd3fa7412b9ab6f1ad39e0918516c93cd9f335ba863b756e9bfc30694d",
+    "review": "what exploring by itself looks for (unexplored in port/scene.cpp)"
   }
 }

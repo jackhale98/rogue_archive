@@ -21,6 +21,7 @@ RA_CACHE="${ROGUE_ARCHIVE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/rogue-archive}"
 source "$GAME_DIR/scripts/sources.sh"
 ivan_fetch >&2
 rm -rf "$WORK/native/src"
+mkdir -p "$WORK/native"
 cp -a "$SRC" "$WORK/native/src"
 IVAN_CPPFLAGS=("${IVAN_CPPFLAGS[@]//"$SRC"/"$WORK/native/src"}")
 SRC="$WORK/native/src"

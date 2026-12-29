@@ -101,7 +101,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: games/ivan/dist
-          key: runtime-ivan-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/ivan/upstream.env', 'games/ivan/scripts/**', 'games/ivan/port/**', 'games/ivan/patches/**', 'games/ivan/tests/conformance/**', 'games/ivan/adapter/input.ts', 'games/ivan/adapter/sheets.ts', '!games/ivan/**/*.md') }}
+          key: runtime-ivan-${{ runner.os }}-${{ hashFiles('tools/toolchain.env', 'tools/ensure-emsdk.sh', 'tools/write-runtime-manifest.mjs', 'games/ivan/upstream.env', 'games/ivan/scripts/**', 'games/ivan/port/**', 'games/ivan/patches/**', 'games/ivan/tests/conformance/**', 'games/ivan/adapter/ask.ts', 'games/ivan/adapter/input.ts', 'games/ivan/adapter/protocol.ts', 'games/ivan/adapter/sheets.ts', 'games/ivan/adapter/text.ts', '!games/ivan/**/*.md') }}
       - name: Cache Emscripten SDK
         if: steps.brogue.outputs.cache-hit != 'true' || steps.dcss.outputs.cache-hit != 'true' || steps.sil.outputs.cache-hit != 'true' || steps.rogue.outputs.cache-hit != 'true' || steps.hyperrogue.outputs.cache-hit != 'true' || steps.nethack.outputs.cache-hit != 'true' || steps.angband.outputs.cache-hit != 'true' || steps.cdda.outputs.cache-hit != 'true' || steps.drl.outputs.cache-hit != 'true' || steps.infra.outputs.cache-hit != 'true' || steps.ivan.outputs.cache-hit != 'true'
         uses: actions/cache@v4
