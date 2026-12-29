@@ -9,6 +9,7 @@ import {
   openInfraArcana,
 } from './infra-arcana-helpers.ts';
 import { intoTheVillage, ivan, newGame as newIvan, openIvan, walk as walkIvan } from './ivan-helpers.ts';
+import { newGame as newUmoria, openUmoria, umoria, walk as walkUmoria } from './umoria-helpers.ts';
 import { startRogue } from './rogue-helpers.ts';
 import { newCharacter as newAngband, openAngband, screenText as angbandScreen } from './angband-helpers.ts';
 import { openSil, screenText as silScreen, silContext, waitForContext as waitSil } from './sil-q-helpers.ts';
@@ -160,4 +161,31 @@ test('Leaving IVAN: the game is kept as it is and goes on', async ({ page }) => 
   const after = (await ivan(page))!.ask!;
   expect(after.status).toEqual(before.status);
   expect(after.view!.player).toEqual(before.view!.player);
+});
+
+test('Leaving Umoria: the game is kept as it is and goes on', async ({ page }) => {
+  await openUmoria(page);
+  await newUmoria(page, 'Leaver');
+  const before = (await walkUmoria(page)).ask!;
+  // At once, before the game has kept the step by itself.
+  const dialog = await leaveDialog(page);
+  await expect(dialog).toContainText('Your game is kept as it is');
+  await dialog.getByRole('button', { name: 'Leave', exact: true }).click();
+  await expect(page).toHaveURL(/#\/games\/umoria$/, { timeout: 30_000 });
+  // Whoever left may want another character: the start screen has them all.
+  await openUmoria(page);
+  await page.getByRole('button', { name: /^Continue Leaver/ }).click();
+  await expect.poll(async () => (await umoria(page))?.context).toBe('map');
+  const after = (await umoria(page))!.ask!;
+  expect(after.scene!.at).toEqual(before.scene!.at);
+  expect(after.status).toEqual(before.status);
+  // With nothing in progress there is nothing to ask.
+  await page.keyboard.press('Control+x');
+  await expect.poll(async () => (await umoria(page))?.ask?.ask.kind).toBe('more');
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await umoria(page))?.ask?.ask.kind).toBe('scores');
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await umoria(page))?.context).toBe('start');
+  await page.getByRole('link', { name: 'Back to library' }).click();
+  await expect(page).toHaveURL(/#\/games\/umoria$/);
 });

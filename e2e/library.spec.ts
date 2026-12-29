@@ -124,14 +124,14 @@ test('the library searches, filters and sorts', async ({ page }) => {
   await expect(page.getByRole('searchbox')).toBeFocused();
   await page.keyboard.type('1987');
   await expect.poll(titles).toEqual(['NetHack']);
-  await expect(page.getByText(/1 of 11 games/)).toBeVisible();
+  await expect(page.getByText(/1 of 12 games/)).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect.poll(async () => (await titles()).length).toBe(11);
+  await expect.poll(async () => (await titles()).length).toBe(12);
   // Filters: graphical games only, then clear.
   await page.getByRole('radio', { name: 'Graphical' }).check();
   await expect.poll(titles).toEqual(['DRL', 'HyperRogue', 'IVAN']);
   await page.getByRole('button', { name: 'Clear filters' }).first().click();
-  await expect.poll(async () => (await titles()).length).toBe(11);
+  await expect.poll(async () => (await titles()).length).toBe(12);
   // Sorting: A–Z, then oldest first (Rogue, 1980).
   await page.getByLabel('Sort').selectOption('title');
   await expect.poll(async () => (await titles())[0]).toBe('Angband');
