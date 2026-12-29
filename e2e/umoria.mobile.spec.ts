@@ -305,8 +305,12 @@ test('Umoria phone: the menus as the game draws them can be used by touch', asyn
   await expectNothingCut(page, 'the pack as drawn');
   await page.screenshot({ path: test.info().outputPath('drawn-pack.png') });
   await tapDock(page, /Wear/);
-  await tapDock(page, /Torch/);
-  await tapDock(page, /^Back/);
-  const now = await waitForContext(page, 'map');
-  expect(now.ask!.scene!.worn).toHaveLength(1);
+  await andWait(page, () => tapDock(page, /Torch/));
+  // As in the original, the lists stay open; and if somebody has moved in view meanwhile,
+  // the game first asks "Continuing with inventory command?".
+  await expect(async () => {
+    if ((await umoria(page))!.context !== 'map') await dockButton(page, /^Back/).tap({ timeout: 2000 });
+    expect((await umoria(page))!.context).toBe('map');
+  }).toPass();
+  expect((await umoria(page))!.ask!.scene!.worn).toHaveLength(1);
 });
