@@ -266,7 +266,7 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 
 ## Phase 6i — IVAN 0.60 🟡 experimental
 
-Brought forward, before Shattered Pixel Dungeon, at the owner's request.
+Brought forward at the owner's request.
 
 - [x] Feasibility report: docs/games/ivan-feasibility.md
 - [x] License/provenance report (GPL-2.0-or-later code, scripts and graphics; one font CC BY-SA 3.0; no music or sounds)
@@ -290,5 +290,6 @@ Brought forward, before Shattered Pixel Dungeon, at the owner's request.
 
 ## Phase 6 — Catalog expansion (after DCSS)
 
-~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.1~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.12c~~ (experimental, Phase 6g) → ~~Cataclysm: DDA 0.I-1~~ (experimental, Phase 6f) → ~~Infra Arcana 24.0.0~~ (Phase 6h) → ~~IVAN 0.60~~ (experimental, Phase 6i) → Shattered Pixel Dungeon.
+~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.1~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.12c~~ (experimental, Phase 6g) → ~~Cataclysm: DDA 0.I-1~~ (experimental, Phase 6f) → ~~Infra Arcana 24.0.0~~ (Phase 6h) → ~~IVAN 0.60~~ (experimental, Phase 6i) → Umoria 5.7.15 → NLarn.
+Dropped: Shattered Pixel Dungeon (December 2026). Its licence would allow a port, but its author asks people not to use generative AI for their own versions of it, and the ports here are written with it ([plan, §12.11](docs/plan/implementation-plan.md#1211-shattered-pixel-dungeon-dropped)).
 Watchlist: ToME (asset licensing), GearHead (noncommercial assets).

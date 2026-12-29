@@ -112,6 +112,7 @@ Prefer the game's **own** test data (seed catalogs, recordings, replay modes, re
 A game moves to `experimental` when all of these hold, and to `playable` when, in addition, it has been played on a physical phone (iOS Safari or Android Chrome; the other is still worth testing, and recorded in the compatibility table when it is):
 
 - [ ] Feasibility report and complete license/provenance inventory (code, data, tiles, fonts, audio, docs/screenshots, third-party code, generated artifacts)
+- [ ] Upstream's README and contribution guide say nothing against generative AI in ports or versions of the game; where they do, the game is left alone (as Shattered Pixel Dungeon was)
 - [ ] Pinned, reproducible build reading upstream's build system; runtime manifest with hashes; Node test harness
 - [ ] Platform layer with read-only state snapshot and message history; no game rules changed
 - [ ] Adapter: original keys, commands, contexts and dock, phone layout, message log, saves with flush/export/import (native files if the desktop game can use them)

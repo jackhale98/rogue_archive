@@ -27,7 +27,7 @@ test('cards play directly; the watchlist folds away', async ({ page }) => {
     /#\/games\/rogue$/,
   );
   // The next roadmap games are listed; the watchlist (and any more) is folded.
-  await expect(page.getByRole('link', { name: /Shattered Pixel Dungeon/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /NLarn/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeHidden();
   await page.locator('.roadmap-more > summary').click();
   await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeVisible();
@@ -95,10 +95,10 @@ test('a notice about a game is on its card, its page and where it is continued',
 });
 
 test('roadmap games are not launchable', async ({ page }) => {
-  await page.goto('#/games/shattered-pixel-dungeon');
+  await page.goto('#/games/nlarn');
   await expect(page.getByText('This game is on the roadmap and is not playable yet.')).toBeVisible();
   await expect(page.getByRole('link', { name: /^Play / })).toHaveCount(0);
-  await page.goto('#/play/shattered-pixel-dungeon');
+  await page.goto('#/play/nlarn');
   await expect(page.getByRole('heading', { name: 'Nothing down here' })).toBeVisible();
 });
 

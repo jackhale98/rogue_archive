@@ -141,7 +141,7 @@ The shell already asks "Continue?" after that. The adapter then goes through the
 5. **Options that do nothing here** are hidden on phones.
 6. **The item page follows the commands on the world map** (patch 0002), the one patch that takes something away.
 7. **The large window stays** (1152×1200): the game's own 800×600 needs 50 to 70 MB less, and leaves black strips on an upright page and a map that jumps.
-8. **IVAN before Shattered Pixel Dungeon**, against the order in the roadmap, as asked for.
+8. **IVAN now**, against the order in the roadmap at the time, as asked for.
 
 ## Verification
 

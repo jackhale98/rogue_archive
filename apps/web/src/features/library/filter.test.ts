@@ -24,7 +24,7 @@ describe('librarySections', () => {
       'rogue',
       'sil-q',
     ]);
-    expect(sections.roadmap[0]!.id).toBe('shattered-pixel-dungeon');
+    expect(sections.roadmap[0]!.id).toBe('umoria');
     expect(sections.roadmap.map((g) => g.priority)).toEqual(
       [...sections.roadmap.map((g) => g.priority)].sort((a, b) => a - b),
     );
