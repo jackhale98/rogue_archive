@@ -76,6 +76,23 @@ export async function lineAt(page: Page, pattern: RegExp): Promise<{ x: number; 
   }, pattern.source);
 }
 
+/** Taps that line once it stands still: as a menu opens, the buttons under it change and move it. */
+export async function tapLine(page: Page, pattern: RegExp): Promise<void> {
+  let at: { x: number; y: number } | null = null;
+  await expect
+    .poll(
+      async () => {
+        const before = at;
+        at = await lineAt(page, pattern);
+        return !!at && at.x === before?.x && at.y === before.y;
+      },
+      { intervals: [250], message: `waiting for the line ${pattern}` },
+    )
+    .toBe(true);
+  await page.touchscreen.tap(at!.x, at!.y);
+  await page.waitForTimeout(300);
+}
+
 /**
  * From the end of character creation to the map: the introduction and the
  * starting inventory are read (`read`), NetHack 5.0's tutorial question is

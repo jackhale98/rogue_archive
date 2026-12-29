@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { lineAt, nethack, startNetHack, toMap, waitForContext } from './nethack-helpers.ts';
+import { nethack, startNetHack, tapLine, toMap, waitForContext } from './nethack-helpers.ts';
 import { gameSheet, menusAsDrawn, tapInSheet } from './sheet-helpers.ts';
 
 test.describe.configure({ timeout: 120_000 });
@@ -19,23 +19,17 @@ test('NetHack phone, menus as the game draws them: creation by taps, the status 
   await waitForContext(page, 'menu');
   // Menus are a large text page whose lines can be tapped.
   expect((await nethack(page))?.views).toEqual(['sheet']);
-  const tapLine = async (pattern: RegExp) => {
-    await expect.poll(() => lineAt(page, pattern).then((at) => at !== null)).toBe(true);
-    const at = (await lineAt(page, pattern))!;
-    await page.touchscreen.tap(at.x, at.y);
-    await page.waitForTimeout(300);
-  };
   // The role menu: its lines, and Random as a button.
   await expect(dock.getByRole('button', { name: /^Random/ })).toBeVisible();
-  await tapLine(/a Valkyrie/);
-  await tapLine(/dwarf/);
+  await tapLine(page, /a Valkyrie/);
+  await tapLine(page, /dwarf/);
   // "Is this ok?": a short menu, a button per choice.
   await expect(dock.getByRole('button', { name: /^No; choose role again/ })).toBeVisible();
   await dock.getByRole('button', { name: /^Yes; start game/ }).tap();
   await toMap(
     page,
     () => page.touchscreen.tap(200, 400),
-    () => tapLine(/No, just start play/),
+    () => tapLine(page, /No, just start play/),
   );
 
   // The status band shows NetHack's status lines; the map follows the hero.
@@ -316,37 +310,20 @@ test('NetHack phone, menus as the game draws them: an item prompt from the keybo
   await waitForContext(page, 'yn');
   const dock = page.getByRole('group', { name: 'Actions' });
   await dock.getByRole('button', { name: 'Let me choose' }).tap();
-  const tapLine = async (pattern: RegExp) => {
-    await expect.poll(() => lineAt(page, pattern).then((at) => at !== null)).toBe(true);
-    const at = (await lineAt(page, pattern))!;
-    await page.touchscreen.tap(at.x, at.y);
-    await page.waitForTimeout(300);
-  };
-  // (A tap that fell between two drawings of the list is made again, as a player would.)
-  await expect
-    .poll(
-      async () => {
-        if (await lineAt(page, /dwarf/)) return true;
-        const at = await lineAt(page, /a Valkyrie/);
-        if (at) await page.touchscreen.tap(at.x, at.y);
-        return false;
-      },
-      { intervals: [1000, 2000] },
-    )
-    .toBe(true);
-  await tapLine(/dwarf/);
+  await tapLine(page, /a Valkyrie/);
+  await tapLine(page, /dwarf/);
   await dock.getByRole('button', { name: /^Yes; start game/ }).tap();
   await toMap(
     page,
     () => page.touchscreen.tap(200, 400),
-    () => tapLine(/No, just start play/),
+    () => tapLine(page, /No, just start play/),
   );
   // w (wield), typed: "What do you want to wield? [- ab or ?*]" opens the weapons as a sheet.
   await page.keyboard.press('w');
   await waitForContext(page, 'menu');
   expect((await nethack(page))?.menu?.items.some((item) => /dagger/.test(item.text))).toBe(true);
   // Tapping a line answers the question: the dagger is wielded.
-  await tapLine(/dagger/);
+  await tapLine(page, /dagger/);
   await waitForContext(page, 'map');
   await page.getByRole('button', { name: 'Message log' }).tap();
   await expect(page.getByRole('dialog')).toContainText(/dagger \(weapon in (right |left )?hands?\)/);
