@@ -11,7 +11,7 @@ import {
   type TouchAction,
   type TouchControlLayout,
 } from '@rogue-archive/game-api';
-import { DIR_ARROWS, DIR_KEYS, MAJOR_TROUBLE, TROUBLE, type NetHackState } from './state.ts';
+import { DIR_ARROWS, DIR_KEYS, HORN_CURES, MAJOR_TROUBLE, TROUBLE, type NetHackState } from './state.ts';
 import { choicesFor, leadChoice } from './sheets.ts';
 import type { NhContext, NhFrame } from './windowport.ts';
 
@@ -1078,7 +1078,12 @@ function stairsHere(state: NetHackState): TouchAction | null {
     case 'up':
     case 'ladder-up':
       return state.depth > 1 || state.carryingAmulet
-        ? a('upstairs', { label: 'Up <', alternates: travelFan(state) })
+        ? a('upstairs', {
+            label: 'Up <',
+            // With the Amulet, up is the way on.
+            ...(state.carryingAmulet ? PRIMARY : {}),
+            alternates: travelFan(state),
+          })
         : null;
     default:
       return null;
@@ -1115,12 +1120,24 @@ export function mapLeads(
   }
   if (state.underfoot === 'altar')
     leads.push(
-      state.corpseHere || state.carryingCorpse
-        ? a('offer', { alternates: ['here-menu', 'look-here', 'drop'] })
-        : a('here-menu', { label: 'Altar…', alternates: ['look-here', 'drop', 'offer', 'pray'] }),
+      // On the Astral Plane, offering the Amulet is how the game is won.
+      state.carryingAmulet && state.depth < 0
+        ? a('offer', { ...PRIMARY, alternates: ['here-menu', 'look-here'] })
+        : state.corpseHere || state.carryingCorpse
+          ? a('offer', { alternates: ['here-menu', 'look-here', 'drop'] })
+          : a('here-menu', { label: 'Altar…', alternates: ['look-here', 'drop', 'offer', 'pray'] }),
     );
+  // Drinking there is a gamble few take twice: NetHack's own menu for the place, not one tap.
   if (state.underfoot === 'fountain' || state.underfoot === 'sink')
-    leads.push(a('quaff', { label: 'Drink', alternates: ['dip', 'kick', 'here-menu'] }));
+    leads.push(
+      a('here-menu', {
+        label: state.underfoot === 'sink' ? 'Sink…' : 'Fountain…',
+        alternates: ['quaff', 'dip', 'kick'],
+      }),
+    );
+  // The invocation: the candelabrum and the bell are applied, the book is read.
+  if (state.underfoot === 'vibrating')
+    leads.push(a('apply', { ...PRIMARY, alternates: ['read', 'look-here'] }));
   if (state.underfoot === 'throne') leads.push(a('sit', { alternates: ['here-menu'] }));
   if (state.underfoot === 'trap') leads.push(a('untrap', { alternates: ['here-menu', 'look-here'] }));
   if (hungry && !state.foodHere) leads.push(eat);
@@ -1158,64 +1175,91 @@ function mapControls(dock: DockState): TouchControlLayout {
     a(`${FIGHT}${dir}`, { label: `Fight ${DIR_ARROWS[dir]}${char}`, ...PRIMARY, alternates: FANS.fight });
   const fireAt = (dir: number, char: string) =>
     a(`${FIRE}${dir}`, { label: `Fire ${DIR_ARROWS[dir]}${char}`, alternates: ['fire', 'throw', 'quiver'] });
-  const magic = state.spellsKnown
-    ? a('cast', { alternates: FANS.magic })
-    : a('zap', { alternates: FANS.magic });
   const elbereth = a('elbereth', { alternates: FANS.survive });
   const stairs = stairsHere(state);
   const plain = (action: TouchAction): TouchAction => ({ ...action, emphasis: undefined });
 
   // Swallowed: every direction is the monster.
   const engulfed = (state.trouble & TROUBLE.engulfed) !== 0;
+  // Next to someone not to be hit by hand (a floating eye): shoot, throw, zap
+  // or cast, but no one-tap Fight, unless another monster is there to hit.
+  const hittable = adjacent.filter((dir) => !state.noMelee.includes(dir));
+  const untouchable = !engulfed && adjacent.length > 0 && hittable.length === 0;
   const near = engulfed
     ? a(`${FIGHT}4`, { label: 'Fight', ...PRIMARY, alternates: FANS.fight })
-    : adjacent.length > 0
-      ? fightAt(adjacent[0]!, state.adjacentChar)
+    : hittable.length > 0
+      ? fightAt(hittable[0]!, hittable[0] === adjacent[0] ? state.adjacentChar : '')
+      : null;
+  const flee =
+    stairs ??
+    (state.stairsUp && !engulfed ? a('travel-up', { label: 'Flee ▴', alternates: travelFan(state) }) : null);
+  // A unicorn horn cures most of what ails: apply it.
+  const cure =
+    state.carryingHorn && (state.trouble & HORN_CURES) !== 0
+      ? a('apply', { alternates: ['quaff', 'pray', 'eat'] })
       : null;
 
   // In trouble the player can see (and prayer can fix): pray, heal, hold them off, flee.
   if (state.trouble & MAJOR_TROUBLE) {
     const starving = (state.trouble & TROUBLE.hunger) !== 0 && (state.carryingFood || state.foodHere);
     const eat = starving ? a('eat', { alternates: ['quaff', 'pickup'] }) : null;
-    const pray = a('pray', { alternates: FANS.survive });
-    const flee =
-      stairs ??
-      (state.stairsUp && !engulfed
-        ? a('travel-up', { label: 'Flee ▴', alternates: travelFan(state) })
-        : null);
+    // No god answers in Gehennom, and asking there only angers them.
+    const survive = state.prayerless ? FANS.survive.filter((id) => id !== 'pray') : FANS.survive;
+    const pray = state.prayerless ? null : a('pray', { alternates: survive });
+    const wand = state.carryingWand ? a('zap', { alternates: FANS.magic }) : null;
+    const heal = { ...quaff, alternates: ['read', 'eat', 'apply', 'zap'] };
     const actions = [
-      ...(dock.prayed
-        ? [eat, quaff, near, flee, elbereth, pack, pray]
-        : [eat, pray, quaff, near, elbereth, flee, pack]),
+      ...(dock.prayed || state.prayerless
+        ? [eat, cure, heal, near, flee, wand, elbereth, pack, pray]
+        : [eat, pray, cure, heal, near, elbereth, flee, pack]),
     ].filter((action): action is TouchAction => action !== null);
     return layout(actions.map((action, i) => (i === 0 ? { ...action, ...PRIMARY } : plain(action))));
   }
 
   // A hostile monster next to the hero or lined up: fight.
-  if (near || state.target) {
+  if (near || untouchable || state.target) {
     const target = state.target;
+    const shoot = state.quiverReady && target ? fireAt(target.dir, target.char) : null;
+    const throwing = a('throw', { alternates: ['fire', 'quiver', 'zap'] });
     const ranged =
-      state.quiverReady && target
-        ? fireAt(target.dir, target.char)
-        : a('throw', { alternates: ['fire', 'quiver', 'zap'] });
-    return layout([
-      near ?? { ...ranged, ...PRIMARY },
-      // The way out, when the hero stands on it.
-      stairs ? plain(stairs) : null,
-      near ? (engulfed ? null : ranged) : a('fight', { alternates: FANS.fight }),
-      magic,
-      { ...quaff, alternates: ['read', 'eat', 'apply'] },
-      elbereth,
-      pack,
-    ]);
+      shoot ?? (state.quiverReady || !state.spellsKnown || !state.carryingWand ? throwing : null);
+    const cast = state.spellsKnown ? a('cast', { alternates: FANS.magic }) : null;
+    const zap = state.carryingWand || !state.spellsKnown ? a('zap', { alternates: FANS.magic }) : null;
+    const attacks = near ? [near, engulfed ? null : ranged] : [ranged ?? throwing];
+    const heal = { ...quaff, alternates: ['read', 'eat', 'apply'] };
+    // Half the hit points gone: the way out and healing come before more shots.
+    const hurt = state.hp * 2 < state.hpMax;
+    const row = hurt
+      ? [near ?? shoot, flee && plain(flee), cure, heal, cast ?? zap, ranged, elbereth, pack]
+      : [
+          attacks[0]!,
+          // The way out, when the hero stands on it.
+          stairs ? plain(stairs) : null,
+          cure,
+          attacks[1] ?? null,
+          near || untouchable ? null : a('fight', { alternates: FANS.fight }),
+          cast,
+          zap,
+          state.carryingWand && state.spellsKnown ? null : heal,
+          elbereth,
+          pack,
+        ];
+    const actions = row
+      .filter((action): action is TouchAction => action !== null)
+      .filter((action, i, all) => all.findIndex((other) => other.command === action.command) === i);
+    return layout(actions.map((action, i) => (i === 0 ? { ...action, ...PRIMARY } : plain(action))));
   }
 
   // Exploring.
-  const leads = mapLeads(state, dock.enhance, dock.messages);
+  const leads = [...(cure ? [cure] : []), ...mapLeads(state, dock.enhance, dock.messages)].slice(0, 2);
+  // Hurt, and nobody about: rest (the middle of the pad searches one turn at a time).
+  const tired = state.hp * 3 < state.hpMax * 2;
   const searchFan = state.traps.length > 0 ? ['untrap', ...FANS.search] : FANS.search;
   return layout([
     ...leads,
-    a('search', { alternates: leads.length > 1 ? [...searchFan, 'farlook', 'look-here'] : searchFan }),
+    a(tired ? 'rest-20' : 'search', {
+      alternates: leads.length > 1 ? [...searchFan, 'farlook', 'look-here'] : searchFan,
+    }),
     a('travel', { alternates: travelFan(state) }),
     pack,
     ...(leads.length > 1 ? [] : [a('farlook', { alternates: FANS.look })]),

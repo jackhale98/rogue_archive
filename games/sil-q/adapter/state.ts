@@ -89,6 +89,11 @@ export interface SilState {
   autoMore: boolean;
   /** The tutorial, which Sil does not save. */
   tutorial: boolean;
+  /** The truce in Morgoth's throne room holds. */
+  truce: boolean;
+  /** In the pack: staffs, horns. */
+  staffs: number;
+  horns: number;
 }
 
 /** SNG_NOTHING: no song. */
@@ -161,6 +166,9 @@ export function parseState(raw: Int32Array): SilState {
     minDepth: raw[57] ?? 0,
     autoMore: (raw[58] ?? 0) !== 0,
     tutorial: (raw[59] ?? 0) !== 0,
+    truce: (raw[60] ?? 0) !== 0,
+    staffs: raw[61] ?? 0,
+    horns: raw[62] ?? 0,
   };
 }
 

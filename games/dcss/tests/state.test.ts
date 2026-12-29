@@ -90,6 +90,27 @@ describe('DCSS context from WebTiles messages', () => {
     expect(tracker.context()).toBe('level-map');
   });
 
+  it('knows which kinds of things the pack holds as slots fill, change and empty', () => {
+    const tracker = new GameTracker();
+    expect(tracker.carried).toBeNull();
+    apply(tracker, [
+      {
+        msg: 'player',
+        inv: {
+          0: { base_type: 0, quantity: 1 },
+          1: { base_type: 7, quantity: 2 },
+          2: { base_type: 100, quantity: 0 },
+        },
+      },
+    ]);
+    expect(tracker.carried).toEqual({ potions: true, scrolls: false, wands: false });
+    apply(tracker, [{ msg: 'player', inv: { 1: { quantity: 1 }, 2: { base_type: 5, quantity: 1 } } }]);
+    expect(tracker.carried).toEqual({ potions: true, scrolls: true, wands: false });
+    apply(tracker, [{ msg: 'player', inv: { 1: { base_type: 100, quantity: 0 } } }]);
+    apply(tracker, [{ msg: 'player', inv: { 2: { base_type: 3 } } }]);
+    expect(tracker.carried).toEqual({ potions: false, scrolls: false, wands: true });
+  });
+
   it('merges partial player updates', () => {
     const tracker = new GameTracker();
     apply(tracker, [{ msg: 'player', hp: 10, hp_max: 20, place: 'Dungeon' }]);

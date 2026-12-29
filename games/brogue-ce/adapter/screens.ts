@@ -75,6 +75,8 @@ export interface Situation {
   captiveDir?: number;
   /** Where the key in the pack fits (map coordinates), once the player has seen it. */
   lock?: { x: number; y: number };
+  /** The pack holds a staff, wand, charm, potion or scroll. */
+  usable?: boolean;
   /** Letter of an unidentified potion known to be harmful. */
   harmful?: string;
 }

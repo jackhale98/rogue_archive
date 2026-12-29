@@ -789,10 +789,19 @@ static void putSituation(void) {
         }
         break;
     }
-    // An unknown potion known to be harmful is for throwing.
+    // Something to apply when it matters: a staff, wand or charm, a potion or a scroll.
+    for (item *theItem = packItems->nextItem; theItem != NULL; theItem = theItem->nextItem) {
+        if (theItem->category & (STAFF | WAND | CHARM | POTION | SCROLL)) {
+            putFlag("usable", true);
+            break;
+        }
+    }
+    // An unknown potion known to be harmful is for throwing (hallucination, once
+    // known, is the one that splashes harmlessly: Items.c throwItem).
     for (item *theItem = packItems->nextItem; theItem != NULL; theItem = theItem->nextItem) {
         if ((theItem->category & POTION) && (theItem->flags & ITEM_MAGIC_DETECTED)
-            && itemMagicPolarity(theItem) < 0) {
+            && itemMagicPolarity(theItem) < 0
+            && !(theItem->kind == POTION_HALLUCINATION && potionTable[theItem->kind].identified)) {
             put(",\"harmful\":\"%c\"", theItem->inventoryLetter);
             break;
         }

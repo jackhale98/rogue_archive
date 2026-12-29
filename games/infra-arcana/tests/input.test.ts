@@ -159,6 +159,27 @@ describe('the dock on the map', () => {
     expect(ids(map({}, { props: dark }))).not.toContain('lantern');
   });
 
+  it('treats an infection or a wound whatever the hit points', () => {
+    for (const name of ['Infected', 'Wounded', 'Wounded(2)']) {
+      const props = [[name, '#c04040']] as const;
+      expect(lead(map({}, { props, medical: 6 }))).toBe('medical');
+      expect(ids(map({}, { props, medical: 0 }))).not.toContain('medical');
+    }
+  });
+
+  it('has the explosives at hand in a fight, and the kick for a corpse that will rise', () => {
+    expect(ids(map({ foes: 2 }, { explosive: 1, usable: 1 }))).toContain('apply');
+    expect(ids(map({ foes: 2 }, { explosive: 0, usable: 1 }))).not.toContain('apply');
+    expect(lead(map({ rising: 1 }))).toBe('kick');
+    expect(ids(map({ rising: 0 }))).not.toContain('kick');
+  });
+
+  it('presses nobody to attack those that have not noticed them', () => {
+    expect(lead(map({ foes: 1, aware: 0 }, { wpn: REVOLVER }))).toBeUndefined();
+    expect(ids(map({ foes: 1, aware: 0 }, { wpn: REVOLVER }))[0]).toBe('fire');
+    expect(lead(map({ foes: 1, aware: 1 }, { wpn: REVOLVER }))).toBe('fire');
+  });
+
   it('never has more than eight buttons, and always More', () => {
     const everything = map(
       { item: 'a Flare', doors: 1, traps: 1 },

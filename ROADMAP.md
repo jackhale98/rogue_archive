@@ -33,6 +33,7 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] Offline copies survive an update until the new build is complete; files stream while they are cached; a full device still plays (`e2e/offline.spec.ts`)
 - [x] Nothing is downloaded twice: an update fetches only the files that changed, a game that was played counts as downloaded, and the start screen says "Downloading" only when it is (docs/architecture/deployment.md, "Offline")
 - [x] The play screen in the site's palette, with 44 px targets; long-press options stay on the screen for both hands (`e2e/session.mobile.spec.ts`)
+- [x] The touch buttons late in every game, played deep down with each game's debug mode and a tester that has only what the page offers; the rules that were wrong there corrected; Angband, Sil-Q, Brogue, NetHack and Cataclysm kept as tests (`e2e/late-game.mobile.spec.ts`, docs/contributing/late-game-testing.md)
 - [x] No text is cut off on phones, on the site's pages, in dialogs, in the games' messages or on buttons (docs/design/mobile-play.md, "Nothing is cut off"; `e2e/cut-text.ts`)
 - [ ] Check on a real iPhone: the swipe back, a page the system discarded, export and import from the Home Screen app, safe areas, VoiceOver
 

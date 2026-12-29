@@ -98,6 +98,8 @@ export interface Hud {
   medical?: number;
   throwable: number;
   usable: number;
+  /** Explosives and flares, which are lit by using them. */
+  explosive?: number;
   thrown?: string;
   spells: number;
   /** The explosive that burns in the character's hand. */
@@ -173,6 +175,10 @@ export interface Ask {
   foes?: number;
   adjacent?: number;
   inReach?: number;
+  /** Those of them that have noticed the character. */
+  aware?: number;
+  /** Corpses within a kick's reach that will rise again. */
+  rising?: number;
   item?: string;
   doors?: number;
   traps?: number;

@@ -69,6 +69,7 @@ describe('keys as a terminal sends them', () => {
     expect(DRL_COMMANDS.filter((c) => !c.keys.length).map((c) => c.id)).toEqual([
       'heal',
       'heal-large',
+      'phase',
       'quick-slots',
     ]);
   });
@@ -249,6 +250,32 @@ describe('the dock', () => {
     expect(lead(playing(null, { hp: 12, foes: 1 }))).toMatchObject({ command: 'fire' });
   });
 
+  it('tells med-packs from phase devices, which DRL lists with them', () => {
+    const smed = { id: 'smed', name: 'small med-pack', count: 1 };
+    const phase = { id: 'phase', name: 'phase device', count: 1 };
+    const homing = { id: 'hphase', name: 'homing phase device', count: 1 };
+    // Half the health gone in a fight: Fire leads, healing and a way out follow.
+    const hurt = playing(null, { hp: 24, foes: 2, medkits: [smed, phase, homing] });
+    expect(commands(hurt).slice(0, 3)).toEqual(['fire', 'heal', 'phase']);
+    expect(controlsFor('map', hurt).actions[2]).toMatchObject({ label: 'Homing phase' });
+    // One med-pack: no larger one, whatever else is carried.
+    expect(controlsFor('map', hurt).actions[1]).toMatchObject({ alternates: ['phase', 'inventory'] });
+    // A phase device alone heals nobody.
+    const dying = playing(null, { hp: 5, foes: 2, medkits: [phase] });
+    expect(commands(dying)).not.toContain('heal');
+    expect(controlsFor('map', dying).actions[1]).toMatchObject({ command: 'phase', label: 'Phase away' });
+    // Nobody about, or in good health: neither.
+    expect(commands(playing(null, { hp: 24, medkits: [smed, phase] }))).not.toContain('phase');
+    expect(commands(playing(null, { foes: 1, medkits: [smed, phase] }))).not.toContain('phase');
+  });
+
+  it('gets away from a ticking bomb', () => {
+    const homing = { id: 'hphase', name: 'homing phase device', count: 1 };
+    expect(lead(playing(null, { nuke: 80, foes: 1, stairs: true }))).toMatchObject({ label: 'Go down' });
+    expect(lead(playing(null, { nuke: 80, medkits: [homing] }))).toMatchObject({ command: 'phase' });
+    expect(lead(playing(null, { nuke: 80 }))).toMatchObject({ command: 'run' });
+  });
+
   it('offers what is under and next to the player', () => {
     expect(lead(playing(null, { stairs: true }))).toMatchObject({ command: 'action', label: 'Go down' });
     expect(lead(playing(null, { closed: 1 }))).toMatchObject({ command: 'action', label: 'Open' });
@@ -280,6 +307,11 @@ describe('the dock', () => {
     expect(alternates({ skill: true, status: [{ label: 'tir', name: 'Tired', color: 8 }] })).not.toContain(
       'active',
     );
+    // In a fight it has a button of its own.
+    expect(commands(playing(null, { skill: true, foes: 1 }))[1]).toBe('active');
+    expect(
+      commands(playing(null, { skill: true, foes: 1, status: [{ label: 'tir', name: 'Tired', color: 8 }] })),
+    ).not.toContain('active');
   });
 
   it('never covers the map with more than seven buttons, More among them', () => {
@@ -296,6 +328,8 @@ describe('the dock', () => {
     });
     expect(commands(everything)).toHaveLength(7);
     expect(commands(everything).at(-1)).toBe('shell:palette');
+    // The way to the items stays among them.
+    expect(commands(everything).some((id) => id === 'inventory' || id === 'quick-slots')).toBe(true);
   });
 
   it('tells looking from targeting', () => {

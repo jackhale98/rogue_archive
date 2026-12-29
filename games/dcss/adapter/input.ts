@@ -22,7 +22,14 @@ import {
 import { hintLabel, isNavigation, keyFor, parseTitle, type KeyHint } from './keyhelp.ts';
 import { plainText } from './messages.ts';
 import type { Prompt } from './prompts.ts';
-import { MenuFlag, NO_MAP_CONTEXT, type MapContext, type MenuInfo, type Underfoot } from './state.ts';
+import {
+  MenuFlag,
+  NO_MAP_CONTEXT,
+  type Carried,
+  type MapContext,
+  type MenuInfo,
+  type Underfoot,
+} from './state.ts';
 
 export type KeyInput = Extract<GameInput, { type: 'key' }>;
 
@@ -934,6 +941,8 @@ export interface ControlState {
   escape?: boolean;
   /** Whether the character has spells, once known. */
   caster?: boolean | null;
+  /** Kinds of things carried, once the game has said: no Quaff without a potion. */
+  carried?: Carried;
   /** What the engine says of itself: items to pick up here, what is underfoot, what can be used. */
   here?: { items?: number; feature?: string; memorise?: boolean; abilities?: boolean };
   /** Kinds of things in the pack (the pages its menus turn through). */
@@ -1064,39 +1073,78 @@ function mapControls(state: ControlState): TouchControlLayout {
   if (map.hostiles > 0) {
     // Auto-explore and resting are refused with monsters in view.
     const label = quiverLabel(state.quiver);
+    // At half health or less DCSS refuses autofight and one-tap fire ("You are
+    // too injured to fight recklessly!", quiver.cc autofight_check); an attack
+    // or a shot aimed by hand still goes.
+    const injured = state.hpMax > 0 && state.hp * 2 <= state.hpMax;
     // A nasty monster (upstream's monster list colours it red), or a tough one
-    // while badly hurt: a potion, or the stairs underfoot, lead; Fight stays.
-    const perilous = map.maxThreat >= 3 || (map.maxThreat >= 2 && wounded);
-    const fight = a('autofight', {
-      ...(perilous ? {} : { emphasis: 'primary' as const }),
-      alternates: ['primary-attack', 'attack', 'weapon-swap', 'wait', 'shout'],
-    });
-    const fire = a('autofire', {
-      label: label ?? 'Fire',
-      alternates: ['fire', 'quiver', 'quiver-next', 'quiver-previous', 'fire-item'],
-    });
-    const quaff = a('quaff', {
-      ...(perilous ? { emphasis: 'primary' as const } : {}),
-      alternates: ['read', 'evoke', 'inventory', 'equip', 'unequip', 'pickup'],
-    });
+    // while badly hurt: a potion, a scroll, or the stairs underfoot lead.
+    const perilous = map.maxThreat >= 3 || (map.maxThreat >= 2 && injured);
+    const primary = { emphasis: 'primary' as const };
+    const fight = injured
+      ? a('primary-attack', {
+          label: 'Attack',
+          ...(perilous ? {} : primary),
+          alternates: ['fire', 'attack', 'weapon-swap', 'wait', 'shout'],
+        })
+      : a('autofight', {
+          ...(perilous ? {} : primary),
+          alternates: ['primary-attack', 'attack', 'weapon-swap', 'wait', 'shout'],
+        });
+    const fire = injured
+      ? a('fire', {
+          label: label ?? 'Fire',
+          alternates: ['quiver', 'quiver-next', 'quiver-previous', 'fire-item'],
+        })
+      : a('autofire', {
+          label: label ?? 'Fire',
+          alternates: ['fire', 'quiver', 'quiver-next', 'quiver-previous', 'fire-item'],
+        });
+    const { potions, scrolls, wands } = state.carried ?? { potions: true, scrolls: true, wands: false };
+    const pack = ['inventory', 'equip', 'unequip', 'pickup'];
+    // Only what is in the pack gets a button: potions, or else scrolls, or else wands.
+    const quaff = potions ? [a('quaff', { alternates: ['read', 'evoke', ...pack] })] : [];
+    // Teleportation, blinking and fog are scrolls: when it matters Read has a button of its own.
+    const read = scrolls ? [a('read', { alternates: ['evoke', 'quaff', ...pack] })] : [];
+    const evoke =
+      wands && magicId !== 'evoke' ? [a('evoke', { alternates: ['quaff', 'read', ...pack] })] : [];
+    const useful = [...quaff, ...read, ...evoke].slice(0, 1);
     const stairsHere =
       (map.underfoot === 'down' ||
         map.underfoot === 'up' ||
         map.underfoot === 'branch' ||
         map.underfoot === 'exit') &&
       (state.here?.feature !== 'exit_dungeon' || !!state.escape);
-    const actions: TouchAction[] = !perilous
-      ? [fight, fire, magic, quaff, look, more]
-      : stairsHere
-        ? [
-            { ...stairsAction(map.underfoot, true, state.here?.feature), emphasis: 'primary' },
-            quaff,
-            fight,
-            fire,
-            magic,
-            more,
-          ]
-        : [quaff, fight, fire, magic, look, more];
+    const stairs = stairsHere ? [stairsAction(map.underfoot, true, state.here?.feature)] : [];
+    const plainStairs = stairs.map((action) => ({ ...action, emphasis: undefined }));
+    let actions: TouchAction[];
+    if (!perilous && !injured && !state.escape) {
+      actions = [fight, fire, ...plainStairs, magic, ...useful, ...(stairsHere ? [] : [look]), more];
+    } else {
+      const rescue = [...quaff, ...read, ...(potions && scrolls ? [] : evoke)];
+      // A god's powers count for spellcasters too when it matters.
+      const powers =
+        magicId === 'cast' && state.here?.abilities
+          ? [a('abilities', { alternates: ['cast', ...MAGIC_FAN] })]
+          : [];
+      const shaken = perilous || injured;
+      actions = state.escape
+        ? // On the run with the Orb, or from Zot: leave, or read a way out.
+          [...stairs, ...(shaken ? [...rescue, fight] : [fight, ...rescue]), fire, magic, ...powers]
+        : !perilous
+          ? // Badly hurt, but nobody here is much of a danger.
+            [fight, ...rescue, ...plainStairs, fire, magic, ...powers]
+          : // With someone next to them who will follow, the hurt drink or read first.
+            injured && map.adjacent > 0
+            ? [...rescue, ...plainStairs, fight, fire, magic, ...powers]
+            : [...stairs, ...rescue, fight, fire, magic, ...powers];
+      if (actions.length > 6) actions = actions.filter((action) => action !== fire);
+      actions = [
+        ...actions.map((action, i) => ({ ...action, emphasis: i === 0 ? ('primary' as const) : undefined })),
+        ...(actions.length < 6 ? [look] : []),
+        more,
+      ];
+    }
     return { directionPad: PAD, actions: latch ? [latch, ...actions] : actions, palette: PALETTE };
   }
 

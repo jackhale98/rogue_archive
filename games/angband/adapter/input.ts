@@ -369,6 +369,8 @@ export const ATTACK = 'attack:';
 export interface DockState {
   hp: number;
   maxHp: number;
+  sp?: number;
+  maxSp?: number;
   /** The Run modifier is latched (the next direction runs). */
   run: boolean;
   underFeature?: 'none' | 'down' | 'up' | 'shop';
@@ -389,6 +391,10 @@ export interface DockState {
   food?: number;
   hunger?: number;
   throwing?: number;
+  /** Wands, staffs, rods and worn things that can be used now. */
+  devices?: number;
+  blind?: boolean;
+  confused?: boolean;
   canSteal?: boolean;
   trapsAdjacent?: number;
   chestsAdjacent?: number;
@@ -431,10 +437,11 @@ const PACK_ALTERNATES = [
 ];
 const LOOK_ALTERNATES = ['map', 'monsters', 'objects', 'character', 'knowledge', 'messages', 'locate'];
 const DOOR_ALTERNATES = ['open', 'close', 'disarm', 'tunnel', 'alter'];
+const DEVICE_ALTERNATES = ['rod', 'wand', 'staff', 'activate'];
 const MAGIC_ALTERNATES = ['browse', 'study', 'staff', 'wand', 'rod', 'activate'];
 
-/** The lead on the map: what is underfoot. Null when nothing stands out. */
-export function mapLead(state: DockState): TouchAction | null {
+/** The stairs or the shop underfoot: worth leading with whatever else goes on. */
+function wayOut(state: DockState): TouchAction | null {
   const primary = { emphasis: 'primary' as const };
   switch (state.underFeature) {
     case 'down':
@@ -444,8 +451,14 @@ export function mapLead(state: DockState): TouchAction | null {
     case 'shop':
       return a('hold', { label: 'Enter shop', ...primary });
   }
-  if ((state.underObjects ?? 0) > 0) return a('pickup', primary);
   return null;
+}
+
+/** The lead on the map: what is underfoot. Null when nothing stands out. */
+export function mapLead(state: DockState): TouchAction | null {
+  const way = wayOut(state);
+  if (way) return way;
+  return (state.underObjects ?? 0) > 0 ? a('pickup', { emphasis: 'primary' }) : null;
 }
 
 /**
@@ -456,6 +469,9 @@ export function mapLead(state: DockState): TouchAction | null {
 function situation(state: DockState): TouchAction[] {
   const found: TouchAction[] = [];
   if ((state.hunger ?? 0) > 0 && (state.food ?? 0) > 0) found.push(a('eat'));
+  // Nothing to eat: a scroll may be Remove Hunger, or Word of Recall, the way to the shops.
+  else if ((state.hunger ?? 0) > 0 && (state.scrolls ?? 0) > 0 && state.canCast !== false)
+    found.push(a('read'));
   if (state.canStudy) found.push(a('study', { alternates: ['browse'] }));
   if ((state.chestsAdjacent ?? 0) > 0)
     found.push(a('open', { label: 'Open chest', alternates: ['disarm', 'tunnel'] }));
@@ -473,12 +489,18 @@ function mapControls(state: DockState): TouchControlLayout {
   const inView = state.monstersInView ?? 0;
   const adjacent = state.monstersAdjacent ?? 0;
   const wounded = state.maxHp > 0 && state.hp < state.maxHp * LOW_HEALTH;
+  // Blind or confused: no reading, no casting; a potion (Cure Light Wounds) is the way back.
+  const impaired = !!state.blind || !!state.confused;
   const pack = a('inventory', { alternates: PACK_ALTERNATES });
   const look = a('look', { alternates: LOOK_ALTERNATES });
   const more = a(SHELL_COMMAND.palette, { label: 'More', alternates: ['command-menu'] });
   const run = state.run ? a('run', { label: 'Run ⇧', active: true }) : null;
   // Blind, confused or in the dark, Angband refuses to cast: no button then.
   const cast = state.caster && state.canCast !== false ? [a('cast', { alternates: MAGIC_ALTERNATES })] : [];
+  // Wands, staffs, rods and activations: a deep character's answer to most
+  // things, whatever the class. Only while there is one that works now.
+  const devices = (state.devices ?? 0) > 0 ? [a('use', { alternates: DEVICE_ALTERNATES })] : [];
+  const quaff = state.potions === 0 ? [] : [a('quaff', { alternates: ['eat', 'use'] })];
   // One tap at a visible monster: fire at the nearest (with a launcher and
   // ammunition), else throw, if there is something made for it.
   const shoot = state.canFire
@@ -488,14 +510,11 @@ function mapControls(state: DockState): TouchControlLayout {
       : [a('throw', { alternates: ['fire', 'target-closest'] })];
   const primary = { emphasis: 'primary' as const };
   let actions: TouchAction[];
-  if (wounded && inView > 0) {
-    // Low health with monsters about: leave by the stairs underfoot, drink or
+  if ((wounded || impaired) && inView > 0) {
+    // In trouble with monsters about: leave by the stairs underfoot, drink or
     // read (Phase Door), as far as there is anything to drink or read.
     const stairs = state.underFeature === 'down' || state.underFeature === 'up' ? leading : [];
-    const remedies = [
-      ...(state.potions === 0 ? [] : [a('quaff', { alternates: ['eat', 'use'] })]),
-      ...(state.scrolls === 0 ? [] : [a('read')]),
-    ];
+    const remedies = [...quaff, ...(state.scrolls === 0 ? [] : [a('read')]), ...devices];
     if (!stairs.length && remedies[0]) remedies[0] = { ...remedies[0], ...primary };
     actions = [
       ...stairs,
@@ -506,13 +525,16 @@ function mapControls(state: DockState): TouchControlLayout {
       more,
     ];
   } else if (adjacent > 0 && state.attackDir) {
-    // In melee: attack the adjacent monster (a move into it).
+    // In melee: attack the adjacent monster (a move into it). What lies on the
+    // floor waits: picking it up would cost a turn, under the thumb that attacks.
+    const way = wayOut(state);
     actions = [
-      ...leading,
+      ...(way ? [way] : []),
       a(`${ATTACK}${state.attackDir}`, { label: 'Attack', ...primary, alternates: ['hold'] }),
       ...(state.canSteal ? [a('steal')] : []),
       ...cast,
       ...shoot,
+      ...devices,
       pack,
       more,
     ];
@@ -520,11 +542,13 @@ function mapControls(state: DockState): TouchControlLayout {
     // A monster in view: Fire leads when there is something to fire (one lead
     // at a time: the stairs or shop underfoot first), and Throw with weapons
     // made for it. Otherwise neither does: in town the onlookers are mostly harmless.
-    const ready = (state.canFire || (state.throwing ?? 0) > 0) && leading.length === 0;
+    const way = wayOut(state);
+    const ready = (state.canFire || (state.throwing ?? 0) > 0) && !way;
+    const shots = shoot.map((action) => (ready ? { ...action, ...primary } : action));
+    const found = !way && lead ? [ready ? a('pickup') : lead] : [];
     actions = [
-      ...leading,
-      ...shoot.map((action) => (ready ? { ...action, ...primary } : action)),
-      ...cast,
+      ...(way ? [way] : []),
+      ...(ready ? [...shots, ...cast, ...devices, ...found] : [...found, ...shots, ...cast, ...devices]),
       look,
       pack,
       more,
@@ -532,7 +556,7 @@ function mapControls(state: DockState): TouchControlLayout {
   } else {
     // Exploring: what the place calls for, then resting (which leads while
     // wounded), or Angband's own exploring for those who turned it on.
-    const extra = situation(state).slice(0, 2);
+    const extra = [...(impaired ? quaff : []), ...situation(state)].slice(0, 2);
     const explore = state.autoexplore
       ? [a('explore', { alternates: ['downstairs', 'upstairs'] }), a('downstairs', { label: 'To stairs >' })]
       : [];
@@ -541,11 +565,16 @@ function mapControls(state: DockState): TouchControlLayout {
       alternates: ['hold', 'run', ...DOOR_ALTERNATES, 'downstairs', 'upstairs', 'pickup'],
     });
     const first = wounded ? [rest, ...explore] : [...explore, rest];
+    // In good health the first thing on a new level is to detect what is there,
+    // with a spell or a device; hurt or drained, rest comes first.
+    const magic = [...cast, ...devices];
+    const spent = wounded || state.hp < state.maxHp || (state.sp ?? 0) < (state.maxSp ?? 0);
     actions = [
       ...leading,
       ...extra,
+      ...(spent ? [] : magic),
       ...(run ? [run] : first.filter((action) => !(onStairs && action.command === 'downstairs'))),
-      ...cast,
+      ...(spent ? magic : []),
       pack,
       look,
       more,
@@ -893,6 +922,20 @@ export function controlsFor(
       const keys = hints(`${prompt} ${state.cursorLine ?? ''} ${state.bottom ?? ''}`);
       const list = choices.length > 0 || /<dir>/.test(state.bottom ?? '') || !keys.length;
       const close = a('cancel', { label: 'Close', ...(list ? {} : { emphasis: 'primary' as const }) });
+      // Two pages turn with keys of their own, not Space: the history and the
+      // comparison of equipment ("p/PgUp for previous page, n/PgDn for next page").
+      if (/\bn\/PgDn\b/.test(state.bottom ?? ''))
+        return {
+          directionPad: MENU_PAD,
+          actions: [
+            a('cancel', { label: 'Close', emphasis: 'primary' }),
+            a(`${CHOOSE}p`, { label: 'Previous' }),
+            a(`${CHOOSE}n`, { label: 'Next' }),
+            ...(/\? for help/.test(state.bottom ?? '') ? [a(`${CHOOSE}?`, { label: 'Help' })] : []),
+          ],
+          reading: true,
+          palette: PALETTE,
+        };
       return {
         directionPad: MENU_PAD,
         actions: [

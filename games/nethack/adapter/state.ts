@@ -5,7 +5,18 @@
  */
 
 export type Underfoot =
-  'none' | 'down' | 'up' | 'ladder-down' | 'ladder-up' | 'altar' | 'fountain' | 'sink' | 'throne' | 'trap';
+  | 'none'
+  | 'down'
+  | 'up'
+  | 'ladder-down'
+  | 'ladder-up'
+  | 'altar'
+  | 'fountain'
+  | 'sink'
+  | 'throne'
+  | 'trap'
+  /** The vibrating square, where the invocation is performed. */
+  | 'vibrating';
 
 const UNDERFOOT: readonly Underfoot[] = [
   'none',
@@ -18,6 +29,7 @@ const UNDERFOOT: readonly Underfoot[] = [
   'sink',
   'throne',
   'trap',
+  'vibrating',
 ];
 
 /** port/rogue-archive-glue.c RA_TROUBLE_* */
@@ -32,11 +44,18 @@ export const TROUBLE = {
   trapped: 128,
   levitating: 256,
   blind: 512,
+  confused: 1024,
+  stunned: 2048,
+  hallucinating: 4096,
 } as const;
 
 /** Trouble the player can see that prayer can fix: the "in trouble" dock. */
 export const MAJOR_TROUBLE =
   TROUBLE.stoned | TROUBLE.slimed | TROUBLE.strangled | TROUBLE.sick | TROUBLE.hunger | TROUBLE.hp;
+
+/** What a unicorn horn can cure. */
+export const HORN_CURES =
+  TROUBLE.sick | TROUBLE.blind | TROUBLE.confused | TROUBLE.stunned | TROUBLE.hallucinating;
 
 /** NetHack's direction keys in its xdir/ydir order (h y k u l n j b), and arrows for labels. */
 export const DIR_KEYS = 'hykulnjb';
@@ -109,6 +128,13 @@ export interface NetHackState {
   traps: number[];
   /** The game has ended: its closing questions and screens follow. */
   over: boolean;
+  /** In Gehennom, where no god answers a prayer. */
+  prayerless: boolean;
+  /** A wand not known to be empty is in the pack. */
+  carryingWand: boolean;
+  /** Directions with a hostile not to be hit by hand (a floating eye; a cockatrice, with bare hands). */
+  noMelee: number[];
+  carryingHorn: boolean;
 }
 
 const directions = (mask: number) => [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => (mask >> i) & 1);
@@ -156,6 +182,10 @@ export function parseState(raw: ArrayLike<number>): NetHackState {
     doors: directions(raw[33] ?? 0),
     traps: directions(raw[34] ?? 0),
     over: raw[35] === 1,
+    prayerless: raw[36] === 1,
+    carryingWand: raw[37] === 1,
+    noMelee: directions(raw[38] ?? 0),
+    carryingHorn: raw[39] === 1,
   };
 }
 
