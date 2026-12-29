@@ -65,12 +65,14 @@
 #include "messages.h"
 #include "move_mode.h"
 #include "output.h"
+#include "panels.h"
 #include "popup.h"
 #include "string_input_popup.h"
 #include "uilist.h"
 #include "veh_type.h"
 #include "vehicle.h"
 #include "vpart_position.h"
+#include "widget.h"
 #include "worldfactory.h"
 #include "third-party/imgui/imgui.h"
 
@@ -772,6 +774,62 @@ screen_up *open_screen( int id )
 
 std::string result;
 
+/** An entry of the sidebar: its label and what it says, both with colour tags. */
+using sidebar_entry = std::pair<std::string, std::string>;
+
+/** Whether the sidebar writes a widget's label before it (widget::layout). */
+std::string shown_label( const widget &own )
+{
+    static const flag_id no_label( "W_LABEL_NONE" );
+    return own._label.empty() || own.has_flag( no_label ) ? std::string() : own._label.translated();
+}
+
+/**
+ * What a widget of the sidebar says, as entries: the widgets a layout arranges
+ * one by one, and those that stand beside each other without labels (a limb
+ * and its bar, a direction and who is there) as one, the first being the label.
+ * Those with nothing to say are left out.
+ */
+void add_entries( const widget_id &id, const avatar &u, const int width,
+                  std::vector<sidebar_entry> &entries )
+{
+    // (A copy: showing one sets its range and height, as in widget::layout.)
+    widget own = id.obj();
+    if( own._style != "layout" ) {
+        const std::string text = own.show( u, width );
+        if( !string_empty_or_whitespace( remove_color_tags( text ) ) ) {
+            const std::string label = shown_label( own );
+            // The sidebar gives a drawing (the overmap around the player) no label: the page does.
+            entries.emplace_back( label.empty() && text.find( '\n' ) != std::string::npos ?
+                                  own._label.translated() : label, text );
+        }
+        return;
+    }
+    const std::vector<widget_id> parts = own.widgets( !own._clauses.empty() );
+    const bool one = own._arrange != "rows" && parts.size() > 1 &&
+    std::all_of( parts.begin(), parts.end(), []( const widget_id & part ) {
+        return part->_style != "layout" && shown_label( *part ).empty();
+    } );
+    if( !one ) {
+        for( const widget_id &part : parts ) {
+            add_entries( part, u, width, entries );
+        }
+        return;
+    }
+    widget name = parts.front().obj();
+    std::string says;
+    for( auto part = parts.begin() + 1; part != parts.end(); ++part ) {
+        widget beside = part->obj();
+        const std::string text = beside.show( u, width );
+        if( !string_empty_or_whitespace( remove_color_tags( text ) ) ) {
+            says += ( says.empty() ? "" : " " ) + text;
+        }
+    }
+    if( !says.empty() ) {
+        entries.emplace_back( name.show( u, width ), says );
+    }
+}
+
 } // namespace
 
 // --- Used by rogue-archive-web.cpp -------------------------------------------
@@ -1098,6 +1156,49 @@ EMSCRIPTEN_KEEPALIVE const char *ra_hud()
     if( time != _( "???" ) ) {
         // (No watch, and no sky to tell it by.)
         say( "", time );
+    }
+    result += ']';
+    return result.c_str();
+}
+
+/**
+ * The sidebar the player chose, as JSON [[panel, [[label, text], ...]], ...]:
+ * all of it, however few rows the screen has, with the game's own words and
+ * colours. Without the message log and the pixel minimap, which are drawn, not
+ * written. "" outside a game.
+ */
+EMSCRIPTEN_KEEPALIVE const char *ra_sidebar()
+{
+    result.clear();
+    if( !ra_in_game() || !ra_waiting_context() ) {
+        return result.c_str();
+    }
+    const avatar &u = get_avatar();
+    result += '[';
+    bool first = true;
+    for( const window_panel &panel : panel_manager::get_manager().get_current_layout().panels() ) {
+        const widget_id &wgt = panel.get_widget();
+        if( !panel.toggle || !panel.render() || wgt.is_null() || !wgt.is_valid() ) {
+            continue;
+        }
+        std::vector<sidebar_entry> entries;
+        // (custom_draw_func leaves a column free on each side.)
+        add_entries( wgt, u, panel.get_width() - 2, entries );
+        if( entries.empty() ) {
+            continue;
+        }
+        result += first ? "[" : ",[";
+        first = false;
+        ra_json_string( result, panel.get_name() );
+        result += ",[";
+        for( size_t i = 0; i < entries.size(); i++ ) {
+            result += i == 0 ? "[" : ",[";
+            ra_json_string( result, entries[i].first );
+            result += ',';
+            ra_json_string( result, entries[i].second );
+            result += ']';
+        }
+        result += "]]";
     }
     result += ']';
     return result.c_str();

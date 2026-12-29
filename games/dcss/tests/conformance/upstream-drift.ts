@@ -167,10 +167,30 @@ check(
   'status.cc: the Zot light changed',
 );
 
+// 7. What host.js map_glide draws with: the renderer's own methods, on a canvas of its own.
+const dungeon = statics('dungeon_renderer.js');
+const cells = statics('cell_renderer.js');
+for (const name of ['set_size', 'in_view', 'render_loc', 'render_grid_cell', 'canvas_coords'])
+  check(new RegExp(`\\b${name}: function`).test(dungeon), `dungeon_renderer.js no longer has ${name}`);
+for (const name of [
+  'init',
+  'scaled_size',
+  'render_cell',
+  'draw_background',
+  'render_flash',
+  'render_cursors',
+  'draw_minibars',
+])
+  check(new RegExp(`\\b${name}: function`).test(cells), `cell_renderer.js no longer has ${name}`);
+check(
+  /do_render_cell: function[\s\S]{0,900}?fillStyle = "black";\s*this\.ctx\.fillRect\(/.test(cells),
+  'cell_renderer.js do_render_cell no longer starts with a black square (host.js draw_figure)',
+);
+
 if (problems.length) {
   console.error(`✗ upstream drift:\n  ${problems.join('\n  ')}`);
   process.exit(1);
 }
 console.log(
-  '✓ upstream drift: WebTiles socket interface, client modules, followed messages and touch-control reads unchanged',
+  '✓ upstream drift: WebTiles socket interface, client modules, followed messages and touch-control reads and map drawing unchanged',
 );

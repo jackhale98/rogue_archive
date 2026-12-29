@@ -32,6 +32,7 @@ for (const name of [
   'ra_saving',
   'ra_ui',
   'ra_hud',
+  'ra_sidebar',
   'ra_answer_action',
   'ra_answer_choice',
   'ra_answer_count',

@@ -538,6 +538,48 @@ export function sheetFor(ui: CddaUi | null): GameSheet | null {
 }
 
 /** Every command of the screen the game draws but its standing buttons, as a sheet of the page's own ("All…"). */
+/** The sidebar, as ra_sidebar gives it: [[panel, [[label, text], ...]], ...], with colour tags. */
+type SidebarPanels = [panel: string, entries: [label: string, text: string][]][];
+
+/** A line's colours, without the blanks around it and the colon the sidebar writes after a label. */
+function trimRuns(runs: TextRun[], end: RegExp): TextRun[] {
+  const kept = runs.map((run) => ({ ...run }));
+  while (kept.length && !kept[0]!.text.trimStart()) kept.shift();
+  if (kept.length) kept[0]!.text = kept[0]!.text.trimStart();
+  while (kept.length && !kept.at(-1)!.text.replace(end, '')) kept.pop();
+  if (kept.length) kept.at(-1)!.text = kept.at(-1)!.text.replace(end, '');
+  return kept;
+}
+
+/**
+ * The game's sidebar as a dialog: the character's state and the place, by the
+ * sidebar's own panels. A panel that says one thing needs no heading over it.
+ */
+export function statusSheet(json: string, name: string, id: string): GameSheet | null {
+  let panels: SidebarPanels;
+  try {
+    panels = JSON.parse(json || '[]') as SidebarPanels;
+  } catch {
+    return null;
+  }
+  const facts = panels.map(([panel, entries]) => ({
+    ...(entries.length > 1 ? { heading: stripTags(panel) } : {}),
+    facts: entries.map(([label, text]) => ({
+      ...(stripTags(label).trim() ? { label: trimRuns(runsOf(label), /[\s:]+$/) } : {}),
+      value: text.includes('\n') ? runsOf(text) : trimRuns(runsOf(text), /\s+$/),
+    })),
+  }));
+  if (!facts.length) return null;
+  return {
+    id,
+    title: name || 'Your character',
+    facts,
+    actions: [{ id: 'player_data', label: 'Skills and traits', key: '@' }],
+    cancel: 'Close',
+    size: 'full',
+  };
+}
+
 export function commandsSheet(ui: CddaUi, id: string): GameSheet {
   return {
     id,

@@ -291,7 +291,11 @@ test('DCSS phone: pinch zooms the map (drawn at the new size), a drag looks arou
   await touch('touchStart', [{ x: cx, y: cy }]);
   for (let step = 1; step <= 8; step++)
     await touch('touchMove', [{ x: cx + (step * 4 * zoomed.cell) / 8 + 0.5, y: cy }]);
+  // Less than a cell further: the map goes along with the finger, not a cell at a time.
+  await touch('touchMove', [{ x: cx + 4.3 * zoomed.cell, y: cy }]);
+  await expect(frame.locator('#ra_glide')).toBeVisible();
   await touch('touchEnd', []);
+  await expect(frame.locator('#ra_glide')).toBeHidden();
   await expect.poll(async () => (await view()).center.x).toBe(zoomed.center.x - 4);
   expect((await view()).center.y).toBe(zoomed.center.y);
 
@@ -313,6 +317,52 @@ test('DCSS phone: pinch zooms the map (drawn at the new size), a drag looks arou
     .toBe(true);
   // The zoom stays.
   expect((await view()).cell).toBe(zoomed.cell);
+});
+
+test('DCSS phone: the map glides with a step, unless less motion is asked for', async ({ page }) => {
+  await startCharacter(page, 'Glider');
+  await createByTaps(page);
+  await backToMap(page);
+  const frame = page.frameLocator('iframe.dcss-client');
+  // Every frame from now on: where the character is, and whether the map is still on its way.
+  await frame.locator('body').evaluate(() => {
+    const own = window as unknown as {
+      require: (name: string) => { pos: { x: number; y: number } };
+      __frames: { at: string; gliding: boolean }[];
+    };
+    const player = own.require('game/player');
+    own.__frames = [];
+    const look = () => {
+      const layer = document.getElementById('ra_glide');
+      own.__frames.push({
+        at: `${player.pos.x},${player.pos.y}`,
+        gliding: !!layer && getComputedStyle(layer).display !== 'none',
+      });
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  /** One step, whichever way is open: how many frames the map took to follow. */
+  const step = async () => {
+    // (Twice round: the first time may only open the one door there is.)
+    for (const key of 'hljkyubnhljkyubn') {
+      await frame.locator('body').evaluate(() => {
+        (window as unknown as { __frames: unknown[] }).__frames.length = 0;
+      });
+      await page.keyboard.press(key);
+      await page.waitForTimeout(600);
+      const frames = await frame
+        .locator('body')
+        .evaluate(() => (window as unknown as { __frames: { at: string; gliding: boolean }[] }).__frames);
+      if (new Set(frames.map(({ at }) => at)).size < 2) continue;
+      expect(frames.at(-1)!.gliding).toBe(false);
+      return frames.filter(({ gliding }) => gliding).length;
+    }
+    throw new Error('no way was open');
+  };
+  expect(await step()).toBeGreaterThan(2);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await step()).toBe(0);
 });
 
 test('DCSS phone: everything said since the last command can be read', async ({ page }) => {

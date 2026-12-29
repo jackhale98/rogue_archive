@@ -213,6 +213,18 @@ export interface GameSheetAction {
  * Every answer goes to `sendInput`, and the adapter turns it into the
  * engine's own keys. Answers with an old `sheetId` are dropped.
  */
+/** What a status page says of one thing: "Str 8", "Wielding: a long sword". */
+export interface GameSheetFact {
+  label?: string | readonly TextRun[];
+  /** Of several lines (a small map, a figure): kept as written, in the game's columns. */
+  value: string | readonly TextRun[];
+}
+
+export interface GameSheetFacts {
+  heading?: string;
+  facts: readonly GameSheetFact[];
+}
+
 export interface GameSheet {
   /** New for each screen the engine opens; the same while it is updated. */
   id: string;
@@ -226,6 +238,8 @@ export interface GameSheet {
    * size. On a narrower screen its lines wrap, so that every word can be read.
    */
   preformatted?: boolean;
+  /** Short facts by subject (the character's state), as many beside each other as there is room for. */
+  facts?: readonly GameSheetFacts[];
   items?: readonly GameSheetItem[];
   /** `one`: a tap chooses. `many`: taps mark, an action confirms. `none`: a list to read. */
   select?: 'one' | 'many' | 'none';
