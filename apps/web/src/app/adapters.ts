@@ -18,6 +18,7 @@ const ADAPTERS: Record<string, () => Promise<GameModule>> = {
   'infra-arcana': () => import('@rogue-archive/game-infra-arcana').then((m) => m.default),
   ivan: () => import('@rogue-archive/game-ivan').then((m) => m.default),
   umoria: () => import('@rogue-archive/game-umoria').then((m) => m.default),
+  nlarn: () => import('@rogue-archive/game-nlarn').then((m) => m.default),
 };
 
 /** The adapter's script could not be loaded: offline, or the site was updated since this page opened. */

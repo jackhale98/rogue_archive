@@ -1523,13 +1523,19 @@
           "result": "partial",
           "notes": "Creation, the town, walking, looking, the pack, a shop and a bargain, every page of the menus, death and a new game by taps alone, a page closed in the background, landscape, and the buttons at 1500 and 2500 feet verified by end-to-end tests; not a substitute for a real device."
         },
-        { "environment": "Firefox desktop", "result": "untested" },
+        {
+          "environment": "Firefox desktop",
+          "result": "untested"
+        },
         {
           "environment": "Safari (macOS / iOS)",
           "result": "untested",
           "notes": "The same tests pass in WebKit for Linux (local run); no real phone yet."
         },
-        { "environment": "Chrome for Android", "result": "untested" }
+        {
+          "environment": "Chrome for Android",
+          "result": "untested"
+        }
       ]
     },
     {
@@ -1537,7 +1543,7 @@
       "title": "NLarn",
       "subtitle": "A new Larn",
       "description": "Your daughter is ill, and the cure lies at the bottom of a volcano full of dragons and demons. You have 300 mobuls to bring it home.",
-      "status": "planned",
+      "status": "experimental",
       "priority": 13,
       "effort": "medium",
       "rationale": "A maintained rewrite of Larn (1986): short games against the clock, with a town to spend the treasure in.",
@@ -1550,7 +1556,8 @@
       },
       "license": {
         "code": "GPL-3.0-or-later",
-        "assets": "To be verified separately from code"
+        "assets": "None: the game is all text",
+        "report": "games/nlarn/LICENSES.md"
       },
       "interface": ["ascii"],
       "input": {
@@ -1560,8 +1567,115 @@
       },
       "tags": ["Classic", "Short runs"],
       "glyph": "O",
+      "version": "0.8.1",
+      "sourceRevision": "10fbe4a3ff4d33976bba11cedfc32a800b7cd886",
+      "renderMode": "terminal-fit",
+      "saves": {
+        "local": true,
+        "export": true
+      },
+      "offline": true,
+      "adapter": "nlarn",
+      "runtimeManifest": "runtime/nlarn/runtime-manifest.json",
+      "cover": {
+        "src": "covers/nlarn.webp",
+        "alt": "The first level of the volcano in NLarn, drawn with letters: the @ between passages of rock and rivers of lava in red, green dragons, xvarts, gold, armour, a fountain, a potion and a gem.",
+        "width": 1200,
+        "height": 675
+      },
       "about": [
-        "Noah Morgan wrote Larn in 1986. Joachim de Groot's rewrite, public since 2009, keeps its story and atmosphere and improves how it plays. You explore the caverns of Larn for experience and gems, spend the money in the home town's shops, college, monastery and bank, and then look for the potion in the volcano before your daughter dies of dianthroritis."
+        "Noah Morgan wrote Larn in 1986. Joachim de Groot's rewrite, public since 2009, keeps its story and atmosphere and improves how it plays. You explore the caverns of Larn for experience and gems, spend the money in the home town's shops, college, monastery and bank, and then look for the potion in the volcano before your daughter dies of dianthroritis.",
+        "This is a changed version. Some of NLarn's contents come from the original Larn, whose terms allow no profit and so do not fit the GPL. This port leaves them out: the levels that the game takes from its file, 20 of the 39 rumours, the introduction and about 150 texts, such as those of spells and buildings, are the port's own. The rules, the names and the numbers are NLarn's.",
+        "The 0.8.1 source is compiled to WebAssembly. On a phone the map is around the character, and the game's lists, questions, shops and buildings are shown as dialogs; on a desktop it is the original screen. It runs entirely in your browser: no server and no account."
+      ],
+      "controlsSummary": [
+        {
+          "keys": "1 to 9 · arrow keys · h j k l y u b n",
+          "action": "Move or attack, eight directions; 5 or . waits a turn"
+        },
+        {
+          "keys": "Click or tap a map square",
+          "action": "Beside you: step or attack. Farther away: travel there, or fire at a monster with a bow or sling"
+        },
+        {
+          "keys": "Shift, g or / and a direction",
+          "action": "Run"
+        },
+        {
+          "keys": "> · <",
+          "action": "Go down, up, or into a building"
+        },
+        {
+          "keys": "v · V · w",
+          "action": "Travel to a place, go on travelling, rest"
+        },
+        {
+          "keys": "i · , · d · W · T",
+          "action": "Pack, pick up, drop, wear or wield, take off"
+        },
+        {
+          "keys": "q · r · f · t · x",
+          "action": "Drink, read, fire, throw, change to the second weapon"
+        },
+        {
+          "keys": "c · a",
+          "action": "Cast a spell, cast the last one again"
+        },
+        {
+          "keys": "o · C · s · D",
+          "action": "Open, close, search, disarm"
+        },
+        {
+          "keys": "p · A · F · S · R",
+          "action": "Pray at an altar or desecrate it, wash at a fountain, sit on a throne or take its gems"
+        },
+        {
+          "keys": "; · : · Tab · \\ · Ctrl+D",
+          "action": "Look around, look here, what you wear, things you know, places found"
+        },
+        {
+          "keys": "? · Ctrl+P · Ctrl+A · Ctrl+S",
+          "action": "Help, settings for new characters, what is picked up as you walk, save and end the session"
+        },
+        {
+          "keys": "Right click or long press",
+          "action": "What can be done at that square"
+        },
+        {
+          "keys": "Phone",
+          "action": "Thumb pad, and buttons for what is around you: attack, spells and shots, ways out, cures, stairs, buildings. Lists, shops and questions open as large dialogs. Tap a square to travel there; pinch to zoom, drag to look around; More lists every command"
+        }
+      ],
+      "knownLimitations": [
+        "The levels from the game's file, some rumours, the introduction and some texts are this port's own, because the original's cannot be shared under the GPL.",
+        "English only: upstream's translations belong to the texts that were left out.",
+        "Who uses the game's wizard mode gets no score, as in the original.",
+        "Saves have the format of NLarn 0.8.1; exchanging them with its downloads has not been tried."
+      ],
+      "compatibility": [
+        {
+          "environment": "Chromium desktop (automated, Playwright)",
+          "result": "pass",
+          "notes": "A new character, walking, travelling with the mouse, a shop, the game's settings, save and quit, a page closed on a level and continued, export and import, an error in the engine and a full disk verified by end-to-end tests."
+        },
+        {
+          "environment": "Chromium with touch emulation (automated)",
+          "result": "partial",
+          "notes": "Creation, travelling, looking, the pack, every building of the town, every page of the menus, death and a new game by taps alone, a page closed in the background, landscape, and the buttons at the bottom of the caverns and in the volcano verified by end-to-end tests; not a substitute for a real device."
+        },
+        {
+          "environment": "Firefox desktop",
+          "result": "untested"
+        },
+        {
+          "environment": "Safari (macOS / iOS)",
+          "result": "untested",
+          "notes": "The same tests pass in WebKit for Linux (local run); no real phone yet."
+        },
+        {
+          "environment": "Chrome for Android",
+          "result": "untested"
+        }
       ]
     },
     {

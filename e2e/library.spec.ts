@@ -13,24 +13,27 @@ test('landing page lists games without downloading any game runtime', async ({ p
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Classic roguelikes');
   await expect(page.getByRole('link', { name: 'Play Brogue' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Dungeon Crawl Stone Soup', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Coming next' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Play NLarn' })).toBeVisible();
   await page.waitForLoadState('networkidle');
   expect(runtimeRequests).toEqual([]);
   expect(errors).toEqual([]);
 });
 
-test('cards play directly; the watchlist folds away', async ({ page }) => {
+test('cards play directly; the watchlist follows them', async ({ page }) => {
   await page.goto('');
   await expect(page.getByRole('link', { name: 'Play Rogue' })).toHaveAttribute('href', /#\/play\/rogue$/);
   await expect(page.getByRole('link', { name: 'Details about Rogue' })).toHaveAttribute(
     'href',
     /#\/games\/rogue$/,
   );
-  // The next roadmap games are listed; the watchlist (and any more) is folded.
-  await expect(page.getByRole('link', { name: /NLarn/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeHidden();
-  await page.locator('.roadmap-more > summary').click();
+  // With nothing on the roadmap there is no "Coming next": the watchlist is there without a click.
+  // (With planned games: apps/web/src/routes/LibraryPage.test.tsx.)
+  await expect(page.getByRole('heading', { name: 'Coming next' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeVisible();
+  await expect(page.locator('.watchlist').getByRole('link', { name: 'GearHead' })).toHaveAttribute(
+    'href',
+    /#\/games\/gearhead$/,
+  );
 });
 
 /** In the page: the games its store holds as played. */
@@ -94,11 +97,11 @@ test('a notice about a game is on its card, its page and where it is continued',
   }
 });
 
-test('roadmap games are not launchable', async ({ page }) => {
-  await page.goto('#/games/nlarn');
-  await expect(page.getByText('This game is on the roadmap and is not playable yet.')).toBeVisible();
+test('games that are not ported are not launchable', async ({ page }) => {
+  await page.goto('#/games/tome');
+  await expect(page.getByText('This game is on the watchlist and cannot be distributed yet.')).toBeVisible();
   await expect(page.getByRole('link', { name: /^Play / })).toHaveCount(0);
-  await page.goto('#/play/nlarn');
+  await page.goto('#/play/tome');
   await expect(page.getByRole('heading', { name: 'Nothing down here' })).toBeVisible();
 });
 
@@ -124,14 +127,14 @@ test('the library searches, filters and sorts', async ({ page }) => {
   await expect(page.getByRole('searchbox')).toBeFocused();
   await page.keyboard.type('1987');
   await expect.poll(titles).toEqual(['NetHack']);
-  await expect(page.getByText(/1 of 12 games/)).toBeVisible();
+  await expect(page.getByText(/1 of 13 games/)).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect.poll(async () => (await titles()).length).toBe(12);
+  await expect.poll(async () => (await titles()).length).toBe(13);
   // Filters: graphical games only, then clear.
   await page.getByRole('radio', { name: 'Graphical' }).check();
   await expect.poll(titles).toEqual(['DRL', 'HyperRogue', 'IVAN']);
   await page.getByRole('button', { name: 'Clear filters' }).first().click();
-  await expect.poll(async () => (await titles()).length).toBe(12);
+  await expect.poll(async () => (await titles()).length).toBe(13);
   // Sorting: A–Z, then oldest first (Rogue, 1980).
   await page.getByLabel('Sort').selectOption('title');
   await expect.poll(async () => (await titles())[0]).toBe('Angband');

@@ -21,15 +21,35 @@ describe('librarySections', () => {
       'infra-arcana',
       'ivan',
       'nethack',
+      'nlarn',
       'rogue',
       'sil-q',
       'umoria',
     ]);
-    expect(sections.roadmap[0]!.id).toBe('nlarn');
-    expect(sections.roadmap.map((g) => g.priority)).toEqual(
-      [...sections.roadmap.map((g) => g.priority)].sort((a, b) => a - b),
-    );
+    // Nothing is planned at the moment.
+    expect(sections.roadmap).toEqual([]);
     expect(sections.watchlist.map((g) => g.id).sort()).toEqual(['gearhead', 'tome']);
+  });
+
+  it('keeps what is planned apart, by priority', () => {
+    // As if these had not been ported yet.
+    const priorities = new Map([
+      ['umoria', 3],
+      ['angband', 9],
+      ['nlarn', 5],
+    ]);
+    const games = catalog.games.map((game) => {
+      const priority = priorities.get(game.id);
+      return priority === undefined ? game : { ...game, priority, status: 'planned' as const };
+    });
+    const sections = librarySections(games, EMPTY_FILTERS);
+    expect(sections.roadmap.map((g) => g.id)).toEqual(['umoria', 'nlarn', 'angband']);
+    expect(sections.playable).toHaveLength(librarySections(catalog.games, EMPTY_FILTERS).playable.length - 3);
+    expect(sections.watchlist).toHaveLength(2);
+    const text = librarySections(games, { ...EMPTY_FILTERS, query: 'moria' });
+    expect(text.roadmap.map((g) => g.id)).toContain('umoria');
+    expect(text.roadmap.map((g) => g.id)).not.toContain('nlarn');
+    expect(librarySections(games, { ...EMPTY_FILTERS, interfaceStyle: 'graphical' }).roadmap).toEqual([]);
   });
 
   it('searches titles, authors and tags, ignoring case and accents', () => {
@@ -56,6 +76,7 @@ describe('librarySections', () => {
       'infra-arcana',
       'ivan',
       'nethack',
+      'nlarn',
       'rogue',
       'sil-q',
       'umoria',
@@ -78,6 +99,7 @@ describe('library order', () => {
       'infra-arcana',
       'ivan',
       'nethack',
+      'nlarn',
       'rogue',
       'sil-q',
       'umoria',
