@@ -67,8 +67,9 @@ void write_who(ra::Json& j, const character& me, const Foe& foe)
 {
   j.begin('{').field("name", foe.who->GetName(DEFINITE).CStr()).field("distance", foe.distance);
   j.key("at").begin('[').number(foe.pos.X).number(foe.pos.Y).end(']');
-  // As the game's own Look: how hurt it is takes some wisdom to see.
-  if(me.GetAttribute(WISDOM) > 11)
+  // As the game's own Look: how hurt it is takes some wisdom to see. (Of the
+  // undead it says "dead", however well they are.)
+  if(me.GetAttribute(WISDOM) > 11 && !foe.who->IsUndead())
     j.field("health", foe.who->GetHitPointDescription().CStr());
   j.end('}');
 }

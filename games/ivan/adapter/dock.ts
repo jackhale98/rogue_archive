@@ -203,7 +203,9 @@ function onMap(status: Status, scene: Scene): TouchAction[] {
   const found = [...now, ...(foes ? [] : quiet(status, scene))];
   const seen = new Set<string>();
   const first = found.filter(({ command }) => !seen.has(command) && seen.add(command));
-  const always = [...(foes ? [] : [...ONWARD(scene), GO(scene)]), BAG(scene), LOOK, MORE];
+  // (From an enemy who is still far away there is a way to the stairs.)
+  const near = foes && scene.foes[0]!.distance <= 1;
+  const always = [...(foes ? [] : ONWARD(scene)), ...(near ? [] : [GO(scene)]), BAG(scene), LOOK, MORE];
   const chosen = first.slice(0, MOST - always.length);
   const [one, ...others] = chosen;
   if (!one) return always;

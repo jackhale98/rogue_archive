@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import { expect, it } from 'vitest';
-import { around, fitScale, follow, overlap, steps } from '../adapter/screen.ts';
+import { around, fitScale, follow, overlap, questionPart, steps } from '../adapter/screen.ts';
 
 const part = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
 
@@ -26,4 +26,11 @@ it('parts of the picture', () => {
   expect(overlap(part(0, 0, 32, 32), part(16, 16, 64, 16))).toEqual(part(16, 16, 16, 16));
   expect(overlap(part(0, 0, 16, 16), part(16, 0, 16, 16))).toBeNull();
   expect(around(part(0, 0, 16, 16), part(48, 32, 16, 16))).toEqual(part(0, 0, 64, 48));
+});
+
+it("a phone shows the part of the game's large window that has the question", () => {
+  const window = part(0, 0, 1152, 1200);
+  expect(questionPart('list', window)).toEqual(part(0, 0, 688, 690));
+  expect(questionPart('page', window)).toEqual(part(232, 255, 688, 690));
+  expect(questionPart('list', part(0, 0, 640, 480))).toEqual(part(0, 0, 640, 480));
 });

@@ -81,6 +81,20 @@ export interface Manner {
   dialogs: boolean;
 }
 
+/** The game's lists and pages are as wide as its own window, 800 pixels, lets them be, and as long. */
+const PAGE = { width: 688, height: 690 };
+/** What the game draws in the middle of its window; other questions are in the corner at the top left. */
+const CENTRED = new Set<string>(['menu', 'page', 'help', 'alert']);
+
+/** The part of a phone's large window that has the question in it: all of it would be too small to read. */
+export function questionPart(kind: string, all: Part): Part {
+  const width = Math.min(PAGE.width, all.width);
+  const height = Math.min(PAGE.height, all.height);
+  return CENTRED.has(kind)
+    ? { x: Math.round((all.width - width) / 2), y: Math.round((all.height - height) / 2), width, height }
+    : { x: 0, y: 0, width, height };
+}
+
 type Point = readonly [number, number];
 
 /**
@@ -325,7 +339,11 @@ export class Screen {
       part = overlap(inWindow, level) ?? { ...level, width: 0, height: 0 };
       this.#blit(context, part, edge.x + part.x * scale, edge.y + part.y * scale, scale);
     } else {
-      scale = fitScale(part, space.width, space.height);
+      if (this.#manner.close && kind) {
+        part = questionPart(kind, part);
+        // Every bit helps: 80 of the game's letters are as wide as the phone.
+        scale = Math.min(space.width / part.width, space.height / part.height);
+      } else scale = fitScale(part, space.width, space.height);
       const x = space.x + Math.floor((space.width - part.width * scale) / 2);
       const y = space.y + Math.floor((space.height - part.height * scale) / 2);
       at = view

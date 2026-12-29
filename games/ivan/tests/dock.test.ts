@@ -82,7 +82,7 @@ describe('buttons in a fight', () => {
   const armed = { items: 3, zap: true, weapon: true, drink: true };
   it('begin with what reaches the enemy', () => {
     expect(dock({ foes: [FOE], carried: armed })).toBe('Attack*, Zap, Throw, Kick, Bag, Look, More');
-    expect(dock({ foes: [FAR], carried: armed })).toBe('Zap*, Throw, Drink, Bag, Look, More');
+    expect(dock({ foes: [FAR], carried: armed })).toBe('Zap*, Throw, Drink, Go, Bag, Look, More');
   });
   it('have the ways out beside it when the game senses danger', () => {
     expect(dock({ foes: [FOE], danger: true, gods: [SEGES], here: { up: true } })).toBe(
@@ -97,7 +97,7 @@ describe('buttons in a fight', () => {
     expect(dock(badly, { bad: true, running: true })).toBe(
       'Escape: Read*, Pray, Attack, Run, Bag, Look, More',
     );
-    expect(dock({ foes: [FAR] }, { running: true })).toBe('Run, Bag, Look, More');
+    expect(dock({ foes: [FAR] }, { running: true })).toBe('Run, Go, Bag, Look, More');
   });
 });
 
