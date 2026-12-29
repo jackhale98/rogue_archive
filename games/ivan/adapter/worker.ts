@@ -12,8 +12,9 @@
 import type { SaveFile } from '@rogue-archive/game-api';
 import { isUserFile, UserFiles, type EngineFS } from './files.ts';
 import { EVENT, type EngineEvent } from './input.ts';
-import type { Download, FromWorker, ToWorker } from './protocol.ts';
+import type { Download, FromWorker, Shows, ToWorker } from './protocol.ts';
 import { Store, type UserFile } from './store.ts';
+import { reasonOf } from './text.ts';
 
 /** The game is kept once the player pauses this long, */
 const PAUSE_MS = 700;
@@ -34,7 +35,7 @@ interface EngineHost {
   now(): number;
   visible(): boolean;
   setting(n: number): number;
-  frame(width: number, height: number, rects: Int32Array, pixels: Uint8Array): void;
+  frame(width: number, height: number, rects: Int32Array, pixels: Uint8Array, shows: number[]): void;
   ask(json: string): void;
 }
 
@@ -50,6 +51,8 @@ let store: Store | null = null;
 let running = false;
 /** An error stopped the engine. */
 let broken = false;
+/** What the game printed since it last waited. */
+const printed: string[] = [];
 let visible = true;
 let windowSize = [0, 0];
 
@@ -96,9 +99,13 @@ const host: EngineHost = {
   now: () => performance.now(),
   visible: () => visible,
   setting: (n) => (n === 0 ? crypto.getRandomValues(new Uint32Array(1))[0]! : windowSize[n - 1]!),
-  frame(width, height, rects, pixels) {
+  frame(width, height, rects, pixels, [covered, map, cameraX, cameraY, playerX, playerY]) {
     drawing = true;
-    post({ type: 'frame', width, height, rects, pixels }, [rects.buffer, pixels.buffer]);
+    const shows: Shows = {
+      covered: covered === 1,
+      map: map ? { camera: [cameraX!, cameraY!], player: [playerX!, playerY!] } : null,
+    };
+    post({ type: 'frame', width, height, rects, pixels, shows }, [rects.buffer, pixels.buffer]);
   },
   ask(json) {
     unsaid = json;
@@ -144,7 +151,8 @@ async function say(json: string): Promise<void> {
       new Promise((resolve) => setTimeout(resolve, PATIENCE_MS)),
     ]);
   unsaid = null;
-  post({ type: 'ask', json });
+  printed.length = 0;
+  post({ type: 'ask', json, saved: files!.saved() });
   if (atCommand) keepSoon();
   else clearTimeout(keepTimer);
 }
@@ -267,10 +275,13 @@ async function init({ glue, wasm, data }: Extract<ToWorker, { type: 'init' }>): 
     wasmBinary: wasmBytes,
     locateFile: (name: string) => name,
     getPreloadedPackage: () => dataBytes.buffer,
-    print: (text: string) => post({ type: 'log', level: 'info', text }),
+    print: (text: string) => {
+      printed.push(text);
+      post({ type: 'log', level: 'info', text });
+    },
     printErr: (text: string) => post({ type: 'log', level: 'warn', text }),
     onAbort: (what: unknown) => failed(new Error(`The game stopped: ${String(what)}`)),
-    onExit: () => void ended(),
+    onExit: (code: number) => void ended(code),
   });
   files = new UserFiles(engine.FS);
   files.install(await store.files());
@@ -289,10 +300,14 @@ function start(width: number, height: number): void {
   }
 }
 
-/** The player quit from the main menu; or an error did, which is told only after this. */
-async function ended(): Promise<void> {
+/**
+ * The player quit from the main menu; or an error did, which is told only after
+ * this. What the game itself cannot go on from it prints, and ends with a number.
+ */
+async function ended(code: number): Promise<void> {
   await Promise.resolve();
   if (broken) return;
+  if (code !== 0) return failed(new Error(reasonOf(printed) || `The game stopped (${code}).`));
   running = false;
   if (files) await commit(files.changes()).catch(() => {});
   post({ type: 'exit' });
@@ -315,7 +330,7 @@ function failed(error: unknown): void {
     integrity: 'Reload the page to get a fresh copy of the game.',
     storage: 'Check that this page may store data (private browsing can prevent it).',
     'out-of-memory': 'Close other tabs or apps and try again.',
-    crash: 'Start the game again: Continue Game has the game as it was last kept.',
+    crash: 'Start the game again: it goes on where it was last kept.',
   }[kind];
   post({ type: 'error', error: { kind, message: text, action } });
 }

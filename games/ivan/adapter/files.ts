@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /** The game's own files in the engine's memory, and which of them changed. */
+import type { Saved } from './protocol.ts';
 import type { UserFile } from './store.ts';
 
 /** Where the game keeps them (port/host-web.cpp). */
@@ -57,6 +58,20 @@ export class UserFiles {
     const removed = [...this.#known.keys()].filter((name) => !names.has(name));
     for (const name of removed) this.#known.delete(name);
     return { written, removed };
+  }
+
+  /** The games that can go on: saved ones, and ones the game only keeps while it is played. */
+  saved(): Saved {
+    const games = new Set<string>();
+    let kept: { name: string; at: number } | null = null;
+    for (const file of this.#names('')) {
+      const [, name, auto] = /^Save\/(\w+?)(\.AutoSave)?\.sav$/.exec(file) ?? [];
+      if (name === undefined) continue;
+      games.add(name);
+      const at = this.#fs.stat(`${USER_DIR}/${file}`).mtime.getTime();
+      if (auto && (!kept || at > kept.at)) kept = { name, at };
+    }
+    return { games: games.size, kept: kept?.name ?? null };
   }
 
   /** Storing failed: the next call gives everything again, `removed` included. */

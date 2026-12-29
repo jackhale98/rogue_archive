@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /** The page's input as the game's events (port/host.hpp), and the game's commands. */
 import type { GameCommandDescriptor, GameInput } from '@rogue-archive/game-api';
+import type { Question } from './ask.ts';
 
 export const EVENT = {
   key: 1,
@@ -141,7 +142,10 @@ const command = (key: string, id: string, label: string, category: string, short
   ...(shortLabel ? { shortLabel } : {}),
 });
 
-/** The commands of Main/Source/command.cpp, but for the developers' ones. */
+/**
+ * The commands of Main/Source/command.cpp, but for the developers' ones and `Z`
+ * (a picture in 3D, which is left out): tests/conformance/key-coverage.ts.
+ */
 const TABLE: readonly Command[] = [
   direction('nw', 'north-west', '↖', KEY.home, 'Home'),
   direction('n', 'north', '↑', KEY.up, 'Up'),
@@ -153,7 +157,7 @@ const TABLE: readonly Command[] = [
   direction('se', 'south-east', '↘', KEY.pageDown, 'PgDn'),
   command('.', 'wait', 'Wait a turn', 'Move', 'Wait'),
   command('g', 'go', 'Go (walk on, or explore)', 'Move', 'Go'),
-  command('u', 'run', 'Run', 'Move'),
+  command('u', 'run', 'Run, or walk again', 'Move', 'Run'),
   command('>', 'descend', 'Go down, or enter an area', 'Move', 'Down'),
   command('<', 'ascend', 'Go up, or leave to the world map', 'Move', 'Up'),
   command('h', 'rest', 'Rest or heal', 'Move', 'Rest'),
@@ -174,7 +178,7 @@ const TABLE: readonly Command[] = [
   command('n', 'name', 'Name', 'Items'),
   command('w', 'wield-right', 'Wield in the right arm', 'Items'),
   command('W', 'wield-left', 'Wield in the left arm', 'Items'),
-  command('x', 'swap', 'Swap weapons', 'Items'),
+  command('x', 'swap', 'Swap weapons', 'Items', 'Swap'),
   command('X', 'swap-menu', 'Choose the weapons to swap', 'Items'),
   command('k', 'kick', 'Kick', 'Act'),
   command('t', 'throw', 'Throw', 'Act'),
@@ -184,13 +188,16 @@ const TABLE: readonly Command[] = [
   command('s', 'search', 'Search', 'Act'),
   command('p', 'pray', 'Pray', 'Act'),
   command('O', 'offer', 'Offer to a god', 'Act'),
-  command('I', 'issue-commands', 'Give commands to your team', 'Act'),
+  command('I', 'issue-commands', 'Give commands to your team', 'Act', 'Team'),
   command('G', 'engrave', 'Engrave', 'Act'),
   command('V', 'vomit', 'Vomit', 'Act'),
   command('l', 'look', 'Look', 'Know', 'Look'),
   command('m', 'map-notes', 'Notes on the map', 'Know'),
   command('@', 'skills', 'Weapon skills', 'Know'),
   command('M', 'history', 'Messages', 'Know'),
+  command('+', 'messages-down', 'Messages: scroll down', 'Know'),
+  command('-', 'messages-up', 'Messages: scroll up', 'Know'),
+  command('^', 'seed', 'The number the world was made from', 'Know'),
   command('?', 'help', 'Keys', 'Know'),
   command('\\', 'options', 'Options', 'Game'),
   command('S', 'save', 'Save and leave to the main menu', 'Game'),
@@ -205,14 +212,82 @@ const PLAIN: readonly Command[] = [
   { id: 'no', label: 'No', shortcut: 'n', code: 'n'.charCodeAt(0) },
 ];
 
-const BY_ID = new Map([...TABLE, ...PLAIN].map((entry) => [entry.id, entry]));
+/** A key for a question that has to come first, of one of these kinds. */
+export interface Step {
+  on: readonly Question['kind'][];
+  code: number;
+}
 
-export const COMMANDS: readonly GameCommandDescriptor[] = [...TABLE, ...PLAIN].map(
-  ({ code: _code, ...descriptor }) => descriptor,
+interface Way extends GameCommandDescriptor {
+  code: number;
+  then: Step[];
+}
+
+const way = (key: string, id: string, label: string, shortLabel: string, more: Step[] = []): Way => ({
+  id,
+  label,
+  shortLabel,
+  shortcut: `g ${key}`,
+  category: 'Move',
+  code: 'g'.charCodeAt(0),
+  then: [{ on: ['key'], code: key.charCodeAt(0) }, ...more],
+});
+
+const THERE: Step = { on: ['position'], code: 32 };
+
+/** The game's own ways to go somewhere, which take more than one key. */
+const WAYS: readonly Way[] = [
+  way('x', 'explore', 'Explore by itself', 'Explore'),
+  way('>', 'to-down', 'Go to the stairs down', 'To stairs down', [THERE]),
+  way('<', 'to-up', 'Go to the stairs up', 'To stairs up', [THERE]),
+  way('g', 'go-on', 'Go on to the same place', 'Go on'),
+  way('.', 'to-place', 'Go to a place', 'To a place'),
+];
+
+/** The page's own, which the adapter answers itself (index.ts). */
+export const OWN = { character: 'character', attack: 'attack' } as const;
+const OWN_COMMANDS: readonly GameCommandDescriptor[] = [
+  { id: OWN.character, label: 'Character', shortLabel: 'Self', category: 'Know' },
+  { id: OWN.attack, label: 'Attack', category: 'Act' },
+];
+
+/** Keys of single questions. */
+const ANSWERS: readonly Command[] = [
+  { id: 'items', label: 'Things here', shortLabel: 'Things', shortcut: 'i', code: 'i'.charCodeAt(0) },
+  { id: 'who', label: 'Who is here', shortLabel: 'Who', shortcut: 'c', code: 'c'.charCodeAt(0) },
+  { id: 'self', label: 'This square', shortcut: '.', code: '.'.charCodeAt(0) },
+];
+
+const BY_ID = new Map([...TABLE, ...PLAIN, ...ANSWERS].map((entry) => [entry.id, entry]));
+const WAY_BY_ID = new Map(WAYS.map((entry) => [entry.id, entry]));
+
+export const COMMANDS: readonly GameCommandDescriptor[] = [
+  ...[...TABLE, ...PLAIN, ...ANSWERS].map(({ code: _code, ...descriptor }) => descriptor),
+  ...WAYS.map(({ code: _code, then: _then, ...descriptor }) => descriptor),
+  ...OWN_COMMANDS,
+];
+/** Every command of the game, by category; the ways after the key they start with. */
+export const PALETTE: string[] = TABLE.flatMap(({ id }) =>
+  id === 'go' ? [id, ...WAYS.map((entry) => entry.id)] : id === 'look' ? [id, OWN.character] : [id],
 );
-export const PALETTE: string[] = TABLE.map((entry) => entry.id);
 
-export function commandEvent(id: string): EngineEvent | null {
-  const entry = BY_ID.get(id);
-  return entry ? keyEvent(entry.code) : null;
+/** The event a command is, and the keys for the questions it leads to. */
+export function commandEvents(id: string): { event: EngineEvent; then: readonly Step[] } | null {
+  const one = BY_ID.get(id);
+  if (one) return { event: keyEvent(one.code), then: [] };
+  const several = WAY_BY_ID.get(id);
+  return several ? { event: keyEvent(several.code), then: several.then } : null;
+}
+
+/** The step from one square to the next. */
+export function stepTo(
+  [x, y]: readonly [number, number],
+  [toX, toY]: readonly [number, number],
+): EngineEvent {
+  const codes = [
+    [KEY.home, KEY.up, KEY.pageUp],
+    [KEY.left, '.'.charCodeAt(0), KEY.right],
+    [KEY.end, KEY.down, KEY.pageDown],
+  ];
+  return keyEvent(codes[Math.sign(toY - y) + 1]![Math.sign(toX - x) + 1]!);
 }

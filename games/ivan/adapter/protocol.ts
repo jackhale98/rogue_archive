@@ -8,6 +8,21 @@ export interface Download {
   file: RuntimeFile;
 }
 
+/** What a picture of the window shows. */
+export interface Shows {
+  /** A list, a text or a question lies over the map. */
+  covered: boolean;
+  /** The first square of the level in the window and the character's, if there is a map. */
+  map: { camera: [number, number]; player: [number, number] } | null;
+}
+
+/** The games that can go on. */
+export interface Saved {
+  games: number;
+  /** The file name of the newest game that was kept but not saved and left. */
+  kept: string | null;
+}
+
 export type ToWorker =
   | { type: 'init'; glue: Download; wasm: Download; data: Download }
   /** The size of the game's window in pixels; 0: as the game's own settings say. */
@@ -26,9 +41,16 @@ export type FromWorker =
   | { type: 'error'; error: GameError }
   | { type: 'ready' }
   /** Parts of the picture that changed: x, y, width and height each, and their RGBA pixels. */
-  | { type: 'frame'; width: number; height: number; rects: Int32Array; pixels: Uint8Array }
+  | {
+      type: 'frame';
+      width: number;
+      height: number;
+      rects: Int32Array;
+      pixels: Uint8Array;
+      shows: Shows;
+    }
   /** The game waits (ask.ts), and what it wrote before is stored. */
-  | { type: 'ask'; json: string }
+  | { type: 'ask'; json: string; saved: Saved }
   /** The game as it was at this wait is stored. */
   | { type: 'kept'; wait: number }
   | { type: 'stored'; at: number }

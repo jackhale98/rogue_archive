@@ -4,11 +4,13 @@ import {
   COMMANDS,
   EVENT,
   KEY,
+  OWN,
   PALETTE,
   answerText,
   clickEvent,
-  commandEvent,
+  commandEvents,
   keyToEvent,
+  stepTo,
   textToEvents,
 } from '../adapter/input.ts';
 
@@ -55,9 +57,26 @@ it('typed text is keys, and an answer in one go is characters and their end', ()
 });
 
 it('every command has a key, and no two on the map have the same', () => {
-  expect(COMMANDS.filter(({ id }) => commandEvent(id) === null)).toEqual([]);
-  const sent = PALETTE.map((id) => commandEvent(id)!.join());
+  const own: string[] = Object.values(OWN);
+  expect(COMMANDS.filter(({ id }) => commandEvents(id) === null).map(({ id }) => id)).toEqual(own);
+  const sent = PALETTE.filter((id) => !own.includes(id)).map((id) => JSON.stringify(commandEvents(id)));
   expect(new Set(sent).size).toBe(sent.length);
-  expect(commandEvent('save')).toEqual([EVENT.key, 'S'.charCodeAt(0), 0]);
-  expect(commandEvent('shell:palette')).toBeNull();
+  expect(commandEvents('save')).toEqual({ event: [EVENT.key, 'S'.charCodeAt(0), 0], then: [] });
+  expect(commandEvents('shell:palette')).toBeNull();
+});
+
+it('the ways to go have their key once the game asks where to', () => {
+  expect(commandEvents('to-down')).toEqual({
+    event: [EVENT.key, 'g'.charCodeAt(0), 0],
+    then: [
+      { on: ['key'], code: '>'.charCodeAt(0) },
+      { on: ['position'], code: 32 },
+    ],
+  });
+});
+
+it('a step towards a square is the direction’s key', () => {
+  expect(stepTo([5, 5], [6, 4])).toEqual([EVENT.key, KEY.pageUp, 0]);
+  expect(stepTo([5, 5], [1, 5])).toEqual([EVENT.key, KEY.left, 0]);
+  expect(stepTo([5, 5], [5, 9])).toEqual([EVENT.key, KEY.down, 0]);
 });

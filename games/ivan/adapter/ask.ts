@@ -15,8 +15,8 @@ export type Question =
       /** Codes of the keys the list takes besides choosing. */
       keys?: number[];
     }
-  /** One key out of some (codes); any other key is as `otherwise`. `yesno`: these are y and n. */
-  | { kind: 'yesno' | 'keys'; topic: string; keys: number[]; otherwise: number }
+  | ({ kind: 'yesno' } & Keys)
+  | ({ kind: 'keys' } & Keys)
   | {
       kind: 'direction';
       topic: string;
@@ -36,10 +36,19 @@ export type Question =
   | { kind: 'alert'; text: string; confirm: boolean; lines: string[] }
   | { kind: 'help'; lines: string[] }
   /** Any key goes on. */
-  | { kind: 'any' }
+  | { kind: 'any'; topic: string }
   | { kind: 'key'; topic: string }
   /** The game waits for a key in a place the port has no name for. */
   | { kind: 'unknown' };
+
+/** One key out of some (codes); any other key is as `otherwise`. With `yesno` these are y and n. */
+interface Keys {
+  topic: string;
+  keys: number[];
+  otherwise: number;
+  /** The picture shows the whole level with the player's notes meanwhile. */
+  overview?: boolean;
+}
 
 export interface ListEntry {
   text: string;
@@ -68,9 +77,82 @@ export interface Status {
   hour: number;
   minute: number;
   turn: number;
-  body: { name: string; hp: number; maxHp: number; usable: boolean }[];
+  /** A limb that is lost has no health. */
+  body: { name: string; hp?: number; maxHp?: number; usable?: boolean; vital: boolean }[];
   notes: { text: string; color: string }[];
   running: boolean;
+}
+
+/** Someone else, as Look tells of them. */
+export interface Someone {
+  name: string;
+  /** In steps. */
+  distance: number;
+  at: [number, number];
+  /** Only for a character wise enough to see it. */
+  health?: string;
+}
+
+/** What lies around the character, as far as the game shows it (port/scene.cpp). */
+export interface Scene {
+  here: {
+    /** On the world map: what the character stands on. */
+    place?: string;
+    /** How many things lie here; `item` names them if they are all the same. */
+    items?: number;
+    item?: string;
+    edible?: boolean;
+    shop?: boolean;
+    terrain?: string;
+    up?: boolean;
+    down?: boolean;
+    altar?: boolean;
+    fountain?: boolean;
+    throne?: boolean;
+    bed?: boolean;
+  };
+  /** Next to the character: doors, chests, something to dip into, people who are not hostile. */
+  near?: {
+    shut?: number;
+    open?: number;
+    chest?: number;
+    water?: boolean;
+    people?: { name: string; team: boolean }[];
+  };
+  /** Enemies in view, the nearest first. */
+  foes: Someone[];
+  /** The game said "You sense danger!" of one of them. */
+  danger?: boolean;
+  /** How many of the character's team are in view. */
+  team?: number;
+  carried: {
+    items: number;
+    eat?: boolean;
+    drink?: boolean;
+    read?: boolean;
+    zap?: boolean;
+    apply?: boolean;
+    /** A weapon that is not in hand. */
+    weapon?: boolean;
+    /** Something carried is on fire. */
+    burning?: boolean;
+    /** Things that get the character away from a fight, and the command for each. */
+    escape?: { how: 'read' | 'zap' | 'apply'; name: string }[];
+  };
+  /** The gods the character knows: minutes since the last prayer, and the god's mood then (4 to -4). */
+  gods: { name: string; prayed?: number; mood?: number }[];
+  burning?: boolean;
+  panicked?: boolean;
+  /** Below 0 hungry, very hungry, starving; above 0 satiated and more. */
+  hunger: number;
+  /** 1 burdened, 2 stressed, 3 overloaded. */
+  load: number;
+  /** 1 exhausted, 2 fainting. */
+  tired: number;
+  /** Weapons are chosen for the command `x`. */
+  pairs?: boolean;
+  /** Where the game's own walk can go: stairs that were seen, and on to where it was going. */
+  ways: { down?: boolean; up?: boolean; on?: boolean };
 }
 
 /** Where the map is in the game's window. */
@@ -94,5 +176,6 @@ export interface Ask {
   messages: { n: number; times: number; text: string }[];
   /** Null outside a game. */
   status: Status | null;
+  scene: Scene | null;
   view: MapView | null;
 }
