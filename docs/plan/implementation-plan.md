@@ -137,9 +137,10 @@ Build the shared platform around the real needs of these two games while keeping
 | 5 | Angband | Medium | Mature C codebase and traditional terminal interface. |
 | 6 | DRL | Medium–high | Distinctive Doom-inspired roguelike; Pascal runtime and asset considerations. |
 | 7 | Cataclysm: Dark Days Ahead | High | Existing upstream Emscripten build workflow, but substantial mobile UX and runtime complexity. |
-| 8 | Shattered Pixel Dungeon | High | Excellent mobile-oriented gameplay, but a Java/libGDX porting effort. |
-| 9 | IVAN | High | Interesting traditional roguelike with a custom C++ engine. |
-| 10 | Infra Arcana | High | Atmospheric roguelike; requires additional runtime and licensing investigation. |
+| 8 | IVAN | High | Interesting traditional roguelike with a custom C++ engine. |
+| 9 | Infra Arcana | High | Atmospheric roguelike; requires additional runtime and licensing investigation. |
+| 10 | Umoria | Low–medium | The link between Rogue and Angband; a small, finished terminal game. |
+| 11 | NLarn | Medium | A maintained rewrite of Larn (1986): short games against the clock. |
 
 **Watchlist (outside the planned distribution catalog):**
 
@@ -1044,7 +1045,8 @@ A game must not enter the downloadable public catalog until every distributed co
 - **Angband:** documentation describes both GPLv2 and an alternative Angband license. Select a route deliberately and ensure the whole distribution complies.
 - **Rogue 5.4.4:** identify the source precisely as a **later redistributable 5.4.4 source release** under a BSD-style license, not the original 1980 code. Verify all included notices.
 - **Cataclysm DDA:** project code and content are described as CC BY-SA 3.0. That must **not** be assumed to cover bundled third-party components, tilesets, fonts or sounds. Its contribution guidance restricts LLM-sourced contributions.
-- **Shattered Pixel Dungeon:** verify code licensing and asset licensing **separately**.
+- **Umoria:** GPL-3.0-or-later since 5.6; every contributor agreed (`AUTHORS` upstream). All text, no assets.
+- **NLarn:** GPL-3.0-or-later; its font (Fira Mono) and icons have to be looked at separately.
 - **ToME / T-Engine4:** code is GPL-3.0, but official graphics, audio and music are granted for use with Tales of Maj'Eyal only. Watchlist; material redistribution blocker.
 - **GearHead:** noncommercial restrictions on assets. Watchlist.
 - **DRL:** source repository identifies GPL-2.0; upstream build instructions refer to additional binary data and FPC Valkyrie. Audit those separately.
@@ -1173,7 +1175,7 @@ These are initial hypotheses for the porting agents, not implementation guarante
 
 ## 12.9 Allure of the Stars (dropped)
 
-Removed from the roadmap in November 2026: still in beta (last release 0.11.0.0, December 2021; upstream's own README calls its browser build slow and its browser saves prone to corruption) and rarely discussed, so it is neither a classic nor a finished game. Candidates to take its place, if one is wanted: Umoria (GPL-3.0, Angband's ancestor, a curses game) or Hack 1.0.3 (BSD-type licence, the link between Rogue and NetHack).
+Removed from the roadmap in November 2026: still in beta (last release 0.11.0.0, December 2021; upstream's own README calls its browser build slow and its browser saves prone to corruption) and rarely discussed, so it is neither a classic nor a finished game. Candidates to take its place, if one is wanted: Umoria (planned since December 2026, §12.14) or Hack 1.0.3 (BSD-type licence, the link between Rogue and NetHack).
 
 ## 12.10 Cataclysm: Dark Days Ahead
 
@@ -1183,10 +1185,9 @@ Removed from the roadmap in November 2026: still in beta (last release 0.11.0.0,
 - Rogue Archive-specific changes stay downstream in this repository unless upstream contribution rules permit otherwise.
 - Verify licenses of third-party components separately from the project's CC BY-SA license.
 
-## 12.11 Shattered Pixel Dungeon
+## 12.11 Shattered Pixel Dungeon (dropped)
 
-- Java/libGDX: investigate browser-capable backends (e.g. existing libGDX web targets) and their maintenance cost.
-- Code and asset licenses must be verified separately.
+Removed from the roadmap in December 2026. The code is GPL-3.0 and could be ported, but the README has a section "Use of Generative AI", which says of people's own versions of the game: "If you are considering using genAI when making your own Pixel Dungeon version, **DON'T**." The ports here are written with generative AI, so the author's wish is respected and the game is left alone. Look for such a statement before any other game is planned.
 
 ## 12.12 IVAN and Infra Arcana
 
@@ -1198,6 +1199,13 @@ Removed from the roadmap in November 2026: still in beta (last release 0.11.0.0,
 
 - **ToME:** a source-only engine build does not grant permission to ship the official artwork, music or sound. Keep it out of the catalog until a complete, compliant distribution plan exists.
 - **GearHead:** keep on the watchlist while its assets carry noncommercial restrictions.
+
+## 12.14 Umoria and NLarn
+
+- Both are curses games under the GPL, version 3 or later, and neither says anything about generative AI (checked in December 2026 at `v5.7.15` and `NLarn-0.8.1`).
+- **Umoria** first: C++ without dependencies apart from curses. Its rules have not changed in the 5.7 releases. The ports of Rogue (curses) and Angband (town, stores, spells, phone layout) are the models.
+- **NLarn** after it: C with curses, or with SDL 2 through PDCurses. New releases still come, so it needs the canary workflow.
+- Looked at as well, and not planned: First Age Angband (GPL-2.0, based on Angband 4.2) and xNetHack (built on NetHack 5.0) are the next candidates, since they could reuse the ports here; Omega's licence history is unclear; FrogComposband states no licence that was found; GnollHack's and KeeperRL's media may not be shared freely; POWDER's licence only allows whole copies.
 
 ---
 
@@ -1716,7 +1724,7 @@ Acceptance:
 
 ## Phase 6 — Expand the catalog
 
-Follow the expansion order in §2.2 (Sil-Q, Rogue 5.4.4, HyperRogue, NetHack 5.0.0, Angband, DRL, Cataclysm DDA, Shattered Pixel Dungeon, IVAN, Infra Arcana). ToME and GearHead stay on the watchlist.
+Follow the expansion order in §2.2 (Sil-Q, Rogue 5.4.4, HyperRogue, NetHack 5.0.0, Angband, DRL, Cataclysm DDA, IVAN, Infra Arcana, Umoria, NLarn). ToME and GearHead stay on the watchlist.
 
 Each game must independently pass the full porting process and answer all three release-readiness questions in §2.3.
 
@@ -1871,7 +1879,8 @@ Use official project repositories and documentation as the source of truth. Re-c
 - DRL: https://github.com/chaosforgeorg/drl
 - Sil-Q: https://github.com/sil-quirk/sil-q
 - HyperRogue: https://github.com/zenorogue/hyperrogue
-- Shattered Pixel Dungeon: https://github.com/00-Evan/shattered-pixel-dungeon
+- Umoria: https://github.com/dungeons-of-moria/umoria
+- NLarn: https://github.com/nlarn/nlarn
 - IVAN: https://github.com/Attnam/ivan
 - Infra Arcana: https://gitlab.com/martin-tornqvist/ia (the GitHub repository is deprecated)
 - NetHackJS (research reference): https://github.com/apowers313/NetHackJS

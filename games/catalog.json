@@ -1158,37 +1158,6 @@
       ]
     },
     {
-      "id": "shattered-pixel-dungeon",
-      "title": "Shattered Pixel Dungeon",
-      "subtitle": "Building on Pixel Dungeon",
-      "description": "Six heroes, 26 floors and hundreds of items in a pixel-art dungeon that is simple to pick up and hard to master, with a boss waiting at the end of every region.",
-      "status": "planned",
-      "priority": 9,
-      "effort": "high",
-      "rationale": "Excellent mobile-oriented gameplay, but a Java/libGDX porting effort.",
-      "firstReleased": 2014,
-      "authors": "Evan Debenham, building on Pixel Dungeon by Watabou",
-      "upstream": {
-        "name": "Shattered Pixel Dungeon",
-        "repository": "https://github.com/00-Evan/shattered-pixel-dungeon"
-      },
-      "license": {
-        "code": "To be verified separately from assets",
-        "assets": "To be verified separately from code"
-      },
-      "interface": ["graphical"],
-      "input": {
-        "keyboard": true,
-        "mouse": true,
-        "touch": true
-      },
-      "tags": ["Pixel art", "Turn-based"],
-      "glyph": "P",
-      "about": [
-        "Evan Debenham started Shattered Pixel Dungeon in 2014 as a project to rebalance Pixel Dungeon, Watabou's open-source game from 2012, and it has since grown into a game of its own. Six heroes, the Warrior, Mage, Rogue, Huntress, Duelist and Cleric, each gain talents, a subclass and late-game abilities on the way down 26 floors in five regions: the sewers, the prison, the caves, the dwarven city and “maybe something even worse further down”. It is released on Android, iOS, Steam, GOG and itch.io, with an update every few months."
-      ]
-    },
-    {
       "id": "ivan",
       "title": "IVAN",
       "subtitle": "Iter Vehemens ad Necem",
@@ -1434,6 +1403,70 @@
           "environment": "Chrome for Android",
           "result": "untested"
         }
+      ]
+    },
+    {
+      "id": "umoria",
+      "title": "Umoria",
+      "subtitle": "The Dungeons of Moria",
+      "description": "Equip yourself in town, go down into the mines and kill the Balrog. The game that Angband grew out of, and an inspiration for Diablo.",
+      "status": "planned",
+      "priority": 12,
+      "effort": "low-medium",
+      "rationale": "The link between Rogue and Angband: a small, finished terminal game with a clear licence.",
+      "firstReleased": 1983,
+      "authors": "Robert Alan Koeneke (Moria), James E. Wilson (Umoria); restored by Michael R. Cook",
+      "upstream": {
+        "name": "Umoria",
+        "website": "https://umoria.org/",
+        "repository": "https://github.com/dungeons-of-moria/umoria"
+      },
+      "license": {
+        "code": "GPL-3.0-or-later",
+        "assets": "None: the game is all text"
+      },
+      "interface": ["ascii"],
+      "input": {
+        "keyboard": true,
+        "mouse": true,
+        "touch": true
+      },
+      "tags": ["Classic", "Historic"],
+      "glyph": "B",
+      "about": [
+        "Robert Alan Koeneke first released Moria in 1983, written in VMS Pascal. James E. Wilson brought it to C in 1988 as Umoria, and Michael R. Cook's restoration of the source since then has left the rules as they were. A character of one of several races and classes buys supplies in the town, then goes down into the mines of Moria to win the game by defeating the Balrog. Angband is its best-known descendant."
+      ]
+    },
+    {
+      "id": "nlarn",
+      "title": "NLarn",
+      "subtitle": "A new Larn",
+      "description": "Your daughter is ill, and the cure lies at the bottom of a volcano full of dragons and demons. You have 300 mobuls to bring it home.",
+      "status": "planned",
+      "priority": 13,
+      "effort": "medium",
+      "rationale": "A maintained rewrite of Larn (1986): short games against the clock, with a town to spend the treasure in.",
+      "firstReleased": 2009,
+      "authors": "Joachim de Groot, after Larn by Noah Morgan",
+      "upstream": {
+        "name": "NLarn",
+        "website": "https://nlarn.github.io/",
+        "repository": "https://github.com/nlarn/nlarn"
+      },
+      "license": {
+        "code": "GPL-3.0-or-later",
+        "assets": "To be verified separately from code"
+      },
+      "interface": ["ascii"],
+      "input": {
+        "keyboard": true,
+        "mouse": true,
+        "touch": true
+      },
+      "tags": ["Classic", "Short runs"],
+      "glyph": "O",
+      "about": [
+        "Noah Morgan wrote Larn in 1986. Joachim de Groot's rewrite, public since 2009, keeps its story and atmosphere and improves how it plays. You explore the caverns of Larn for experience and gems, spend the money in the home town's shops, college, monastery and bank, and then look for the potion in the volcano before your daughter dies of dianthroritis."
       ]
     },
     {

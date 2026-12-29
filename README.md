@@ -17,7 +17,7 @@
 | [Cataclysm: Dark Days Ahead](games/cataclysm-dda/PORTING.md) 0.I-1 | **Experimental** | Upstream's own web build, tiles or text; keyboard, mouse and touch with a phone layout (menus and item lists as sheets); local saves with export/import; offline. Large: needs a recent browser (Chrome or Edge 137, Safari 27, Firefox 153) and about 1 GB of memory. |
 | [Infra Arcana](games/infra-arcana/PORTING.md) 24.0.0 | **Playable** | Upstream's C++ source without patches, the map in text or the game's own tiles (Display setting), without sound (the sound files have mixed licences); keyboard, mouse and touch with a phone layout (menus, items and questions as sheets); the level in progress is kept as well as upstream's own save; export/import; offline. |
 | [IVAN](games/ivan/PORTING.md) 0.60 | **Experimental** | Upstream's C++ source with small patches for crashes, and the game's own graphics; no music or sounds (nobody states where they are from); keyboard, mouse and touch with a phone layout (menus, items and questions as sheets); the game in progress is kept and goes on by itself; export/import, also to 64-bit desktop builds; offline. |
-| Shattered Pixel Dungeon | Planned | See [ROADMAP.md](ROADMAP.md). |
+| Umoria, then NLarn | Planned | See [ROADMAP.md](ROADMAP.md). |
 
 ## How it works
 
