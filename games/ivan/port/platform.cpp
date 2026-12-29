@@ -187,7 +187,7 @@ int SDL_RenderCopy(SDL_Renderer* r, SDL_Texture* t, const SDL_Rect*, const SDL_R
 void SDL_RenderPresent(SDL_Renderer* r)
 {
   if(r->shown)
-    ra::host_frame(r->shown->pixels.data(), r->shown->w, r->shown->h);
+    ra::host_frame(r->shown->pixels.data(), r->shown->w, r->shown->h, ra::shows());
 }
 
 SDL_Texture* SDL_CreateTexture(SDL_Renderer*, Uint32, int, int w, int h)

@@ -29,8 +29,10 @@
 #include "specialkeys.h"
 #include "whandler.h"
 
-// The help window: a global of specialkeys.cpp without a header.
+// The help window and the map screen: globals of specialkeys.cpp and game.cpp
+// without a header.
 extern std::vector<festring> afsHelpDialog;
+extern bool bDrawMapOverlayEnabled;
 
 namespace ra
 {
@@ -100,18 +102,21 @@ namespace
 class Ask
 {
  public:
-  Ask() : Below(Top) { Top = this; }
+  // `covers`: it is drawn over the map, not beside it.
+  explicit Ask(bool covers = false) : Below(Top), Covers(covers || (Top && Top->Covers)) { Top = this; }
   virtual ~Ask() { if(Top == this) Top = Below; }
   virtual void write(Json&) const = 0;
   // Chooses entry or answer number i; false if there is none.
   virtual bool pick(int) { return false; }
   // Gives a text answer.
   virtual bool submit(const std::string&) { return false; }
+  bool covers() const { return Covers; }
   // True for screens that look for a key now and then instead of waiting for one.
   virtual bool polls() const { return false; }
   static Ask* Top;
  private:
   Ask* Below;
+  bool Covers;
 };
 
 Ask* Ask::Top = 0;
@@ -151,6 +156,9 @@ class KeysAsk : public Ask
     for(int k : Keys)
       j.number(k);
     j.end(']').field("otherwise", Otherwise);
+    // The map of the whole level, with the player's notes, is shown meanwhile.
+    if(bDrawMapOverlayEnabled)
+      j.flag("overview", true);
   }
   bool pick(int i) override
   {
@@ -213,7 +221,7 @@ class PositionAsk : public Ask
 class ListAsk : public Ask
 {
  public:
-  explicit ListAsk(felist& list) : List(list) { }
+  explicit ListAsk(felist& list) : Ask(true), List(list) { }
   void write(Json& j) const override { j.field("kind", "list"); write_list(j, List); }
   bool pick(int i) override
   {
@@ -229,7 +237,7 @@ class ListAsk : public Ask
 class MenuAsk : public Ask
 {
  public:
-  MenuAsk(cfestring& topic, cfestring& items) : Topic(text_of(topic))
+  MenuAsk(cfestring& topic, cfestring& items) : Ask(true), Topic(text_of(topic))
   {
     std::string item;
     for(const char* s = text_of(items); *s; ++s)
@@ -268,7 +276,7 @@ class TextAsk : public Ask
 {
  public:
   TextAsk(festring& input, cfestring& topic, unsigned long min, unsigned long max, bool cancel)
-  : Input(input), Topic(text_of(topic)), Min(min), Max(max), Cancel(cancel) { }
+  : Ask(true), Input(input), Topic(text_of(topic)), Min(min), Max(max), Cancel(cancel) { }
   void write(Json& j) const override
   {
     j.field("kind", "text").field("topic", Topic.c_str()).field("value", text_of(Input));
@@ -296,7 +304,7 @@ class TextAsk : public Ask
 class NumberAsk : public Ask
 {
  public:
-  explicit NumberAsk(cfestring& topic) : Topic(text_of(topic)) { }
+  explicit NumberAsk(cfestring& topic) : Ask(true), Topic(text_of(topic)) { }
   void write(Json& j) const override { j.field("kind", "number").field("topic", Topic.c_str()); }
   bool submit(const std::string& text) override
   {
@@ -327,7 +335,7 @@ class RangeAsk : public NumberAsk
 class PageAsk : public Ask
 {
  public:
-  PageAsk(cfestring& text, bool polls) : Page(text_of(text)), Polls(polls) { }
+  PageAsk(cfestring& text, bool polls) : Ask(true), Page(text_of(text)), Polls(polls) { }
   void write(Json& j) const override { j.field("kind", "page").field("text", Page.c_str()); }
   bool polls() const override { return Polls; }
  private:
@@ -339,7 +347,7 @@ class AlertAsk : public Ask
 {
  public:
   AlertAsk(const char* text, const std::vector<festring>& problems, bool confirm)
-  : Alert(text), Problems(problems), Confirm(confirm) { }
+  : Ask(true), Alert(text), Problems(problems), Confirm(confirm) { }
   void write(Json& j) const override
   {
     j.field("kind", "alert").field("text", Alert).flag("confirm", Confirm);
@@ -431,6 +439,8 @@ void send_ask()
   bool playing = in_game();
   j.key("status");
   if(playing) { j.begin('{'); write_status(j); j.end('}'); } else j.null();
+  j.key("scene");
+  if(playing) { j.begin('{'); write_scene(j); j.end('}'); } else j.null();
   j.key("view");
   if(playing) write_view(j); else j.null();
   j.end('}');
@@ -480,6 +490,18 @@ void point_at(v2 square, bool click)
 }
 
 bool is_waiting() { return waiting; }
+
+Shows shows()
+{
+  Shows now = { !afsHelpDialog.empty() || (Ask::Top && Ask::Top->covers()), in_game(), 0, 0, 0, 0 };
+  if(now.map)
+  {
+    v2 camera = game::GetCamera(), player = game::GetPlayer()->GetPosSafely();
+    now.camera_x = camera.X, now.camera_y = camera.Y;
+    now.player_x = player.X, now.player_y = player.Y;
+  }
+  return now;
+}
 
 // The game's own autosave, which it writes every hundred turns: the page can
 // be closed at any moment. Saving draws a number and seeds the generator with

@@ -19,7 +19,7 @@ void ra_wait(int milliseconds, int wake);
 double ra_now();
 int ra_visible();
 int ra_setting(int);
-void ra_frame(int w, int h, const int* rects, int count, const std::uint8_t* pixels, int bytes);
+void ra_frame(int w, int h, const int* rects, int count, const std::uint8_t* pixels, int bytes, const int* shows);
 void ra_ask(const char*, int);
 }
 
@@ -46,7 +46,7 @@ void host_ask(const std::string& json) { ra_ask(json.data(), int(json.size())); 
 
 // Only what changed goes to the page: the picture is compared in blocks of the
 // size of a square of the map, which also start where the squares do (16, 32).
-void host_frame(const std::uint16_t* pixels, int w, int h)
+void host_frame(const std::uint16_t* pixels, int w, int h, const Shows& shows)
 {
   const int BLOCK = 16;
   static std::vector<std::uint16_t> shown;
@@ -100,8 +100,10 @@ void host_frame(const std::uint16_t* pixels, int w, int h)
       from = -1;
     }
   }
-  if(!rects.empty())
-    ra_frame(w, h, rects.data(), int(rects.size() / 4), changed.data(), int(changed.size()));
+  if(rects.empty())
+    return;
+  const int what[] = { shows.covered, shows.map, shows.camera_x, shows.camera_y, shows.player_x, shows.player_y };
+  ra_frame(w, h, rects.data(), int(rects.size() / 4), changed.data(), int(changed.size()), what);
 }
 
 }

@@ -88,7 +88,7 @@ ivan_fetch() {
   )
 }
 
-IVAN_PORT_SOURCES=(memory.cpp platform.cpp sound.cpp ask.cpp upstream-felist.cpp upstream-charset.cpp)
+IVAN_PORT_SOURCES=(memory.cpp platform.cpp sound.cpp ask.cpp scene.cpp upstream-felist.cpp upstream-charset.cpp)
 
 # Upstream compiles as C++11 with CMake's release flags; the port's own files
 # with the compiler's default. The game often reads a pointer to one class as a

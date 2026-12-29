@@ -167,7 +167,7 @@ std::uint32_t host_seed() { return number_from("IVAN_SEED"); }
 int host_window_width() { return number_from("IVAN_WIDTH"); }
 int host_window_height() { return number_from("IVAN_HEIGHT"); }
 
-void host_frame(const std::uint16_t* pixels, int w, int h)
+void host_frame(const std::uint16_t* pixels, int w, int h, const Shows&)
 {
   picture.assign(pixels, pixels + w * h);
   width = w;

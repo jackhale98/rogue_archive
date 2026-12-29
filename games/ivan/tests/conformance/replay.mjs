@@ -82,14 +82,25 @@ async function playWasm(script, seed, from, edit = (lines) => lines) {
   return { home, asks, end: end.over ? 'over' : JSON.stringify(end), picture };
 }
 
+/** The fields in which two waits differ, with both values. */
+function differences(a, b, at = '') {
+  if (JSON.stringify(a) === JSON.stringify(b)) return [];
+  if (a && b && typeof a === 'object' && typeof b === 'object')
+    return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((key) =>
+      differences(a[key], b[key], `${at}.${key}`),
+    );
+  return [`${at}: ${JSON.stringify(a)?.slice(0, 200)} and ${JSON.stringify(b)?.slice(0, 200)}`];
+}
+
 function check(what, a, b, pictures = true) {
   const problems = [];
   if (a.end !== 'over' || b.end !== 'over') problems.push(`ended with ${a.end} and ${b.end}`);
   const at = a.asks.findIndex((ask, i) => ask !== b.asks[i]);
-  if (at >= 0 || a.asks.length !== b.asks.length)
+  if (at >= 0)
     problems.push(
-      `differs at wait ${at < 0 ? b.asks.length : at + 1}:\n  ${a.asks[at]?.slice(0, 600)}\n  ${b.asks[at]?.slice(0, 600)}`,
+      `differs at wait ${at + 1}:\n  ${differences(JSON.parse(a.asks[at]), JSON.parse(b.asks[at] ?? 'null')).join('\n  ')}\n`,
     );
+  else if (a.asks.length !== b.asks.length) problems.push(`${a.asks.length} waits and ${b.asks.length}`);
   if (pictures && (!a.picture || !b.picture || !a.picture.equals(b.picture)))
     problems.push('the pictures differ');
   if (problems.length) failed++;
@@ -142,6 +153,23 @@ if (!taken.asks.some((ask) => ask.includes('Game loaded successfully')))
   throw new Error('The kept game was not loaded.');
 check('a game that was only kept', taken, await playWasm(script('continue'), 9, kept));
 
+// Files of a game that stopped while it changed the level: it asks which to take.
+{
+  const saves = path.join(a, 'ivan/Save');
+  for (const name of readdirSync(saves))
+    cpSync(path.join(saves, name), path.join(saves, `${name}.bkp`), { recursive: true });
+  const both = [];
+  for (const answer of ['y', 'n']) {
+    const played = path.join(work, 'backup.txt');
+    writeFileSync(played, `pick 1\npick 0\nkey '${answer}'\nkey 'i'\n`);
+    both.push(playNative(played, 9, a));
+    check(`a saved game with a backup, ${answer}`, both.at(-1), await playWasm(played, 9, a), false);
+  }
+  for (const { asks } of both)
+    if (JSON.parse(asks[2]).ask.kind !== 'alert' || !asks[3].includes('Game loaded successfully'))
+      throw new Error('The game with a backup was not asked about, or not loaded.');
+}
+
 // Keeping the game while it waits (EV_KEEP) must not change it. A key that
 // means nothing takes the place of `keep`, because an event takes time.
 for (const seed of [1, 2])
@@ -156,7 +184,11 @@ for (const seed of [1, 2])
 // Games played by chance, some of them through several deaths. "'g' to continue"
 // is left out: the game offers it if a new level lies in memory where the last
 // one was, and this player never takes it.
-const offered = (json) => json.replace(", 'g' to continue", '');
+const offered = (json) => {
+  const ask = JSON.parse(json.replace(", 'g' to continue", ''));
+  if (ask.scene) delete ask.scene.ways.on;
+  return JSON.stringify(ask);
+};
 let deaths = 0;
 for (const seed of [1, 2, 3, 4, 5, 9, 34, 36]) {
   const host = new RandomHost(seed, 1500);

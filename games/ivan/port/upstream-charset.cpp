@@ -72,6 +72,7 @@ void ra::write_status(Json& j)
     j.begin('{').field("name", who.GetBodyPartName(c).CStr());
     if(part)
       j.field("hp", part->GetHP()).field("maxHp", part->GetMaxHP()).flag("usable", part->IsUsable());
+    j.flag("vital", who.BodyPartIsVital(c));
     j.end('}');
   }
   j.end(']');

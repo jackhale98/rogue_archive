@@ -38,13 +38,17 @@ class Json
 // delay early.
 bool is_waiting();
 
+// What the window shows at this moment.
+Shows shows();
+
 // An event that is not a key: true if it put a key in the game's own buffer.
 void answer(const Event&);
 
-// port/upstream-felist.cpp and port/upstream-charset.cpp
+// port/upstream-felist.cpp, port/upstream-charset.cpp and port/scene.cpp
 void write_list(Json&, const felist&);
 bool pick_from_list(felist&, int);
 void write_status(Json&);
+void write_scene(Json&);
 
 }
 

@@ -11,9 +11,10 @@
 //   now()                   milliseconds since the start
 //   visible()               whether the page is shown
 //   setting(n)              0 seed, 1 and 2 the window's width and height (0: the game's own)
-//   frame(w, h, rects, pixels)
+//   frame(w, h, rects, pixels, shows)
 //                           parts of the picture that changed: x, y, w, h each,
-//                           and their RGBA pixels one after the other
+//                           and their RGBA pixels one after the other; shows:
+//                           struct Shows (host.hpp) as six numbers
 //   ask(json)               the game waits and asks this
 addToLibrary({
   ra_poll__sig: 'ip',
@@ -34,13 +35,14 @@ addToLibrary({
   ra_visible: () => (Module.raHost.visible() ? 1 : 0),
   ra_setting__sig: 'ii',
   ra_setting: (n) => Module.raHost.setting(n) | 0,
-  ra_frame__sig: 'viipipi',
-  ra_frame: (w, h, rects, count, pixels, bytes) =>
+  ra_frame__sig: 'viipipip',
+  ra_frame: (w, h, rects, count, pixels, bytes, shows) =>
     Module.raHost.frame(
       w,
       h,
       HEAP32.slice(rects >> 2, (rects >> 2) + count * 4),
       HEAPU8.slice(pixels, pixels + bytes),
+      Array.from(HEAP32.subarray(shows >> 2, (shows >> 2) + 6)),
     ),
   ra_ask__sig: 'vpi',
   ra_ask: (text, length) => {

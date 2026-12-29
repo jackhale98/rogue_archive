@@ -52,8 +52,16 @@ std::uint32_t host_seed();
 int host_window_width();
 int host_window_height();
 
+// What a picture of the window shows: whether a list, a text or a question lies
+// over the map, and where the map is, if there is one.
+struct Shows
+{
+  bool covered, map;
+  int camera_x, camera_y, player_x, player_y;
+};
+
 // The window as the game drew it: RGB 565, w * h pixels.
-void host_frame(const std::uint16_t* pixels, int w, int h);
+void host_frame(const std::uint16_t* pixels, int w, int h, const Shows&);
 
 // The game waits for the player: what it asks, the messages since the last
 // wait and the state of the character, as JSON (port/ask.cpp).
