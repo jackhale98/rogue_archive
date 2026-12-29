@@ -49,6 +49,8 @@ export const GAME_ID = 'ivan';
 const REPLY_MS = 15_000;
 /** How long the start waits for the shell to say how the game is shown. */
 const PRESENTATION_MS = 1000;
+/** An answered dialog stays this long for the next one, so that nothing flickers. */
+const LONG_MS = 250;
 /**
  * On a phone the game believes in a window of 64 by 64 squares: most levels
  * whole, so that the page follows and drags the map without the game's help.
@@ -148,6 +150,8 @@ class IvanAdapter implements GameAdapter {
   #selfOpen = false;
   /** What the game will be told as soon as it asks. */
   #next: Next[] = [];
+  /** The dialog that has its answer; the game has not gone on yet. */
+  #answered: string | null = null;
   /** The kept game that is being opened by itself. */
   #opens: string | null = null;
   #triedToOpen = false;
@@ -430,11 +434,23 @@ class IvanAdapter implements GameAdapter {
       if (answer.type === 'action') this.#command(answer.id.replace(/^command:/, ''));
       return;
     }
-    if (!ask || !sheet || sheet.id !== sheetId) return;
+    // The game may take a while over an answer (an earthquake): it wants only one.
+    if (!ask || !sheet || sheet.id !== sheetId || this.#answered === sheetId) return;
     const events = eventsFor(ask, answer);
-    if (events) return this.#send(events);
+    if (events) {
+      this.#answered = sheetId;
+      if (ask.view) setTimeout(() => this.#clearTheWay(sheetId), LONG_MS);
+      return this.#send(events);
+    }
     // Too short, or no number: the same question once more.
     this.#setSheet({ ...sheet, id: `${sheetId}'`, subtitle: sheet.input?.label ?? '' });
+  }
+
+  /** What the game does for longer happens on the map, not behind the question. */
+  #clearTheWay(sheetId: string): void {
+    if (this.debug.sheet?.id !== sheetId) return;
+    this.debug.context = 'busy';
+    this.#setSheet(null);
   }
 
   /** The character's page: all the game's panel shows (sheets.ts). */

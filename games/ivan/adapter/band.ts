@@ -24,7 +24,7 @@ const STYLE = `
 .ivan-band__muted { color: var(--text-muted, #97a29c); }
 .ivan-band__bad { color: var(--danger, #ff7a6b); }
 .ivan-band__facts { min-height: 1.35em; padding: 0 10px; }
-.ivan-band__facts span:not(:last-child)::after { content: ' ·'; color: var(--text-muted, #97a29c); }
+.ivan-band__facts span:not(:last-child)::after { content: '\\a0· '; color: var(--text-muted, #97a29c); }
 .ivan-band__said { min-height: calc(2.7em + 8px); }
 .ivan-band__said p { margin: 0; }
 .ivan-band__prompt { font-weight: 600; }
@@ -102,7 +102,7 @@ export function promptOf({ ask }: Ask): string | null {
 export class Band {
   readonly #root = document.createElement('div');
   readonly #state = document.createElement('button');
-  readonly #facts = part('div', 'facts line');
+  readonly #facts = part('div', 'facts');
   readonly #said = document.createElement('button');
   #heard: string[] = [];
   /** What was heard belongs to an earlier turn. */

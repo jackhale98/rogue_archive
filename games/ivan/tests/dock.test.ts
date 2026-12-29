@@ -39,7 +39,7 @@ describe('buttons in peace', () => {
   it('name what lies here', () => {
     expect(dock({ here: { down: true, items: 2 } })).toBe(`Down*, Pick up, ${REST}`);
     expect(dock({ here: { items: 1, shop: true } })).toBe(`Buy, Sell, ${REST}`);
-    expect(dock({ here: { altar: true } })).toBe(`Pray*, Offer, ${REST}`);
+    expect(dock({ here: { altar: true } })).toBe(`Pray, Offer, ${REST}`);
   });
   it('put first what cannot wait', () => {
     expect(dock({ hunger: -2, carried: { items: 1, eat: true }, here: { items: 1 } })).toBe(
@@ -47,7 +47,7 @@ describe('buttons in peace', () => {
     );
     // Starving without food: a god may help.
     expect(dock({ hunger: -3, gods: [SEGES] })).toBe(`Pray*, ${REST}`);
-    expect(dock({ load: 3 })).toBe(`Drop, ${REST}`);
+    expect(dock({ load: 3 })).toBe(`Drop*, ${REST}`);
     expect(dock({ burning: true, near: { water: true }, gods: [SEGES] })).toBe(`Dip*, Pray, ${REST}`);
     const lost = [{ name: 'left arm', vital: false }];
     expect(dock({ gods: [SEGES] }, { body: lost })).toBe(`Pray*, ${REST}`);
@@ -92,6 +92,7 @@ describe('buttons in a fight', () => {
     expect(dock(badly, { bad: true, running: true })).toBe(
       'Escape: Read*, Pray, Attack, Run, Bag, Look, More',
     );
+    expect(dock({ foes: [FAR] }, { running: true })).toBe('Run, Bag, Look, More');
   });
 });
 

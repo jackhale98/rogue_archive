@@ -141,29 +141,33 @@ function fighting(status: Status, scene: Scene): TouchAction[] {
   return [...attack, ...quench(scene), ...far, ...swap, ...kick, ...(near ? [] : drink), ...running];
 }
 
+const EAT: TouchAction = { command: 'eat', label: 'Eat' };
+const REST: TouchAction = { command: 'rest', label: 'Rest' };
+const DROP: TouchAction = { command: 'drop', label: 'Drop' };
+
+/** What cannot wait, though nobody is near. */
+function pressing(status: Status, scene: Scene): TouchAction[] {
+  const { carried, hunger, load, here: at } = scene;
+  const pray: TouchAction[] = mayPray(scene) ? [{ command: 'pray', label: 'Pray' }] : [];
+  return [
+    ...quench(scene),
+    ...(hunger <= -2 ? (carried.eat || at.edible ? [EAT] : pray) : []),
+    ...(load >= 3 ? [DROP] : []),
+    ...(status.bad || lostLimb(status) ? pray : []),
+    ...(status.bad ? [REST] : []),
+  ];
+}
+
 function quiet(status: Status, scene: Scene): TouchAction[] {
   const { near = {}, carried, hunger, load, here: at } = scene;
-  const pray: TouchAction = { command: 'pray', label: 'Pray' };
-  const rest: TouchAction = { command: 'rest', label: 'Rest' };
-  const eat: TouchAction = { command: 'eat', label: 'Eat' };
-  const food = carried.eat || at.edible;
   const strangers = near.people?.some(({ team }) => !team) ?? false;
-  const found: TouchAction[] = [];
-  // What cannot wait.
-  found.push(...quench(scene));
-  if (hunger <= -2) found.push(...(food ? [eat] : mayPray(scene) ? [pray] : []));
-  if (load >= 3) found.push({ command: 'drop', label: 'Drop' });
-  if (status.bad || lostLimb(status)) {
-    if (mayPray(scene)) found.push(pray);
-    if (status.bad) found.push(rest);
-  }
-  found.push(...here(scene));
+  const found: TouchAction[] = here(scene);
   if (strangers) found.push({ command: 'chat', label: 'Chat' });
   if (near.chest) found.push({ command: 'open', label: 'Open' });
   if (near.shut && !near.chest) found.push({ command: 'open', label: 'Open', alternates: ['kick'] });
-  if (hunger === -1 && food) found.push(eat);
-  if (status.hp < status.maxHp || scene.tired > 0) found.push(rest);
-  if (load === 2) found.push({ command: 'drop', label: 'Drop' });
+  if (hunger === -1 && (carried.eat || at.edible)) found.push(EAT);
+  if (status.hp < status.maxHp || scene.tired > 0) found.push(REST);
+  if (load === 2) found.push(DROP);
   return found;
 }
 
@@ -181,12 +185,16 @@ const GO = ({ ways: known, team }: Scene): TouchAction => ({
   ].slice(0, 6),
 });
 
-/** Offered in peace, but no better than walking on: who comes down stairs stands on stairs up. Nor is buying. */
-const CHOICES = new Set(['ascend', 'rest', 'drop', 'sit', 'chat']);
+/**
+ * Offered in peace, but no better than walking on: who comes down stairs stands
+ * on stairs up, and a god is not to be asked for nothing. Nor is buying.
+ */
+const CHOICES = new Set(['ascend', 'rest', 'drop', 'sit', 'chat', 'pray', 'offer', 'drink']);
 
 function onMap(status: Status, scene: Scene): TouchAction[] {
   const foes = scene.foes.length > 0;
-  const found = foes ? fighting(status, scene) : quiet(status, scene);
+  const now = foes ? fighting(status, scene) : pressing(status, scene);
+  const found = [...now, ...(foes ? [] : quiet(status, scene))];
   const seen = new Set<string>();
   const first = found.filter(({ command }) => !seen.has(command) && seen.add(command));
   const always = [...(foes ? [] : [EXPLORE, GO(scene)]), BAG(scene), LOOK, MORE];
@@ -194,7 +202,7 @@ function onMap(status: Status, scene: Scene): TouchAction[] {
   const [one, ...others] = chosen;
   if (!one) return always;
   // Without anything better to do nothing leads: exploring is a choice of its own.
-  const leads = foes || !(CHOICES.has(one.command) || scene.here.shop);
+  const leads = !one.active && (now.includes(one) || !(CHOICES.has(one.command) || scene.here.shop));
   return [leads ? lead(one) : one, ...others, ...always];
 }
 
