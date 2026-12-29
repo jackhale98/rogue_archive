@@ -1284,7 +1284,7 @@
       "knownLimitations": [
         "No sound and no music: nobody states where most of the files are from.",
         "Making a new level, saving and an earthquake can take a second or more.",
-        "Saved games can be exchanged with 64-bit desktop builds of 0.60, not with the original's Windows release, which is a 32-bit program.",
+        "Saved games have the format of a 64-bit desktop build of 0.60; exchanging them with the original's downloads has not been tried, and cannot work with its Windows release, which is a 32-bit program.",
         "On a phone, options that change nothing here (window size, scaling, 3D, sound) are left out of the list."
       ],
       "compatibility": [
