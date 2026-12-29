@@ -95,10 +95,23 @@ export async function cellCenter(
   page: Page,
   cell: { x: number; y: number },
 ): Promise<{ x: number; y: number }> {
-  const point = await page.evaluate(
-    ({ x, y }) => (window as unknown as DebugWindow).__rogueArchive!.adapter.debug.cellToClient(x, y),
-    cell,
-  );
+  const measure = () =>
+    page.evaluate(
+      ({ x, y }) => (window as unknown as DebugWindow).__rogueArchive!.adapter.debug.cellToClient(x, y),
+      cell,
+    );
+  // As a menu or a dock opens the screen is laid out again: a tap must wait until it stands still.
+  let point = await measure();
+  await expect
+    .poll(
+      async () => {
+        const before = point;
+        point = await measure();
+        return !!point && point.x === before?.x && point.y === before.y;
+      },
+      { intervals: [100] },
+    )
+    .toBe(true);
   if (!point) throw new Error('Renderer has no layout yet');
   return point;
 }
