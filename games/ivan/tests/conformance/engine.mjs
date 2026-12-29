@@ -172,8 +172,13 @@ const START = 1709294400000;
 
 /** Plays a script to its end, on the script's clock. Returns how it ended and what the game asked. */
 export async function play(files, lines, { home, log, ...options } = {}) {
+  return playHost(files, new ScriptHost(lines, options), { home, log });
+}
+
+/** The same for a host that finds its own lines (random.mjs). */
+export async function playHost(files, host, { home, log } = {}) {
   const asks = [];
-  const host = new ScriptHost(lines, { ...options, onAsk: (ask, json) => asks.push(json) });
+  host.onAsk = (_ask, json) => asks.push(json);
   // The game reads the clock for animations, names of files and the seed of
   // the names it proposes (host-script.cpp does the same).
   Object.defineProperty(performance, 'now', { value: () => host.clock, configurable: true });

@@ -91,8 +91,11 @@ ivan_fetch() {
 IVAN_PORT_SOURCES=(memory.cpp platform.cpp sound.cpp ask.cpp upstream-felist.cpp upstream-charset.cpp)
 
 # Upstream compiles as C++11 with CMake's release flags; the port's own files
-# with the compiler's default.
-IVAN_CXXFLAGS=(-O2 -DNDEBUG -w)
+# with the compiler's default. The game often reads a pointer to one class as a
+# pointer to another (character::Die: the squares where the corpse goes), which
+# the pinned compiler, unlike older ones, takes for two unrelated things unless
+# told: it read what was there before, and every death broke the memory.
+IVAN_CXXFLAGS=(-O2 -fno-strict-aliasing -DNDEBUG -w)
 
 # The game leaves its main loop with exceptions (quitting, going to another area)
 # and tries again when it could not make a level. Emscripten's exceptions go
@@ -139,7 +142,8 @@ IVAN_WRAP_LDFLAGS=("${IVAN_WRAPPED[@]/#/-Wl,--wrap=}")
 
 # _ivan_run <object> <source> <command...>: one compiler process, at most
 # RA_JOBS at a time. With RA_KEEP_OBJECTS set, an object newer than its source
-# and the port's headers is kept.
+# and the port's headers is kept: for work on the port. Not after a change to a
+# patch, because many of the game's files are included by others.
 _ivan_run() {
   local object="$1" source="$2"
   shift 2

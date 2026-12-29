@@ -13,11 +13,13 @@ import {
   readdirSync,
   rmSync,
   utimesSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { copyOut, loadFiles, play } from './engine.mjs';
+import { copyOut, loadFiles, play, playHost } from './engine.mjs';
+import { RandomHost } from './random.mjs';
 
 process.env.TZ = 'UTC';
 const native = process.argv[2];
@@ -80,7 +82,7 @@ async function playWasm(script, seed, from, edit = (lines) => lines) {
   return { home, asks, end: end.over ? 'over' : JSON.stringify(end), picture };
 }
 
-function check(what, a, b) {
+function check(what, a, b, pictures = true) {
   const problems = [];
   if (a.end !== 'over' || b.end !== 'over') problems.push(`ended with ${a.end} and ${b.end}`);
   const at = a.asks.findIndex((ask, i) => ask !== b.asks[i]);
@@ -88,7 +90,8 @@ function check(what, a, b) {
     problems.push(
       `differs at wait ${at < 0 ? b.asks.length : at + 1}:\n  ${a.asks[at]?.slice(0, 600)}\n  ${b.asks[at]?.slice(0, 600)}`,
     );
-  if (!a.picture || !b.picture || !a.picture.equals(b.picture)) problems.push('the pictures differ');
+  if (pictures && (!a.picture || !b.picture || !a.picture.equals(b.picture)))
+    problems.push('the pictures differ');
   if (problems.length) failed++;
   console.log(
     problems.length ? `FAILED ${what}: ${problems.join('; ')}` : `ok ${what} (${a.asks.length} waits)`,
@@ -98,13 +101,29 @@ function check(what, a, b) {
 const script = (name) => path.join(scripts, `${name}.txt`);
 const unknown = readdirSync(scripts).filter(
   (name) =>
-    !['village', 'explore', 'questions', 'farewell', 'continue'].includes(path.basename(name, '.txt')),
+    !['village', 'worldmap', 'explore', 'questions', 'farewell', 'continue'].includes(
+      path.basename(name, '.txt'),
+    ),
 );
 if (unknown.length) throw new Error(`Not played: ${unknown.join(', ')}`);
 
-for (const name of ['village', 'explore', 'questions', 'farewell'])
+for (const name of ['village', 'worldmap', 'explore', 'questions', 'farewell'])
   for (const seed of [1, 2, 3, 6, 8])
     check(`${name}, seed ${seed}`, playNative(script(name), seed), await playWasm(script(name), seed));
+
+// On the world map an item's page has only what the game allows there (patches/0002).
+{
+  const offered = playNative(script('worldmap'), 1)
+    .asks.map((json) => JSON.parse(json))
+    .filter(({ ask, status }) => ask.kind === 'list' && status?.place === 'Wilderness')
+    .flatMap(({ ask }) => ask.entries.filter(({ pick }) => pick !== undefined).map(({ text }) => text));
+  const wrong = offered.filter((text) => /throw|zap|read|offer|inscribe/.test(text));
+  const right = offered.some((text) => /drop/.test(text));
+  if (wrong.length || !right) failed++;
+  console.log(
+    `${wrong.length || !right ? 'FAILED' : 'ok'} items on the world map: ${[...new Set(offered)].join(', ')}`,
+  );
+}
 
 // The village script ends with a saved game.
 const a = playNative(script('village'), 4).home;
@@ -133,6 +152,28 @@ for (const seed of [1, 2])
       lines.map((line) => (line === 'keep' ? 'key 0' : line)),
     ),
   );
+
+// Games played by chance, some of them through several deaths. "'g' to continue"
+// is left out: the game offers it if a new level lies in memory where the last
+// one was, and this player never takes it.
+const offered = (json) => json.replace(", 'g' to continue", '');
+let deaths = 0;
+for (const seed of [1, 2, 3, 4, 5, 9, 34, 36]) {
+  const host = new RandomHost(seed, 1500);
+  // A trap in the engine ends the test here, with its name and place.
+  const { end, asks } = await playHost(files, host);
+  deaths += host.deaths;
+  const played = path.join(work, 'random.txt');
+  writeFileSync(played, `${host.played.join('\n')}\n`);
+  const other = playNative(played, seed);
+  check(
+    `by chance, seed ${seed}, ${host.deaths} deaths`,
+    { ...other, asks: other.asks.map(offered) },
+    { asks: asks.map(offered), end: end.over ? 'over' : JSON.stringify(end) },
+    false,
+  );
+}
+if (!deaths) throw new Error('Nobody died.');
 
 rmSync(work, { recursive: true, force: true });
 process.exit(failed ? 1 : 0);

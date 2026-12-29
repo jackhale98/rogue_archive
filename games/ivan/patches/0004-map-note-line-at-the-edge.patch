@@ -1,0 +1,16 @@
+--- a/Main/Source/game.cpp
++++ b/Main/Source/game.cpp
+@@ -1623,9 +1623,11 @@ void game::DrawMapNotesOverlay(bitmap* buffer)
+ 
+   // line
+   for(int i=0;i<vMapNotes.size();i++){ DBG7(i,vMapNotes.size(),DBGAV2(vMapNotes[i].scrPos),DBGAV2(vMapNotes[i].v2LineHook),ac[i%iTotCol],iNoteHighlight==i, iMapOverlayDrawCount);
+-    if(validateV2(vMapNotes[i].scrPos,buffer) && validateV2(vMapNotes[i].v2LineHook,buffer)){
++    if(validateV2(vMapNotes[i].scrPos,buffer,v2(1,1)) && validateV2(vMapNotes[i].v2LineHook,buffer,v2(1,1))){
+       bool bNH = iNoteHighlight==i;
+-      buffer->DrawLine(vMapNotes[i].scrPos, vMapNotes[i].v2LineHook, bNH ? WHITE : ac[i%iTotCol], bNH);
++      /* A wide line also draws one pixel around its ends */
++      bool bWide = bNH && validateV2(vMapNotes[i].scrPos-v2(1,1),buffer,v2(3,3)) && validateV2(vMapNotes[i].v2LineHook-v2(1,1),buffer,v2(3,3));
++      buffer->DrawLine(vMapNotes[i].scrPos, vMapNotes[i].v2LineHook, bNH ? WHITE : ac[i%iTotCol], bWide);
+     }
+   }
+ 
