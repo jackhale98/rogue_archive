@@ -80,6 +80,9 @@ importers:
       '@rogue-archive/game-hyperrogue':
         specifier: workspace:*
         version: link:../../games/hyperrogue
+      '@rogue-archive/game-infra-arcana':
+        specifier: workspace:*
+        version: link:../../games/infra-arcana
       '@rogue-archive/game-nethack':
         specifier: workspace:*
         version: link:../../games/nethack
@@ -159,6 +162,15 @@ importers:
       '@rogue-archive/game-api':
         specifier: workspace:*
         version: link:../../packages/game-api
+
+  games/infra-arcana:
+    dependencies:
+      '@rogue-archive/game-api':
+        specifier: workspace:*
+        version: link:../../packages/game-api
+      '@rogue-archive/term-view':
+        specifier: workspace:*
+        version: link:../../packages/term-view
 
   games/nethack:
     dependencies:

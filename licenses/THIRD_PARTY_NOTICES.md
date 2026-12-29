@@ -9,6 +9,7 @@
 | Sil-Q 1.5.0 (`sil-quirk/sil-q` @ `09a53ab8`) | GPL-2.0-only (upstream offers GPL-2.0 or the Angband licence; distributed here under GPL-2.0) | None shipped (text display; upstream's tiles, sounds and fonts are left out) | [games/sil-q/LICENSES.md](../games/sil-q/LICENSES.md) |
 | HyperRogue 13.1s (`zenorogue/hyperrogue` @ `5f3e6847`) | GPL-2.0-or-later (Zeno Rogue and contributors); zlib 1.3.2 (zlib licence) compiled in | Built-in font table rendered from DejaVu Sans Bold (DejaVu fonts licence); no music, sounds or font files shipped | [games/hyperrogue/LICENSES.md](../games/hyperrogue/LICENSES.md) |
 | Rogue 5.4.4 (`Davidslv/rogue` @ `cf9bd26d`) | BSD-3-Clause (Toy, Arnold, Wichman; state.c/mdport.c Nicholas J. Kisseberth; xcrypt.c David Burren) | Optional tiles: CC0 (crawl/tiles export of Dungeon Crawl Stone Soup's tiles, based on RLTiles; Kenney's 1-Bit Pack 1.1) | [games/rogue/LICENSES.md](../games/rogue/LICENSES.md) |
+| Infra Arcana 24.0.0 (`martin-tornqvist/ia` on GitLab @ `df8b0d64`) | AGPL-3.0-or-later (Martin Törnqvist); tinyxml2 (zlib) and mINI (MIT) compiled in | None shipped (text display; upstream's tiles, logo, fonts and sounds are left out) | [games/infra-arcana/LICENSES.md](../games/infra-arcana/LICENSES.md) |
 
 The complete corresponding source of each game build is this repository at the deployed commit, together with the upstream revision pinned in `games/<id>/upstream.env`. Each game's license texts are shipped next to its runtime (`runtime/<id>/<buildId>/licenses/`).
 

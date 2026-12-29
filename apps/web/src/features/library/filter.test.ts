@@ -18,6 +18,7 @@ describe('librarySections', () => {
       'drl',
       'dcss',
       'hyperrogue',
+      'infra-arcana',
       'nethack',
       'rogue',
       'sil-q',
@@ -32,7 +33,7 @@ describe('librarySections', () => {
   it('searches titles, authors and tags, ignoring case and accents', () => {
     expect(librarySections(catalog.games, { ...EMPTY_FILTERS, query: 'BROGUE' }).playable).toHaveLength(1);
     expect(
-      librarySections(catalog.games, { ...EMPTY_FILTERS, query: 'tornqvist' }).roadmap.map((g) => g.id),
+      librarySections(catalog.games, { ...EMPTY_FILTERS, query: 'tornqvist' }).playable.map((g) => g.id),
     ).toEqual(['infra-arcana']);
     const none = librarySections(catalog.games, { ...EMPTY_FILTERS, query: 'zzzz' });
     expect(none.playable.length + none.roadmap.length + none.watchlist.length).toBe(0);
@@ -50,6 +51,7 @@ describe('librarySections', () => {
       'drl',
       'dcss',
       'hyperrogue',
+      'infra-arcana',
       'nethack',
       'rogue',
       'sil-q',
@@ -69,6 +71,7 @@ describe('library order', () => {
       'drl',
       'dcss',
       'hyperrogue',
+      'infra-arcana',
       'nethack',
       'rogue',
       'sil-q',

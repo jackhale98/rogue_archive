@@ -1192,32 +1192,105 @@
     {
       "id": "infra-arcana",
       "title": "Infra Arcana",
-      "subtitle": "Lovecraftian horror",
+      "subtitle": "Version 24.0.0",
       "description": "Early 20th-century cosmic horror with dynamite, tommy guns and a mind that can crack, as you descend beneath the Church of Starry Wisdom toward a relic no one should touch.",
-      "status": "planned",
+      "status": "experimental",
       "priority": 11,
       "effort": "high",
-      "rationale": "Atmospheric roguelike; requires additional runtime and licensing investigation.",
+      "rationale": "A horror theme no other game here has, still released regularly, with its drawing kept apart from the game.",
+      "firstReleased": 2011,
       "authors": "Martin Törnqvist and contributors",
       "upstream": {
         "name": "Infra Arcana",
+        "website": "https://sites.google.com/site/infraarcana/",
         "repository": "https://gitlab.com/martin-tornqvist/ia"
       },
       "license": {
-        "code": "To be investigated",
-        "assets": "To be investigated"
+        "code": "AGPL-3.0-or-later (tinyxml2: zlib; mINI: MIT)",
+        "assets": "The game's data and text only, under the same licence. Its tiles, logo, fonts and sounds are not shipped: some have no licence stated and others do not allow it.",
+        "report": "games/infra-arcana/LICENSES.md"
       },
-      "interface": ["ascii", "tiles"],
+      "interface": ["ascii"],
       "input": {
         "keyboard": true,
-        "mouse": false,
-        "touch": false
+        "mouse": true,
+        "touch": true
       },
       "tags": ["Horror", "Turn-based"],
-      "glyph": "?",
-      "firstReleased": 2011,
+      "glyph": "@",
+      "version": "24.0.0",
+      "sourceRevision": "df8b0d640f39f04d93765a42890cffe072bf32f8",
+      "renderMode": "terminal-fit",
+      "saves": {
+        "local": true,
+        "export": true
+      },
+      "offline": true,
+      "adapter": "infra-arcana",
+      "runtimeManifest": "runtime/infra-arcana/runtime-manifest.json",
+      "cover": {
+        "src": "covers/infra-arcana.webp",
+        "alt": "Infra Arcana as text: the character, shown as @, at the end of a passage with a zombie (Z) and a rat (r) close by, and the explored rooms fading into the dark.",
+        "width": 1200,
+        "height": 675
+      },
       "about": [
-        "Martin Törnqvist has developed Infra Arcana since version 1.0 in June 2011. Beneath the hallowed grounds of the Church of Starry Wisdom lies the Shining Trapezohedron, “a window to all secrets of the universe”, and your goal is to dig it up. The theme comes mainly from H. P. Lovecraft, with some flavour from B horror films and the shooter Blood, and the game aims for what its site calls the virtues of the genre: “high replay value and challenging tactical gameplay.”"
+        "Martin Törnqvist has developed Infra Arcana since version 1.0 in June 2011. Beneath the hallowed grounds of the Church of Starry Wisdom lies the Shining Trapezohedron, “a window to all secrets of the universe”, and your goal is to dig it up. The theme comes mainly from H. P. Lovecraft, with some flavour from B horror films and the shooter Blood, and the game aims for what its site calls the virtues of the genre: “high replay value and challenging tactical gameplay.”",
+        "This port compiles the official Infra Arcana 24.0.0 source to WebAssembly without changing any game code; only the part that draws and reads input is written for the browser. The game is shown as text, one of the two displays it has on a desktop. It runs entirely in your browser: no server and no account."
+      ],
+      "controlsSummary": [
+        {
+          "keys": "Arrow keys · numpad · Shift/Ctrl with ← and →",
+          "action": "Move or attack; Shift goes up and Ctrl goes down for the diagonals. Shift with the numpad runs"
+        },
+        { "keys": "Click a map square", "action": "Beside you: step or attack. Farther away: look there" },
+        { "keys": ". · s · Tab", "action": "Wait a turn, wait five turns, attack what is in reach" },
+        { "keys": "f · r · t · z · w", "action": "Fire or aim, reload, throw, swap weapons, kick" },
+        { "keys": "i · g · a · d · x", "action": "Inventory, pick up, use, drop, cast a spell" },
+        { "keys": "e · b", "action": "Lantern on or off, medical bag" },
+        {
+          "keys": "v · m · c · p · o",
+          "action": "Look, map of the level, close a door, disarm, make a noise"
+        },
+        { "keys": "@ · M · = · Escape", "action": "Character, message history, options, game menu" },
+        { "keys": "?", "action": "Tome of Wisdom, the game's manual, with every key" },
+        {
+          "keys": "Phone",
+          "action": "Thumb pad, and buttons for what is around you: attack, fire, reload, pick up, heal, the lantern. Lists, questions and texts open as large dialogs. Tap beside you to step, farther away to look; pinch to zoom, drag to look around, long-press to read about a square; More lists every command"
+        },
+        {
+          "keys": "Menu → Save files for desktop",
+          "action": "Download the save, scores, options and the level in progress, to import here again"
+        }
+      ],
+      "knownLimitations": [
+        "Text display only: the game's tiles and logo have no licence that lets this site share them.",
+        "No sound, because several of the sound files may not be shared here.",
+        "The game's own save is made on the stairs and starts the next level, as on a desktop. The level you are on is kept too, wherever you leave it, in this browser. It can be exported, but only the same version of this port can take it up again."
+      ],
+      "compatibility": [
+        {
+          "environment": "Chromium desktop (automated, Playwright)",
+          "result": "pass",
+          "notes": "A character by keyboard, the inventory, looking, a click to walk, the save on the stairs, a page closed anywhere and continued, export and import, and a full disk verified by end-to-end tests."
+        },
+        {
+          "environment": "Chromium with touch emulation (automated)",
+          "result": "partial",
+          "notes": "Creation, the map, the inventory, throwing, spells, every menu page, death and a new game by taps alone, a page closed in the background, and landscape verified by end-to-end tests; not a substitute for a real device."
+        },
+        {
+          "environment": "Firefox desktop",
+          "result": "untested"
+        },
+        {
+          "environment": "Safari (macOS / iOS)",
+          "result": "untested"
+        },
+        {
+          "environment": "Chrome for Android",
+          "result": "untested"
+        }
       ]
     },
     {

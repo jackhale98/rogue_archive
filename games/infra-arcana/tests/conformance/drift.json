@@ -1,0 +1,242 @@
+{
+  "CMakeLists.txt": {
+    "sha256": "c91cf64924c5990f80e14a094cd0d71ccecdc22449231a6f02639eeaf04e5bca",
+    "review": "COMMON_SRC and SRC, which scripts/sources.sh compiles, and the release flags it repeats"
+  },
+  "include/io.hpp": {
+    "sha256": "5af8c6589755a3d65c91d501ad5fe465cffd1b6479376d3f348b7c4ae8e7ef0c",
+    "review": "what port/io.cpp stands in for: every function of namespace io, how text is cut, what a key press becomes and what a new window size does"
+  },
+  "src/io.cpp": {
+    "sha256": "93513f06d5cba05fafdfa0b88c216edc63b6a7d4397ce71b883f37350e224143",
+    "review": "what port/io.cpp stands in for: every function of namespace io, how text is cut, what a key press becomes and what a new window size does"
+  },
+  "src/io_draw_obj.cpp": {
+    "sha256": "7f405d6aacb5ebb419b14449eea2013e1bfea2455db4b4c8e1f5b38eba43cff9",
+    "review": "what port/io.cpp stands in for: every function of namespace io, how text is cut, what a key press becomes and what a new window size does"
+  },
+  "src/io_primitives.cpp": {
+    "sha256": "580ee2533c78bd1b076d6f8c3b9dde331cc15dd86fe07ddc5cb8960cccc6b474",
+    "review": "what port/io.cpp stands in for: every function of namespace io, how text is cut, what a key press becomes and what a new window size does"
+  },
+  "src/io_text.cpp": {
+    "sha256": "86f247138685444418974fb54310cf7b42f226901efa0a636b25e897da2b7d80",
+    "review": "what port/io.cpp stands in for: every function of namespace io, how text is cut, what a key press becomes and what a new window size does"
+  },
+  "src/io_input.cpp": {
+    "sha256": "73a5cc478560fc7fd75a86fc4d1fe8d76ed05e03eb87556f9940a7e9316165ca",
+    "review": "what port/io.cpp stands in for: every function of namespace io, how text is cut, what a key press becomes and what a new window size does"
+  },
+  "src/io_window.cpp": {
+    "sha256": "d4d41266a2f487b8d8dfb070dd405f94c3bc212f0f4c895c1030196ab319eb5e",
+    "review": "what port/io.cpp stands in for: every function of namespace io, how text is cut, what a key press becomes and what a new window size does"
+  },
+  "include/audio.hpp": {
+    "sha256": "5523fbfcf112b22e11aa709ec1650eb0c48c06ade15202aaf52df0d3b8f933d3",
+    "review": "what port/audio.cpp stands in for"
+  },
+  "src/audio.cpp": {
+    "sha256": "4ea605cbd2989a8b98caf355064e8d51fe604d848fbab973eac2690799ef7948",
+    "review": "what port/audio.cpp stands in for"
+  },
+  "include/game_commands.hpp": {
+    "sha256": "1d3cc3e44602475e0c5d1feb5499abc281be5b7f7936654a1ad0ac9ae812bfe1",
+    "review": "the commands and keys in adapter/input.ts (key-coverage.ts), the to_cmd wrapper in port/ask.cpp, and what each command asks next"
+  },
+  "src/game_commands.cpp": {
+    "sha256": "4b496b09844b59e70211699e70e83377c995e69ccdca87d22cddbcca896a1c34",
+    "review": "the commands and keys in adapter/input.ts (key-coverage.ts), the to_cmd wrapper in port/ask.cpp, and what each command asks next"
+  },
+  "include/query.hpp": {
+    "sha256": "0e313ea63318c1904d486cd13ab177af030ce9b7a5d6964d621c9f44300ed0d8",
+    "review": "the questions on the map that port/ask.cpp wraps, and the keys that answer them"
+  },
+  "src/query.cpp": {
+    "sha256": "919ac50d8c7844f6fc99b68b9ee1fa417453424b61e4ced30817ea2e7193ac60",
+    "review": "the questions on the map that port/ask.cpp wraps, and the keys that answer them"
+  },
+  "include/state.hpp": {
+    "sha256": "889afaca6e3dcdb9fa76e71a3998023054ce044a7498c43d53688ffc7314850b",
+    "review": "StateId: the screens port/ask.cpp describes"
+  },
+  "include/browser.hpp": {
+    "sha256": "a3a1407c15c29f15e1748f79b7c1879f4d11584e0c30a64fbafb952f8c1b25e7",
+    "review": "lists: which keys pick an entry, and MenuBrowser::set_y, which EventType::pick uses"
+  },
+  "src/browser.cpp": {
+    "sha256": "60c974d4e533898d84a213b6c47116acac7ac21b2f62270a5e40744d3fef9bc7",
+    "review": "lists: which keys pick an entry, and MenuBrowser::set_y, which EventType::pick uses"
+  },
+  "include/popup.hpp": {
+    "sha256": "8ff3e170136db4ebad83c616e797dd21c5267511e44afccdac17d67c9d7f4c87",
+    "review": "put_popup in port/ask.cpp; the keys that close a message, pick a choice and type a number"
+  },
+  "src/popup.cpp": {
+    "sha256": "13149e8744296c7e74f9703e6a465bc4f3c5c43efcae218743409cbc2b0908e5",
+    "review": "put_popup in port/ask.cpp; the keys that close a message, pick a choice and type a number"
+  },
+  "include/main_menu.hpp": {
+    "sha256": "588e8c3d8080a15dbf91759063c68f10628a31166bdda31e95c7a33ccc267f7a",
+    "review": "put_main_menu, port/upstream-main-menu.cpp, and the keys in mainMenu of adapter/ask.ts"
+  },
+  "src/main_menu.cpp": {
+    "sha256": "954286e000129ad1cc4fb09daf58e0bab2541901b7b00b3e23a94ebcdd305402",
+    "review": "put_main_menu, port/upstream-main-menu.cpp, and the keys in mainMenu of adapter/ask.ts"
+  },
+  "include/create_character.hpp": {
+    "sha256": "d053728e30fc47a06e362ab908915c058d911c8c3bf5d1cefe1ef689d945442e",
+    "review": "put_backgrounds, put_domains, put_traits, put_removable_traits and put_name in port/ask.cpp"
+  },
+  "src/create_character.cpp": {
+    "sha256": "49994a7dde813479eb37eff0c52fac372c9d10a2795c01d17fd6ee64fdc553c8",
+    "review": "put_backgrounds, put_domains, put_traits, put_removable_traits and put_name in port/ask.cpp"
+  },
+  "include/inventory_handling.hpp": {
+    "sha256": "73149d0dda647551bbb749a7876ad179b6a07d3a545de075fc4c7bf020c6d2b9",
+    "review": "put_inventory in port/ask.cpp, and what Return does to each entry (itemPage in adapter/ask.ts)"
+  },
+  "src/inventory_handling.cpp": {
+    "sha256": "d97114ba1ae8f28a91548595d43ff26c7ade3563becc299009fa8e82a15dc5d9",
+    "review": "put_inventory in port/ask.cpp, and what Return does to each entry (itemPage in adapter/ask.ts)"
+  },
+  "include/marker.hpp": {
+    "sha256": "fa6e095cd688db9aec1c837e10c92406afd9fafee4d624c5d21588944d2ae8a3",
+    "review": "put_marker and EventType::mark in port/ask.cpp; the keys of the look and aim screens (markerControls in adapter/input.ts)"
+  },
+  "src/marker.cpp": {
+    "sha256": "bb39137e1b3b5b4fefa4eb2a66db0be537d1dc369b1ad41731ed366123c5ae86",
+    "review": "put_marker and EventType::mark in port/ask.cpp; the keys of the look and aim screens (markerControls in adapter/input.ts)"
+  },
+  "include/player_spells.hpp": {
+    "sha256": "68588014b6e0fc68551e371fbde50b228e74b83e8c915d39824a53af452854ab",
+    "review": "put_spells and port/upstream-player-spells.cpp"
+  },
+  "src/player_spells.cpp": {
+    "sha256": "2a45758db6ede10b46abc8e473dfc791d6bdd2474cf14fe25e7ec63ad8026b80",
+    "review": "put_spells and port/upstream-player-spells.cpp"
+  },
+  "include/manual.hpp": {
+    "sha256": "17e64647deed3e3b8ca688c215f42fa817f7effadff824e3cedf798cf342fa53",
+    "review": "put_manual in port/ask.cpp, which splits the manual into the same pages"
+  },
+  "src/manual.cpp": {
+    "sha256": "3d1094d377bcad4e4971f9a631e2cb04d5b7532eb27119aa7e93007b78064825",
+    "review": "put_manual in port/ask.cpp, which splits the manual into the same pages"
+  },
+  "include/character_descr.hpp": {
+    "sha256": "3fdc9136a420adf3154617c882d6f25a4c2543fb53cbf7d6cfcbadc35f0243ab",
+    "review": "the pages port/ask.cpp reads out"
+  },
+  "include/game_over_summary.hpp": {
+    "sha256": "21c78ee0f8def231eb6c65d45ecad1f750e4b0c9570082a0fea7b537ac43eb1b",
+    "review": "the pages port/ask.cpp reads out"
+  },
+  "include/highscore.hpp": {
+    "sha256": "473a3f9acd797a015c4e008ec8182852fd3482952ca1a3bbef6a52d71b8388aa",
+    "review": "the pages port/ask.cpp reads out"
+  },
+  "include/view_actor_descr.hpp": {
+    "sha256": "f0c8869b73efa199c55eb7323932a82c2964aa92343cfa8f9ed41f692c4dad54",
+    "review": "the pages port/ask.cpp reads out"
+  },
+  "src/view_actor_descr.cpp": {
+    "sha256": "983cf488f66c0a06e4ad1bb96bc573eb1e162939b708a88ff98a99450a3a3761",
+    "review": "the pages port/ask.cpp reads out"
+  },
+  "include/config.hpp": {
+    "sha256": "1079e731ec1afd2723e122382ca27cd47d2eb47444481e83872faa71a658d50e",
+    "review": "port/upstream-config.cpp; the options left out by NO_OPTIONS in adapter/ask.ts; the font file name that gives the size of a character"
+  },
+  "include/config_options.hpp": {
+    "sha256": "60df088996844f77a3f056a2ca2125f20902f0eba258f26bb1d4b70cdbab2d4a",
+    "review": "port/upstream-config.cpp; the options left out by NO_OPTIONS in adapter/ask.ts; the font file name that gives the size of a character"
+  },
+  "src/config.cpp": {
+    "sha256": "71856d67357fba9b76fd2cf4c28806f5b38f080bf15951a0f2e2995adcc4f5c5",
+    "review": "port/upstream-config.cpp; the options left out by NO_OPTIONS in adapter/ask.ts; the font file name that gives the size of a character"
+  },
+  "include/panel.hpp": {
+    "sha256": "c049ce5e2a2bab6cf1b143cb5859c5b431b1ad304238e3ef53fccdf18bf2d67d",
+    "review": "the panels port/io.cpp and port/ask.cpp name, and the smallest screen they need (g_min_cols, g_min_rows)"
+  },
+  "src/panel.cpp": {
+    "sha256": "f75d54f4ab5612e5411a21967d864f596b54e7d5c023ca022bd1adae70ecffcb",
+    "review": "the panels port/io.cpp and port/ask.cpp name, and the smallest screen they need (g_min_cols, g_min_rows)"
+  },
+  "include/viewport.hpp": {
+    "sha256": "05ee3d8daa7e71c2c7e1fb473e56df1e428d2894699d9e1cf074794b83138292",
+    "review": "the view that is larger than any map (port/io.cpp), and the camera of the adapter, which follows viewport::show"
+  },
+  "src/viewport.cpp": {
+    "sha256": "37f140aac48cec3d26c3003687c60ef7cb14486181370b9b93ad1a6ef6a7af5a",
+    "review": "the view that is larger than any map (port/io.cpp), and the camera of the adapter, which follows viewport::show"
+  },
+  "include/coords.hpp": {
+    "sha256": "e2a42096568b945f1d5f0d96d89864a3238178c3400dd10d29e14dd1c9fa6691",
+    "review": "the view that is larger than any map (port/io.cpp), and the camera of the adapter, which follows viewport::show"
+  },
+  "src/coords.cpp": {
+    "sha256": "bb979bfcfa7d283f88daffcafd9ef5bd13c9eedfccb2dd9fad004b1fcac28b6f",
+    "review": "the view that is larger than any map (port/io.cpp), and the camera of the adapter, which follows viewport::show"
+  },
+  "src/draw_map.cpp": {
+    "sha256": "37ba41f1f1a811441c8dda2824f475d8677e23f741046ab9c1c11c40d563a6ec",
+    "review": "the view that is larger than any map (port/io.cpp), and the camera of the adapter, which follows viewport::show"
+  },
+  "include/msg_log.hpp": {
+    "sha256": "51e61aa851e92a518fa12d3a7c43bc9695353a34da0169c3ff6c5c016d2ab005",
+    "review": "put_log and put_history in port/ask.cpp, and the limit of 200 messages in adapter/history.ts"
+  },
+  "src/msg_log.cpp": {
+    "sha256": "3e7f331c79b28e7974e36b939a1bf71a7bda5de3f6285991b370755d37b7c5e7",
+    "review": "put_log and put_history in port/ask.cpp, and the limit of 200 messages in adapter/history.ts"
+  },
+  "src/graphics_cycle.cpp": {
+    "sha256": "5312cb421fbd0c709c0dd501de3e88d323a83597a159abb1c5bd8ad92d3b8438",
+    "review": "the animations io::read_input steps, with random numbers of their own"
+  },
+  "src/flash.cpp": {
+    "sha256": "100e036af34d7cad2b69d0ec9a32d05bddf8517429787f9e3000d59ff5ff3bf5",
+    "review": "the animations io::read_input steps, with random numbers of their own"
+  },
+  "src/main.cpp": {
+    "sha256": "f5ee9d8f132b8a6f0677b914558496131245f3b32463a8227393a7923bfc8f9d",
+    "review": "the start: ia_main, the seed, and what is read before the main menu"
+  },
+  "src/init.cpp": {
+    "sha256": "844e3be3d3d9e71efc9ea1996bfa6b7ec401fedd883557cb65ef8e26cff1cba1",
+    "review": "the start: ia_main, the seed, and what is read before the main menu"
+  },
+  "src/saving.cpp": {
+    "sha256": "27128dd186c399451c44c07951eb304bd71147a8d9c3675d70be190a378f32c4",
+    "review": "the save, the files in user/ and their names (USER_FILE in adapter/worker.ts)"
+  },
+  "src/paths.cpp": {
+    "sha256": "f93c51c39c68accd5d29589fb2250c6bd97991b5a0c15bf90627fbf36b1d5608",
+    "review": "the save, the files in user/ and their names (USER_FILE in adapter/worker.ts)"
+  },
+  "src/pickup.cpp": {
+    "sha256": "ef216d6ac09df88d8832f152f9fb8238181d77349f6553dc40b53662c9cfeb0e",
+    "review": "the third answer of the question about a weapon on the ground (specialLabel in adapter/input.ts)"
+  },
+  "installed_files/LICENSE.txt": {
+    "sha256": "479fe2317fbe4504af7b5dbc88fe485981eab5cebb1da995ec671f2ad07fa7ae",
+    "review": "LICENSES.md"
+  },
+  "installed_files/LICENSE-FONTS.txt": {
+    "sha256": "79cca1772ed57d83953f321afd325d88770cef5b334fbf285c3545d05b4da466",
+    "review": "LICENSES.md"
+  },
+  "installed_files/LICENSE-AUDIO.txt": {
+    "sha256": "7fa06bc612f0258866de74b6ce1d38b242d5d9c695667c6c99f38d2346459583",
+    "review": "LICENSES.md"
+  },
+  "installed_files/credits.txt": {
+    "sha256": "a94b909b7c36505464d535f4706e8987a3a200bb61e173ea93750f81d9f6f044",
+    "review": "LICENSES.md"
+  },
+  "installed_files/manual.txt": {
+    "sha256": "95a1c9b7f5c7c17ba0338987d21bd4a4078be25e58877bd279c0731b7fcc7e51",
+    "review": "the manual's layout, which paragraphs in adapter/ask.ts puts together"
+  }
+}

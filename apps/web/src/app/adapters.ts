@@ -15,6 +15,7 @@ const ADAPTERS: Record<string, () => Promise<GameModule>> = {
   angband: () => import('@rogue-archive/game-angband').then((m) => m.default),
   drl: () => import('@rogue-archive/game-drl').then((m) => m.default),
   'cataclysm-dda': () => import('@rogue-archive/game-cataclysm-dda').then((m) => m.default),
+  'infra-arcana': () => import('@rogue-archive/game-infra-arcana').then((m) => m.default),
 };
 
 /** The adapter's script could not be loaded: offline, or the site was updated since this page opened. */

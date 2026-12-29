@@ -244,6 +244,22 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 - [x] `experimental`: the definition of done met, with a cover captured from the Tiles display
 - [ ] `playable` once Tiles has been played on a physical phone and death and the mortem have an e2e test by touch
 
+## Phase 6h — Infra Arcana 24.0.0 🟡 experimental
+
+- [x] Feasibility report: docs/games/infra-arcana-feasibility.md
+- [x] License/provenance report (AGPL-3.0-or-later code and data; tinyxml2 zlib, mINI MIT; no tiles, logo, fonts or sounds shipped)
+- [x] Pinned, reproducible build of the unpatched source with the port's own display layer (`pnpm build:infra-arcana`), in a worker with Asyncify
+- [x] Everything the page shows comes from the game's own screens as data: dialogs, the dock, the status band, the message log
+- [x] Upstream's save on the stairs, and the level in progress kept after each turn (the suspended engine, 2.0–2.2 MB in IndexedDB), used once and deleted when the game is over; export/import of both
+- [x] Phone layout: the map around the character, a status band, dialogs for every menu, list, question and text, a direction pad wherever a direction is asked, landscape
+- [x] Engine conformance (`pnpm test:engine:infra-arcana`): key coverage, upstream drift, upstream's own 168 test cases in WebAssembly, native vs WebAssembly (random keys, two bot games of 6000 turns, a save on the stairs loaded by the other build), a level in progress resumed at five moments
+- [x] e2e: desktop (a character by keyboard, stairs, Resurrect, a page that vanishes, a level carried to another browser, full storage) and phone (character creation to death and a new game by taps, every page, spells, a hidden page, menus as the game draws them)
+- [x] CI build, deploy, weekly canary (latest release and `main`)
+- [ ] Tiles as a Display setting, if the artist allows sharing the set
+- [ ] Sounds whose licences allow it
+- [ ] Played on physical phones (iOS Safari, Android Chrome), Firefox and desktop Safari
+- [ ] `playable` once it has been played on a physical phone
+
 ## Phase 5 — First public release
 
 - [ ] Pages deployment verified at the real URL
@@ -252,5 +268,5 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 
 ## Phase 6 — Catalog expansion (after DCSS)
 
-~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.1~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.13b~~ (experimental, Phase 6g) → ~~Cataclysm: DDA 0.I-1~~ (experimental, Phase 6f) → Shattered Pixel Dungeon → IVAN → Infra Arcana.
+~~Sil-Q~~ (Phase 6a) → ~~Rogue 5.4.4~~ (Phase 6b) → ~~HyperRogue~~ (Phase 6c) → ~~NetHack 5.0.1~~ (experimental, Phase 6d) → ~~Angband 4.2.6~~ (experimental, Phase 6e) → ~~DRL 0.10.13b~~ (experimental, Phase 6g) → ~~Cataclysm: DDA 0.I-1~~ (experimental, Phase 6f) → ~~Infra Arcana 24.0.0~~ (experimental, Phase 6h) → Shattered Pixel Dungeon → IVAN.
 Watchlist: ToME (asset licensing), GearHead (noncommercial assets).

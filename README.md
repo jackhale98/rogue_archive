@@ -15,7 +15,8 @@
 | [Angband](games/angband/PORTING.md) 4.2.6 | **Experimental** | Angband's own 80×24 interface, the map in text or Adam Bolt's tiles (Angband's graphics mode); keyboard, mouse (click to travel) and touch with a phone layout (map around the player, item prompts, stores and menus as buttons); local saves with export/import; offline. |
 | [DRL](games/drl/PORTING.md) 0.10.13b | **Experimental** | Built from DRL's FreePascal source; its console (text) mode or its own graphical mode with its CC BY-SA sprites (Tiles); keyboard, mouse (Tiles) and touch with a phone layout; local saves with export/import; offline. |
 | [Cataclysm: Dark Days Ahead](games/cataclysm-dda/PORTING.md) 0.I-1 | **Experimental** | Upstream's own web build, tiles or text; keyboard, mouse and touch with a phone layout (menus and item lists as sheets); local saves with export/import; offline. Large: needs a recent browser (Chrome or Edge 137, Safari 27, Firefox 153) and about 1 GB of memory. |
-| Shattered Pixel Dungeon, IVAN, Infra Arcana | Planned | In this order; see [ROADMAP.md](ROADMAP.md). |
+| [Infra Arcana](games/infra-arcana/PORTING.md) 24.0.0 | **Experimental** | Upstream's C++ source without patches, in its text display and without sound (no licence is stated for its tiles, and the sounds have mixed ones); keyboard, mouse and touch with a phone layout (menus, items and questions as sheets); the level in progress is kept as well as upstream's own save; export/import; offline. |
+| Shattered Pixel Dungeon, IVAN | Planned | In this order; see [ROADMAP.md](ROADMAP.md). |
 
 ## How it works
 
@@ -41,6 +42,7 @@ pnpm build:hyperrogue    # build the HyperRogue WebAssembly runtime (≈3 min th
 pnpm build:nethack       # build the NetHack WebAssembly runtime (≈1.5 min)
 pnpm build:angband       # build the Angband WebAssembly runtime (<1 min)
 pnpm build:drl           # build the DRL WebAssembly runtime (needs fpc, clang; builds FreePascal first)
+pnpm build:infra-arcana  # build the Infra Arcana WebAssembly runtime (≈2.5 min)
 pnpm build:cataclysm-dda # build the Cataclysm: DDA WebAssembly runtime (≈45 min the first time, about 6 GB of memory)
 pnpm stage:runtimes      # make built runtimes available to the web app
 pnpm dev                 # http://localhost:5173
