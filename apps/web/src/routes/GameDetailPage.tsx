@@ -52,8 +52,10 @@ function OfflineControl({ game, runtime }: { game: CatalogGame; runtime: LoadedR
         <>
           <p>
             {status.kind === 'outdated'
-              ? `The copy on this device is from before the last update. Download the new version (${size}) to play it without a connection.`
-              : `${status.kind === 'partial' ? 'Partly downloaded. ' : ''}Download ${size} to play without a connection.`}{' '}
+              ? 'The copy on this device is from before the last update. Download what has changed to play the new version without a connection.'
+              : status.kind === 'partial'
+                ? `What you have played is on this device. Download the rest (${formatBytes(status.missing)}) to play all of it without a connection.`
+                : `Download ${size} to play without a connection.`}{' '}
             Saved games are unaffected.
           </p>
           <button

@@ -4,7 +4,8 @@
  * - Navigations: network first, falling back to the cached app shell.
  * - Hashed build assets and immutable game runtime files: cache first.
  * - Runtime manifests: network first, so new game builds are picked up. A
- *   build kept for offline play is replaced only once the new one is complete.
+ *   build kept for offline play is replaced only once the new one is complete,
+ *   and what the two have in common is copied, not downloaded again.
  * - Everything else under our scope: stale-while-revalidate.
  *
  * - On install, the whole app shell is precached (PRECACHE, written into this
@@ -29,9 +30,16 @@ const MATCH = { ignoreVary: true };
 
 const SHELL_FILES = [SHELL_URL, ...PRECACHE.map((path) => SHELL_URL + path)];
 
-function addToShell(cache, urls) {
-  // 'reload': fetch from the network, not the browser's HTTP cache.
-  return cache.addAll(urls.map((url) => new Request(url, { cache: 'reload' })));
+async function addToShell(cache, urls) {
+  // Assets are named by their contents: the last version's copy will do.
+  const missing = [];
+  for (const url of urls) {
+    const kept = url.startsWith(`${SHELL_URL}assets/`) ? await caches.match(url, MATCH) : undefined;
+    if (kept) await cache.put(url, kept);
+    else missing.push(url);
+  }
+  // 'no-cache': asks the server, which answers "unchanged" for what the browser still has.
+  await cache.addAll(missing.map((url) => new Request(url, { cache: 'no-cache' })));
 }
 
 self.addEventListener('install', (event) => {
@@ -74,7 +82,7 @@ function relativePath(url) {
 
 // runtime/<game>/<16-hex build id>/<file>
 const IMMUTABLE_RUNTIME = /^runtime\/([a-z0-9-]+)\/[0-9a-f]{16}\//;
-const RUNTIME_MANIFEST = /^runtime\/[a-z0-9-]+\/runtime-manifest\.json$/;
+const RUNTIME_MANIFEST = /^runtime\/([a-z0-9-]+)\/runtime-manifest\.json$/;
 
 /**
  * Keeps a copy without holding up the page: it gets the first bytes at once,
@@ -87,16 +95,13 @@ function keep(event, cache, request, response) {
   return kept;
 }
 
-async function cacheFirst(event, cacheName, onKept) {
+async function cacheFirst(event, cacheName) {
   const { request } = event;
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request, MATCH);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok) {
-    const kept = keep(event, cache, request, response);
-    if (onKept) event.waitUntil(kept.then(onKept).catch(() => undefined));
-  }
+  if (response.ok) keep(event, cache, request, response);
   return response;
 }
 
@@ -164,11 +169,38 @@ async function useBuild(cache, url, manifest) {
       await cache.delete(request);
 }
 
+/** Copies the files a new build has in common with those already here (also in `runtime-cache.ts`). */
+async function carryOver(cache, url, builds, manifest) {
+  const urls = await cachedUrls(cache);
+  const here = new Map();
+  for (const build of builds)
+    for (const file of build.files) {
+      const from = new URL(file.path, new URL(build.baseUrl, url)).href;
+      if (urls.has(from)) here.set(file.sha256, from);
+    }
+  for (const file of manifest.files) {
+    const to = new URL(file.path, new URL(manifest.baseUrl, url)).href;
+    const from = here.get(file.sha256);
+    if (!from || urls.has(to)) continue;
+    const response = await cache.match(from, MATCH);
+    if (response) await cache.put(to, response);
+  }
+}
+
+/** By game: the copying a new build's manifest started, which its files wait for. */
+const carrying = new Map();
+
 /** A manifest from the network: used at once, unless a complete older build would be lost to it. */
 async function onManifest(url, response) {
   const manifest = await response.json();
   const cache = await caches.open(RUNTIME_CACHE);
-  const kept = await cache.match(url, MATCH).then((known) => known?.json());
+  const read = (from) => cache.match(from, MATCH).then((known) => known?.json());
+  const kept = await read(url);
+  const builds = [kept, await read(pendingUrl(url))].filter(
+    (build) => build && build.buildId !== manifest.buildId,
+  );
+  // Without room for two copies, what is missing is downloaded.
+  if (builds.length > 0) await carryOver(cache, url, builds, manifest).catch(() => undefined);
   if (kept && kept.buildId !== manifest.buildId) {
     const urls = await cachedUrls(cache);
     if (complete(kept, url, urls) && !complete(manifest, url, urls)) {
@@ -189,12 +221,33 @@ async function onRuntimeFile(gameId) {
   if (complete(manifest, url, await cachedUrls(cache))) await useBuild(cache, url, manifest);
 }
 
-async function runtimeManifest(event) {
+/** A file of a game: from the device if it is there. The pages are told when it is not. */
+async function runtimeFile(event, gameId) {
+  const { request } = event;
+  await carrying.get(gameId);
+  const cache = await caches.open(RUNTIME_CACHE);
+  const cached = await cache.match(request, MATCH);
+  if (cached) return cached;
+  for (const client of await self.clients.matchAll({ type: 'window' }))
+    client.postMessage({ type: 'downloading', gameId });
+  const response = await fetch(request);
+  if (response.ok) {
+    const kept = keep(event, cache, request, response);
+    event.waitUntil(kept.then(() => onRuntimeFile(gameId)).catch(() => undefined));
+  }
+  return response;
+}
+
+async function runtimeManifest(event, gameId) {
   const { request } = event;
   try {
     const response = await fetch(request);
     // A malformed manifest is handled by the page.
-    if (response.ok) event.waitUntil(onManifest(request.url, response.clone()).catch(() => undefined));
+    if (response.ok) {
+      const done = onManifest(request.url, response.clone()).catch(() => undefined);
+      carrying.set(gameId, done);
+      event.waitUntil(done);
+    }
     return response;
   } catch (error) {
     const cache = await caches.open(RUNTIME_CACHE);
@@ -214,19 +267,20 @@ self.addEventListener('fetch', (event) => {
   // Runtime files first: a game's runtime can include pages loaded in a frame
   // (e.g. an upstream web client), and those navigations are runtime files,
   // not app routes.
-  const runtimeFile = IMMUTABLE_RUNTIME.exec(path);
-  if (runtimeFile) {
+  const file = IMMUTABLE_RUNTIME.exec(path);
+  if (file) {
     // The page keeps these itself (a download for offline play).
     if (request.cache === 'no-store') return;
-    event.respondWith(cacheFirst(event, RUNTIME_CACHE, () => onRuntimeFile(runtimeFile[1])));
+    event.respondWith(runtimeFile(event, file[1]));
     return;
   }
   if (request.mode === 'navigate') {
     event.respondWith(appShell(event));
     return;
   }
-  if (RUNTIME_MANIFEST.test(path)) {
-    event.respondWith(runtimeManifest(event));
+  const manifest = RUNTIME_MANIFEST.exec(path);
+  if (manifest) {
+    event.respondWith(runtimeManifest(event, manifest[1]));
     return;
   }
   if (path.startsWith('assets/')) {

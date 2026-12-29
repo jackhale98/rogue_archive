@@ -92,6 +92,92 @@ test('an offline copy survives an update of the game until the new one is comple
   expect(files.some((file) => file.endsWith('/rogue.wasm'))).toBe(true);
 });
 
+test('a new version of a game downloads only what has changed', async ({ page }) => {
+  await page.goto('./');
+  await waitForServiceWorker(page);
+  await page.reload();
+  await page.getByRole('button', { name: 'Download Rogue for offline play' }).click();
+  await expect(page.getByRole('img', { name: /Rogue is available offline/ })).toBeVisible({
+    timeout: 60_000,
+  });
+  // As before an update that changed one file: the other files are the same, in the old build's place.
+  await page.evaluate(async () => {
+    const manifestUrl = new URL('runtime/rogue/runtime-manifest.json', location.origin + location.pathname);
+    const cache = await caches.open('ra-runtime-v1');
+    const manifest = await (await cache.match(manifestUrl))!.json();
+    const old = '1111111111111111';
+    for (const file of manifest.files) {
+      const now = new URL(manifest.baseUrl + file.path, manifestUrl);
+      const bytes = await (await cache.match(now, { ignoreVary: true }))!.arrayBuffer();
+      if (file.path === 'rogue.wasm') file.sha256 = '0'.repeat(64);
+      await cache.put(
+        new URL(`${old}/${file.path}`, manifestUrl),
+        new Response(bytes, { headers: { 'x-from': 'the old build' } }),
+      );
+      await cache.delete(now, { ignoreVary: true });
+    }
+    await cache.put(
+      manifestUrl,
+      new Response(JSON.stringify({ ...manifest, buildId: old, baseUrl: `${old}/` })),
+    );
+  });
+  await startRogue(page, 'Updater');
+  /** Where the files of the current build came from. */
+  const origins = () =>
+    page.evaluate(async () => {
+      const cache = await caches.open('ra-runtime-v1');
+      const files: Record<string, string> = {};
+      for (const request of await cache.keys()) {
+        const path = /\/runtime\/rogue\/(.*)$/.exec(request.url)?.[1];
+        if (path)
+          files[path.replace(/^[0-9a-f]{16}\//, (id) => (/^1+\/$/.test(id) ? 'old/' : ''))] =
+            (await cache.match(request))!.headers.get('x-from') ?? 'the network';
+      }
+      return files;
+    });
+  await expect.poll(async () => (await origins())['rogue.wasm']).toBe('the network');
+  // The old build goes once the new one is complete.
+  await expect
+    .poll(async () => Object.keys(await origins()).filter((file) => file.startsWith('old/')))
+    .toEqual([]);
+  const { 'rogue.wasm': _wasm, 'runtime-manifest.json': _manifest, ...same } = await origins();
+  expect(Object.keys(same).length).toBeGreaterThan(40);
+  expect(new Set(Object.values(same))).toEqual(new Set(['the old build']));
+});
+
+test('the second start loads from the device and says so; what was played counts as downloaded', async ({
+  page,
+}) => {
+  await page.goto('./');
+  await waitForServiceWorker(page);
+  await page.reload();
+  // Every text the start screen shows for its first step, from the page's first moment.
+  await page.addInitScript(() => {
+    const seen = ((window as unknown as { __steps: Set<string> }).__steps = new Set<string>());
+    new MutationObserver(() => {
+      const step = document.querySelector('.stage-list__item--active')?.textContent;
+      if (step) seen.add(step);
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  const steps = () =>
+    page.evaluate(() => [...(window as unknown as { __steps: Set<string> }).__steps].join('; '));
+  await page.reload();
+  await startRogue(page, 'Again');
+  expect(await steps()).toContain('Downloading game files');
+  // The pictures of its other display are few: they follow by themselves.
+  await expect
+    .poll(async () => (await cachedRogue(page)).filter((file) => file.includes('/tiles/')).length, {
+      timeout: 30_000,
+    })
+    .toBeGreaterThan(40);
+  await page.reload();
+  await expect(page.locator('canvas').first()).toBeVisible();
+  expect(await steps()).toContain('Loading game files');
+  expect(await steps()).not.toContain('Downloading');
+  await page.goto('./');
+  await expect(page.getByRole('img', { name: /Rogue is available offline/ })).toBeVisible();
+});
+
 test('playing keeps what it downloads, and a damaged copy is replaced', async ({ page }) => {
   await page.goto('./');
   await waitForServiceWorker(page);

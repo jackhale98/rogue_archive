@@ -9,12 +9,13 @@
  */
 import { isLaunchable, type CatalogGame } from '@rogue-archive/catalog';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { loadRuntime, runtimeDownloadSize } from '../game-shell/runtime.ts';
+import { loadRuntime, runtimeDownloadSize, type LoadedRuntime } from '../game-shell/runtime.ts';
 import {
   cachedRuntime,
   cachedUrls,
   downloadRuntime,
   forgetRuntime,
+  missingBytes,
   offlineSupported,
 } from './runtime-cache.ts';
 
@@ -22,7 +23,8 @@ export type OfflineStatus =
   | { kind: 'checking' }
   | { kind: 'unsupported' }
   | { kind: 'none' }
-  | { kind: 'partial' }
+  /** Some of it is here (what the player used of it); `missing` is the rest, in bytes. */
+  | { kind: 'partial'; missing: number }
   | { kind: 'queued' }
   /** In bytes. */
   | { kind: 'downloading'; done: number; total: number }
@@ -55,7 +57,7 @@ async function cachedStatus(game: CatalogGame, urls?: ReadonlySet<string>): Prom
   if (!offlineSupported()) return { kind: 'unsupported' };
   const runtime = await cachedRuntime(game.id, urls);
   if (!runtime || runtime.present === 0) return { kind: 'none' };
-  if (runtime.present < runtime.needed) return { kind: 'partial' };
+  if (runtime.present < runtime.needed) return { kind: 'partial', missing: runtime.missing };
   const served = servedBuild(game.id);
   const bytes = runtimeDownloadSize(runtime.manifest);
   return served !== undefined && served !== runtime.manifest.buildId
@@ -96,6 +98,23 @@ export function downloadOffline(game: CatalogGame): Promise<void> {
     }
   });
   return queue;
+}
+
+/** So little that it is fetched without asking. */
+const REST_BYTES = 1_000_000;
+
+/**
+ * After a game was started: fetches the little it did not need this time (the
+ * pictures of its other display), so that it counts as downloaded. False:
+ * more than that is missing, or still being written.
+ */
+export async function completeOffline(game: CatalogGame, runtime: LoadedRuntime): Promise<boolean> {
+  if (!offlineSupported() || isBusy(game)) return false;
+  const missing = await missingBytes(runtime);
+  if (missing > REST_BYTES) return false;
+  if (missing > 0) await downloadRuntime(runtime, () => undefined);
+  setStatus(game.id, await cachedStatus(game));
+  return true;
 }
 
 /** Downloads every launchable game that is not downloaded yet. */
