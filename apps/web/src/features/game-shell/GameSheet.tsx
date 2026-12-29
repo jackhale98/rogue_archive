@@ -4,6 +4,7 @@ import {
   type GameSheet,
   type GameSheetAction,
   type GameSheetAnswer,
+  type GameSheetFacts,
   type GameSheetItem,
 } from '@rogue-archive/game-api';
 import {
@@ -38,6 +39,46 @@ const SETTLE_MS = 180;
 const REPEAT_MS = 350;
 /** Counts (how many of a stack) are sent once the player stops changing them. */
 const COUNT_DELAY_MS = 400;
+
+/** Longer than this (letters), a fact takes two places beside each other; longer still, the whole line. */
+const FACT_WIDE = 12.5;
+const FACT_FULL = 30;
+
+/** In letters of the usual width. */
+const widthOf = (text: string) => text.length - (text.match(/[|.,:;'!iljtI1 ]/g)?.length ?? 0) / 2;
+
+/** The facts on one subject. */
+function Facts({ group }: { group: GameSheetFacts }) {
+  return (
+    <section className="sheet-facts" aria-label={group.heading}>
+      {group.heading ? <h3>{group.heading}</h3> : null}
+      <dl>
+        {group.facts.map(({ label, value }, i) => {
+          const text = plain(value);
+          const drawn = text.includes('\n');
+          const length = widthOf(`${label ? `${plain(label)} ` : ''}${text}`);
+          return (
+            <div
+              key={i}
+              className="sheet-fact"
+              data-size={drawn || length > FACT_FULL ? 'full' : length > FACT_WIDE ? 'wide' : undefined}
+              data-drawn={drawn || undefined}
+            >
+              {label ? (
+                <dt>
+                  <Runs text={label} />{' '}
+                </dt>
+              ) : null}
+              <dd>
+                <Runs text={value} />
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </section>
+  );
+}
 
 function Runs({ text }: { text: Text }) {
   if (typeof text === 'string') return <>{text}</>;
@@ -474,6 +515,14 @@ function SheetContents({
               ))}
             </div>
           )
+        ) : null}
+
+        {sheet.facts && sheet.facts.length > 0 ? (
+          <div className="game-sheet__facts">
+            {sheet.facts.map((group, i) => (
+              <Facts key={i} group={group} />
+            ))}
+          </div>
         ) : null}
 
         {items.length > 0 ? (

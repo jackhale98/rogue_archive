@@ -10,6 +10,7 @@ import {
   runsOf,
   sheetFor,
   shortName,
+  statusSheet,
   stripTags,
   type CddaUi,
 } from '../adapter/ui.ts';
@@ -274,6 +275,37 @@ describe('Cataclysm: DDA buttons for its own screens', () => {
     expect(buttons.at(-1)).toMatchObject({ command: 'do:CONFIRM', emphasis: 'primary' });
     // Without the ones that always have a button.
     expect(commandsSheet(crafting, 'x').items).toHaveLength(5);
+  });
+  it('gives the sidebar as facts by panel, without its padding and colons', () => {
+    const json = JSON.stringify([
+      [
+        'Stats',
+        [
+          ['Str:', '8 '],
+          ['<color_yellow>Heat</color>:', ' <color_green>Comfortable</color> '],
+        ],
+      ],
+      ['Weapon', [['Wield', 'fists']]],
+      ['Overmap', [['', '<color_green>FF</color>.\n #.']]],
+    ]);
+    const sheet = statusSheet(json, 'Wynell Luke', 'own')!;
+    expect(sheet).toMatchObject({ id: 'own', title: 'Wynell Luke', cancel: 'Close' });
+    expect(sheet.facts!.map(({ heading }) => heading)).toEqual(['Stats', undefined, undefined]);
+    const plain = (text: unknown) => (text as { text: string }[]).map((run) => run.text).join('');
+    expect(
+      sheet.facts!.flatMap(({ facts }) =>
+        facts.map(({ label, value }) => [label ? plain(label) : null, plain(value)]),
+      ),
+    ).toEqual([
+      ['Str', '8'],
+      ['Heat', 'Comfortable'],
+      ['Wield', 'fists'],
+      [null, 'FF.\n #.'],
+    ]);
+    expect(sheet.actions).toEqual([{ id: 'player_data', label: 'Skills and traits', key: '@' }]);
+    // Before a game is running, and if the engine says nothing.
+    expect(statusSheet('', '', 'own')).toBeNull();
+    expect(statusSheet('[', '', 'own')).toBeNull();
   });
   it('has a way back out of a list the game draws itself, and OK for typed words', () => {
     const list: CddaUi = { context: 'UILIST', actions: [{ id: 'UILIST.UP' }, { id: 'UILIST.QUIT' }] };

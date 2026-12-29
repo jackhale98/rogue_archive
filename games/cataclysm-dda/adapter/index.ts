@@ -66,6 +66,7 @@ import {
   runsOf,
   sheetFor,
   TAB,
+  statusSheet,
   tabSheet,
   stripTags,
   type CddaUi,
@@ -147,6 +148,7 @@ interface CddaModule {
   _ra_stop(): void;
   _ra_ui(): number;
   _ra_hud(): number;
+  _ra_sidebar(): number;
   _ra_save(): number;
   _ra_saving(): number;
   _ra_answer_choice(screen: number, index: number): number;
@@ -403,7 +405,7 @@ class CataclysmAdapter implements GameAdapter {
   /** A sheet stands for the screen the game waits in. */
   #sheetUp = false;
   /** The page's own sheet: the commands of this screen, or a tab of the main menu (its number). */
-  #own: 'commands' | number | null = null;
+  #own: 'commands' | 'status' | number | null = null;
   /** The game's report of an error, while it is up. */
   #report: GameSheet | null = null;
   #looked = 0;
@@ -675,6 +677,11 @@ class CataclysmAdapter implements GameAdapter {
     });
     const hud = new Hud({
       toggle: () => {
+        if (wantsSheets(this.#menus, this.#presentation.compact)) {
+          this.#own = 'status';
+          this.#showSheet();
+          return;
+        }
         this.#sidebar = !this.#sidebar;
         this.#resetView();
         this.#update();
@@ -1019,7 +1026,7 @@ class CataclysmAdapter implements GameAdapter {
       if (answer.type === 'item') {
         if (answer.id.startsWith(CHOOSE)) this.#choose(Number(answer.id.slice(CHOOSE.length)));
         else this.#answerAction(answer.id);
-      }
+      } else if (answer.type === 'action') this.#answerAction(answer.id);
       this.#showSheet();
       return;
     }
@@ -1141,7 +1148,7 @@ class CataclysmAdapter implements GameAdapter {
         this.#ui = this.debug.ui = parseUi(json);
         this.#own = null;
         this.#showSheet();
-      }
+      } else if (this.#own === 'status') this.#showSheet();
     } else if (state.rawWait) {
       const report = state.report === undefined ? null : reportSheet(state.report, state.waits);
       if (this.#ui || report?.id !== this.#report?.id) {
@@ -1257,12 +1264,21 @@ class CataclysmAdapter implements GameAdapter {
       : null;
     this.#sheetUp = !!own;
     if (this.#own === 'commands' && this.#ui) sheet = commandsSheet(this.#ui, OWN_SHEET);
+    else if (this.#own === 'status') sheet = this.#statusSheet();
     else if (tab) sheet = tabSheet(tab, OWN_SHEET);
     else sheet = own;
     const json = JSON.stringify(sheet);
     if (json === this.#sheetJson) return;
     this.#sheetJson = json;
     this.#host?.emit({ type: 'sheet', sheet });
+  }
+
+  /** The game's sidebar, all of it, in the page's own letters. */
+  #statusSheet(): GameSheet | null {
+    const mod = this.#module;
+    if (!mod || this.#stopped || this.#aborted) return null;
+    const name = this.debug.state?.player?.name ?? '';
+    return statusSheet(mod.UTF8ToString(mod._ra_sidebar()), name, OWN_SHEET);
   }
 
   #screenText(): string {

@@ -1200,6 +1200,60 @@
   white-space: pre;
   overflow-wrap: normal;
 }
+/* The character's state: short facts, as many beside each other as fit; the subjects
+   in columns of their own where the screen is wide (a phone held sideways). */
+.game-sheet__facts {
+  padding: var(--space-3) var(--space-4);
+  columns: 15rem auto;
+  column-gap: var(--space-5);
+}
+.sheet-facts {
+  break-inside: avoid;
+  padding-bottom: var(--space-3);
+}
+.sheet-facts h3 {
+  margin: 0 0 0.15rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.sheet-facts dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.75rem, 1fr));
+  gap: 0.15rem var(--space-3);
+  margin: 0;
+}
+.sheet-fact {
+  min-width: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.sheet-fact[data-size='wide'] {
+  grid-column: span 2;
+}
+.sheet-fact[data-size='full'] {
+  grid-column: 1 / -1;
+}
+.sheet-fact dt,
+.sheet-fact dd {
+  display: inline;
+  margin: 0;
+}
+.sheet-fact dt {
+  color: var(--text-muted);
+}
+.sheet-fact dd {
+  font-weight: 500;
+}
+.sheet-fact[data-drawn] dd {
+  display: block;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-weight: 400;
+  line-height: 1.2;
+  white-space: pre;
+}
 .game-sheet__list ul {
   list-style: none;
   margin: 0;

@@ -35,7 +35,7 @@ Adapters also expose `commands`, `touchLayout`, `settings` (setting descriptors 
 
 ## Sheets: the game's menus as native dialogs
 
-A game's own menus, questions and texts are hard to use on a phone when drawn as an 80-column terminal. An adapter can hand one to the shell as data: `host.emit({ type: 'sheet', sheet })` with a title, items (key, label, detail, group, marked, disabled and why), actions, a typed answer or text to read (`GameSheet`). The shell shows it as a dialog with rows of at least 44 px and sends the player's answer back with `sendInput({ type: 'sheet', sheetId, answer })`; the adapter turns that into the engine's own keys.
+A game's own menus, questions and texts are hard to use on a phone when drawn as an 80-column terminal. An adapter can hand one to the shell as data: `host.emit({ type: 'sheet', sheet })` with a title, items (key, label, detail, group, marked, disabled and why), actions, a typed answer, text to read or short facts by subject (`facts`: the character's state, laid out in as many columns as fit) (`GameSheet`). The shell shows it as a dialog with rows of at least 44 px and sends the player's answer back with `sendInput({ type: 'sheet', sheetId, answer })`; the adapter turns that into the engine's own keys.
 
 Rules:
 

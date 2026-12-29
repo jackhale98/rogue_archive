@@ -54,12 +54,44 @@ test('Cataclysm: DDA phone: a game by touch, from the game’s own menus', async
 
   for (const name of [/^Inventory/, /^Look/, /^Actions/, /^More/])
     await expect(dock(page).getByRole('button', { name })).toBeVisible();
-  // The status, over the map; pressing it shows the game's own sidebar.
+  // The status, over the map; pressing it shows all the game's sidebar says, upright and sideways.
   const status = page.getByRole('button', { name: /^Status: / });
   await expect(status).toContainText('Wield');
   await status.tap();
-  await expect(status).toContainText('Back to the map');
-  await status.tap();
+  await expect(sheet(page).getByRole('heading', { name: (await player(page)).name })).toBeVisible();
+  const fact = (name: string) =>
+    sheet(page)
+      .locator('.sheet-fact')
+      .filter({ has: page.locator('dt', { hasText: new RegExp(`^${name} $`) }) });
+  await expect(fact('Str')).toHaveText(/^Str \d+$/);
+  await expect(fact('Wield')).toHaveText(/^Wield \S/);
+  const upright = page.viewportSize()!;
+  await page.setViewportSize({ width: 852, height: 393 });
+  // Its subjects beside each other, in letters as large as the page's own, none past the edge.
+  await expect
+    .poll(async () => {
+      const [first, place] = await Promise.all([fact('Str').boundingBox(), fact('Place').boundingBox()]);
+      return !!first && !!place && place.x > first.x + 100;
+    })
+    .toBe(true);
+  expect(
+    await sheet(page)
+      .locator('.game-sheet__body')
+      .evaluate((body) => ({
+        past: body.scrollWidth - body.clientWidth,
+        small: [...body.querySelectorAll('dt, dd')].filter(
+          (e) => parseFloat(getComputedStyle(e).fontSize) < 14,
+        ).length,
+      })),
+  ).toEqual({ past: 0, small: 0 });
+  await page.setViewportSize(upright);
+  // From there to the game's own page on the character, and back to the map.
+  await sheet(page)
+    .getByRole('button', { name: /^Skills and traits/ })
+    .tap();
+  await expect.poll(async () => (await cddaDebug(page))?.screen ?? '').toContain('TRAITS');
+  await dock(page).getByRole('button', { name: /^Back/ }).tap();
+  await waitForContext(page, 'map');
 
   // The inventory is a sheet; an item's own menu is another; Back leaves each.
   await dock(page)
