@@ -504,8 +504,10 @@ export interface DockState {
   inLine?: { key: string; arrow: string; letter: string } | null;
   /** What to throw at it: arrows with the bow in hand, darts, a spare dagger... */
   missile?: DockItem | null;
-  /** A wand or staff is in the pack. */
+  /** A wand or staff, potions, scrolls are in the pack. */
   wand?: boolean;
+  potions?: boolean;
+  scrolls?: boolean;
   /** Any monster is in sight. */
   monsters?: boolean;
   /** An aquator (A) is in sight (never while hallucinating). */
@@ -694,9 +696,7 @@ export function controlsFor(
               })
             : a('search', { alternates: SEARCH_FAN });
       // Fight the monster next to the hero in one gesture (`f` + direction).
-      // A floating eye (E) paralyses whoever hits it: throw at it instead.
-      const adjacent = state.adjacent ?? [];
-      const target = adjacent.find((foe) => foe.letter !== 'E') ?? adjacent[0];
+      const target = state.adjacent?.[0];
       const missile = state.missile;
       const throwAt = (foe: { key: string; arrow: string; letter: string }) =>
         a(`${THROW_AT}${foe.key}${missile ? `:${missile.key}` : ''}`, {
@@ -707,12 +707,10 @@ export function controlsFor(
       const ranged = state.wand ? 'zap' : 'throw';
       const quiet = wounded ? 'rest-10' : 'rest';
       const fight = target
-        ? target.letter === 'E'
-          ? throwAt(target)
-          : a(`${FIGHT_AT}${target.key}`, {
-              label: `Fight ${target.arrow}${target.letter}`,
-              alternates: ['fight', 'fight-to-death', 'throw', 'zap', 'repeat'],
-            })
+        ? a(`${FIGHT_AT}${target.key}`, {
+            label: `Fight ${target.arrow}${target.letter}`,
+            alternates: ['fight', 'fight-to-death', 'throw', 'zap', 'repeat'],
+          })
         : inLine && missile
           ? throwAt(inLine)
           : state.monsters
@@ -743,18 +741,55 @@ export function controlsFor(
           ? a('upstairs', { ...primary, alternates: ['downstairs', 'run', 'run-ctrl'] })
           : a('downstairs', { ...primary, alternates: ['run', 'run-ctrl'] })
         : (latched ?? a('run', { alternates: ['run-ctrl', 'repeat'] }));
+      const lookAround = a('identify', {
+        label: 'Look',
+        alternates: ['discoveries', 'last-message', 'weapon', 'armor', 'rings', 'help'],
+      });
+      const more = a(SHELL_COMMAND.palette, { label: 'More' });
+      const zap = state.wand ? [a('zap', { alternates: ['throw', 'read', 'quaff'] })] : [];
+      const threatened = Boolean(target || state.monsters);
+      if (threatened && wounded) {
+        // Badly hurt with a monster about: what gets a hero out of it, as far as
+        // the pack has any, before the next blow. (Zap teleports it away or
+        // slows it, Read may teleport the hero, Quaff heals.)
+        const remedies = [
+          ...zap,
+          ...(state.scrolls ? [a('read', { alternates: ['quaff', 'zap'] })] : []),
+          ...(state.potions ? [a('quaff', { alternates: ['read', 'eat'] })] : []),
+        ];
+        const way = onStairs ? [stairs] : [];
+        const run = onStairs ? [] : [stairs];
+        const actions = [
+          ...way,
+          ...remedies,
+          fight,
+          pack,
+          ...run,
+          ...(remedies.length < 2 ? [lookAround] : []),
+          more,
+        ]
+          // (With no monster next to the hero, `fight` can be the same Zap.)
+          .filter((action, i, all) => all.findIndex((other) => other.command === action.command) === i);
+        return {
+          directionPad: PAD,
+          actions: actions.map((action, i) => ({
+            ...action,
+            emphasis: i === 0 && (onStairs || remedies.length > 0) ? 'primary' : undefined,
+          })),
+          palette: PALETTE,
+        };
+      }
       return {
         directionPad: PAD,
+        // With a monster next to the hero a wand is worth more than a search (the
+        // middle of the pad searches too).
         actions: [
-          first,
+          target && zap.length && !state.under ? zap[0]! : first,
           fight,
           pack,
           stairs,
-          a('identify', {
-            label: 'Look',
-            alternates: ['discoveries', 'last-message', 'weapon', 'armor', 'rings', 'help'],
-          }),
-          a(SHELL_COMMAND.palette, { label: 'More' }),
+          lookAround,
+          more,
         ],
         palette: PALETTE,
       };

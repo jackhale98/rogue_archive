@@ -61,7 +61,7 @@ Five layers, from most direct to most general:
 | On stairs or a ladder | Down `>` / Up `<` |
 | Objects here | Pick up `,` (a container: Loot) |
 | On an altar with a corpse in reach | Offer (#offer) |
-| On a fountain, sink or throne | Quaff from it / Sit |
+| On a fountain, sink or throne | The game's menu for it (drinking is a gamble) / Sit |
 | Hungry (Weak: highlighted) | Eat `e` (the floor's corpse first, as the game offers) |
 | "You feel more confident in your … skills." | Enhance (#enhance) until used |
 | In a shop with unpaid items | Pay `p` |
@@ -92,6 +92,7 @@ Never: monsters or traps the hero hasn't seen, prayer timeout, Luck, or any othe
 - **Menus, questions, typed answers and texts** are the site's own dialogs on phones (setting *Menus*). They take whole lists from the window port rather than tty's pages, so several items, counts and long lists need no paging.
 - **Every command** NetHack lists for `#` that works here has a button in the command list (`tests/conformance/play.ts` checks it), except `|` (the permanent inventory window, which is off) and `#toggle` (only for key bindings).
 - **Travel to stairs** goes to stairs the hero has seen, by NetHack's own click on them; with none seen it asks for a place. It used to send `_ <` blind.
+- **Late in the game** (played in NetHack's debug mode, [late-game testing](../contributing/late-game-testing.md)): no Pray in Gehennom, where it only angers the gods; with the Amulet, Up leads on stairs, and Offer on the Astral Plane's altars; Apply leads on the vibrating square; a unicorn horn in the pack leads when it can cure something; no one-tap Fight on a floating eye (or bare-handed on a cockatrice); Zap stands beside Cast when there is a wand; below half the hit points Flee ▴ and Quaff come before more shots, and with nobody about Rest ×20 takes Search's place. Fountains and sinks open the game's own menu for the place instead of drinking at one tap.
 - **Leaving or closing the page keeps the game** (see "Saves" in [PORTING.md](../../games/nethack/PORTING.md)), so there is no "save and leave" question any more.
 
 ## Implementation phases

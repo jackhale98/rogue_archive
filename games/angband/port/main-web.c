@@ -31,6 +31,7 @@
 #include "message.h"
 #include "mon-predicate.h"
 #include "monster.h"
+#include "obj-gear.h"
 #include "obj-util.h"
 #include "player-calcs.h"
 #include "player-timed.h"
@@ -165,6 +166,12 @@ enum
 	/* The autoexplore_commands and auto_more options. */
 	ST_AUTOEXPLORE,
 	ST_AUTO_MORE,
+	/* Wands and staffs with charges, rods that have recharged and worn things
+	 * that can be activated now: what the use command (U) offers besides
+	 * potions and scrolls. */
+	ST_DEVICES,
+	/* 1 blind, 2 confused, 4 poisoned (added together). */
+	ST_AILMENTS,
 	ST_FIELDS
 };
 static int state[ST_FIELDS];
@@ -328,7 +335,20 @@ static void read_carried(void)
 			state[ST_FOOD]++;
 		if (obj_is_throwing(obj))
 			state[ST_THROWING]++;
+		if (obj_has_charges(obj) || obj_can_zap(obj))
+			state[ST_DEVICES]++;
 	}
+	for (int i = 0; i < player->body.count; i++) {
+		struct object *obj = slot_object(player, i);
+		if (obj && obj_can_activate(obj))
+			state[ST_DEVICES]++;
+	}
+	if (player->timed[TMD_BLIND])
+		state[ST_AILMENTS] |= 1;
+	if (player->timed[TMD_CONFUSED])
+		state[ST_AILMENTS] |= 2;
+	if (player->timed[TMD_POISONED])
+		state[ST_AILMENTS] |= 4;
 	for (int i = 0; i < z_info->quiver_size; i++)
 		if (player->upkeep->quiver[i] && obj_is_throwing(player->upkeep->quiver[i]))
 			state[ST_THROWING]++;

@@ -143,6 +143,11 @@ enum
     ST_AUTO_MORE,
     /* The tutorial is being played (it can't be saved). */
     ST_TUTORIAL,
+    /* The truce in Morgoth's throne room holds. */
+    ST_TRUCE,
+    /* In the pack: staffs, horns. */
+    ST_STAFFS,
+    ST_HORNS,
     ST_FIELDS
 };
 static int state[ST_FIELDS];
@@ -347,6 +352,8 @@ static void read_context(void)
     state[ST_BOW] = (inventory && inventory[INVEN_BOW].k_idx) ? 1 : 0;
     state[ST_QUIVER1] = (inventory && inventory[INVEN_QUIVER1].k_idx) ? inventory[INVEN_QUIVER1].number : 0;
     state[ST_QUIVER2] = (inventory && inventory[INVEN_QUIVER2].k_idx) ? inventory[INVEN_QUIVER2].number : 0;
+    state[ST_TRUCE] = p_ptr->truce ? 1 : 0;
+    state[ST_STAFFS] = state[ST_HORNS] = 0;
     state[ST_FLASK] = state[ST_POTIONS] = state[ST_FOOD_CARRIED] = state[ST_THROWING] = 0;
     for (int i = 0; inventory && i < INVEN_PACK; i++)
     {
@@ -357,6 +364,10 @@ static void read_context(void)
             state[ST_FLASK] = i + 1;
         if (inventory[i].tval == TV_POTION)
             state[ST_POTIONS] += inventory[i].number;
+        if (inventory[i].tval == TV_STAFF)
+            state[ST_STAFFS]++;
+        if (inventory[i].tval == TV_HORN)
+            state[ST_HORNS]++;
         if (inventory[i].tval == TV_FOOD)
             state[ST_FOOD_CARRIED] += inventory[i].number;
         /* As do_cmd_throw looks for something to throw at the nearest target. */

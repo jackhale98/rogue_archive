@@ -78,6 +78,10 @@
 
 #include "rogue-archive.h"
 
+static const efftype_id effect_bite( "bite" );
+static const efftype_id effect_bleed( "bleed" );
+static const efftype_id effect_infected( "infected" );
+
 // inventory_ui.cpp keeps this to itself (tests/conformance/upstream-drift.ts
 // checks that it stays the same).
 struct inventory_input {
@@ -339,7 +343,10 @@ void write_list( std::string &out, const uilist &menu )
         out += '}';
     }
     out += ']';
-    if( !menu.additional_actions.empty() ) {
+    // In these two the extra actions are shortcuts for the rows themselves
+    // (and, for item actions, for every action any item could have).
+    const bool shortcuts = menu.input_category == "ITEM_ACTIONS" || menu.input_category == "VEHICLE";
+    if( !menu.additional_actions.empty() && !shortcuts ) {
         out += ",\"actions\":[";
         first = true;
         input_context ctxt( menu.input_category );
@@ -563,6 +570,7 @@ struct surroundings {
     bool close = false;
     bool examine = false;
     bool butcher = false;
+    bool pulp = false;
     bool up = false;
     bool down = false;
 };
@@ -594,6 +602,12 @@ const surroundings &within_reach()
             near.pick_up = near.pick_up || ( cargo && !cargo->items().empty() );
         }
         near.pick_up = near.pick_up || can_interact_at( ACTION_PICKUP, here, p );
+        // A corpse that will rise again unless it is smashed (avatar::smash's own test).
+        if( !near.pulp && u.sees( here, p ) ) {
+            for( const item &it : here.i_at( p ) ) {
+                near.pulp = near.pulp || it.can_revive();
+            }
+        }
         if( p != at ) {
             near.close = near.close || can_interact_at( ACTION_CLOSE, here, p );
             near.examine = near.examine || can_interact_at( ACTION_EXAMINE, here, p );
@@ -617,21 +631,40 @@ std::vector<action_id> suggestions()
     const surroundings &near = within_reach();
     // Safe mode stopped the player: a creature came into view.
     if( g->safe_mode == SAFE_MODE_STOP ) {
+        // (Not "safe mode off": one tap would end the warnings for good. It is in More.)
         now.push_back( ACTION_IGNORE_ENEMY );
-        now.push_back( ACTION_TOGGLE_SAFEMODE );
     }
     const bool driving = u.controlling_vehicle;
-    if( !u.get_hostile_creatures( MAX_VIEW_DISTANCE ).empty() ) {
+    const bool hostiles = !u.get_hostile_creatures( MAX_VIEW_DISTANCE ).empty();
+    // Out of breath: blows get slower and weaker, and there is no running.
+    const bool winded = u.get_stamina() * 2 < u.get_stamina_max();
+    const bool bleeding = u.has_effect( effect_bleed );
+    if( hostiles ) {
+        if( winded && !driving ) {
+            now.push_back( ACTION_CYCLE_MOVE );
+        }
         const item_location wielded = u.get_wielded_item();
         if( wielded && ( wielded->is_gun() || wielded->has_flag( flag_REACH_ATTACK ) ) ) {
             now.push_back( ACTION_FIRE );
         }
-        if( !driving ) {
+        if( !winded && !driving ) {
             now.push_back( ACTION_CYCLE_MOVE );
         }
+        if( bleeding ) {
+            now.push_back( ACTION_USE );
+        }
+    } else if( bleeding || u.has_effect( effect_bite ) || u.has_effect( effect_infected ) ) {
+        // A bandage, disinfectant or antibiotics, from the list of what can be used.
+        now.push_back( ACTION_USE );
     }
     if( driving || near.controls ) {
         now.push_back( ACTION_CONTROL_VEHICLE );
+    }
+    if( near.pulp && !hostiles && !driving ) {
+        now.push_back( ACTION_SMASH );
+    }
+    if( winded && !hostiles && !driving ) {
+        now.push_back( ACTION_WAIT );
     }
     if( near.pick_up ) {
         now.push_back( ACTION_PICKUP );

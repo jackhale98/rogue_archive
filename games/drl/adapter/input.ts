@@ -203,6 +203,15 @@ export const DRL_COMMANDS: readonly DrlCommand[] = [
   ),
   command('heal-large', 'Use a larger med-pack', 'Larger pack', [], '', 'Actions'),
   command(
+    'phase',
+    'Use a phase device',
+    'Phase',
+    [],
+    '',
+    'Actions',
+    'Teleports you; a homing one takes you to the stairs, so it goes first.',
+  ),
+  command(
     'quick-slots',
     'Quick slots',
     'Quick',
@@ -312,6 +321,8 @@ export const DRL_TOUCH_LAYOUT: TouchControlLayout = {
 
 /** At this health (percent) or less, healing goes before everything else. */
 export const LOW_HEALTH = 30;
+/** At this health or less in a fight, healing is within reach. */
+export const HURT = 50;
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** A name for a button: without its numbers. */
@@ -331,6 +342,17 @@ function floorAction(floor: EngineFloorItem): TouchAction | null {
   return null;
 }
 
+/**
+ * DRL counts phase devices among its healing packs (IF_AIHEALPACK: what its
+ * monsters use when they are hurt); they don't heal, they teleport.
+ */
+export const medkits = (player: EnginePlayer) => player.medkits.filter(({ id }) => !/phase$/.test(id));
+/** Phase devices carried, a homing one (to the stairs) first. */
+export const phaseDevices = (player: EnginePlayer) =>
+  player.medkits
+    .filter(({ id }) => /phase$/.test(id))
+    .sort((one, other) => Number(other.id === 'hphase') - Number(one.id === 'hphase'));
+
 /** The buttons of the map, the likeliest next action first. */
 function mapActions(player: EnginePlayer): TouchAction[] {
   const actions: TouchAction[] = [];
@@ -338,10 +360,13 @@ function mapActions(player: EnginePlayer): TouchAction[] {
     if (action && !actions.some((other) => other.command === action.command)) actions.push(action);
   };
   const { weapon, prepared } = player;
-  const [kit, larger] = player.medkits;
+  const [kit, larger] = medkits(player);
+  const [phase] = phaseDevices(player);
+  const health = healthPercent(player);
   const busy = player.status.some((status) => /berserk|tired/i.test(status.name ?? status.label));
-  const skill = player.skill && !busy ? ['active'] : [];
   const fight = player.foes > 0;
+  const running = player.skill && !busy;
+  const skill = running && !fight ? ['active'] : [];
 
   const loaded = canFire(weapon);
   const fire: TouchAction = {
@@ -354,24 +379,38 @@ function mapActions(player: EnginePlayer): TouchAction[] {
     alternates: [...(weapon.altreload ? ['alt-reload'] : []), 'swap', 'unload'],
   };
 
-  if (kit && healthPercent(player) <= LOW_HEALTH)
-    add({
-      command: 'heal',
-      label: `Use ${short(kit.name)}`,
-      ...(larger ? { alternates: ['heal-large', 'inventory'] } : { alternates: ['inventory'] }),
-    });
+  const heal = kit && {
+    command: 'heal',
+    label: `Use ${short(kit.name)}`,
+    alternates: [...(larger ? ['heal-large'] : []), ...(phase ? ['phase'] : []), 'inventory'],
+  };
+  const escape = phase && { command: 'phase', label: phase.id === 'hphase' ? 'Homing phase' : 'Phase away' };
+  const down = player.stairs && { command: 'action', label: 'Go down' };
+
+  // A bomb is ticking: off this level, by the stairs or to them.
+  if (player.nuke) add(down || escape);
+  if (health <= LOW_HEALTH) add(heal);
   if (fight) {
     if (loaded) add(fire);
     else if (reload) add(reload);
     else if (canFire(prepared)) add(swap);
+    // Half the health gone in a fight: healing and a way out within reach.
+    if (health <= HURT) {
+      add(heal);
+      add(escape);
+    }
+    // The class's skill (a marine runs) is for fights: it stays in sight.
+    if (running) add({ command: 'active' });
   }
-  if (player.stairs) add({ command: 'action', label: 'Go down' });
-  if (player.floor) add(floorAction(player.floor));
+  add(down);
+  // What lies here waits for the end of the fight.
+  if (player.floor && !fight) add(floorAction(player.floor));
   if (player.closed) add({ command: 'action', label: 'Open' });
   else if (player.open) add({ command: 'action', label: 'Close' });
   if (!fight) add({ command: 'run', alternates: ['multi-wait', 'action', ...skill] });
   if (!fight && weapon?.ranged) add(fire);
   if (fight && loaded && weapon?.altfire) add({ command: 'alt-fire', label: capital(short(weapon.altfire)) });
+  if (fight && player.quick.length) add({ command: 'quick-slots' });
   add(reload);
   if (fight || !reload) add(swap);
   add({
@@ -383,8 +422,11 @@ function mapActions(player: EnginePlayer): TouchAction[] {
   add({ command: 'look', alternates: ['more', 'more-self'] });
   // One lead: the first (nothing stands out on a quiet map without a weapon).
   actions[0]!.emphasis = 'primary';
-  // The dock stands over the map: no more than the thumb reaches.
-  return [...actions.slice(0, 6), MORE];
+  // The dock stands over the map: no more than the thumb reaches, and always a way to the items.
+  const shown = actions.slice(0, 6);
+  if (!shown.some(({ command }) => command === 'inventory' || command === 'quick-slots'))
+    shown[5] = actions.find(({ command }) => command === 'inventory')!;
+  return [...shown, MORE];
 }
 
 /** The dock for a context: tap the main action; long-press fans its related actions. */

@@ -459,6 +459,7 @@ void put_character(Json& json)
     // What can be thrown, and what was thrown last if there is more of it.
     int nr_throwable = 0;
     int nr_usable = 0;
+    int nr_explosive = 0;
 
     const item::Item* last_thrown = nullptr;
 
@@ -482,10 +483,16 @@ void put_character(Json& json)
         if (item->data().has_std_activate) {
             ++nr_usable;
         }
+
+        // Dynamite, molotovs, flares and smoke grenades are lit by using them.
+        if (item->data().type == ItemType::explosive) {
+            ++nr_explosive;
+        }
     }
 
     json.field("throwable", nr_throwable);
     json.field("usable", nr_usable);
+    json.field("explosive", nr_explosive);
 
     if (last_thrown) {
         json.field("thrown", plain_name(*last_thrown));
@@ -511,6 +518,7 @@ void put_surroundings(Json& json)
 
     int nr_adjacent = 0;
     int nr_in_reach = 0;
+    int nr_aware = 0;
 
     const item::Item* const wielded = map::g_player->m_inv.item_in_slot(SlotId::wpn);
     const int reach = wielded ? wielded->data().melee.reach : 1;
@@ -522,11 +530,28 @@ void put_surroundings(Json& json)
 
         nr_adjacent += (dist <= 1) ? 1 : 0;
         nr_in_reach += (dist <= reach) ? 1 : 0;
+        // (The map shows it: those that have not noticed the character stand on another colour.)
+        nr_aware += foe->is_aware_of_player() ? 1 : 0;
     }
 
     json.field("foes", (int)foes.size());
     json.field("adjacent", nr_adjacent);
     json.field("inReach", nr_in_reach);
+    json.field("aware", nr_aware);
+
+    // Corpses in reach of a kick that will rise again (the map draws them in a colour of their own).
+    int nr_rising = 0;
+
+    for (const actor::Actor* const actor : game_time::g_actors) {
+        if (actor->is_corpse() &&
+            (king_dist(actor->m_pos, pos) <= 1) &&
+            map::g_seen.at(actor->m_pos) &&
+            actor->m_properties.has(prop::Id::corpse_rises)) {
+            ++nr_rising;
+        }
+    }
+
+    json.field("rising", nr_rising);
 
     if (const item::Item* const item = map::g_items.at(pos)) {
         json.field(

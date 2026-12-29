@@ -75,6 +75,11 @@ export interface AngbandState {
   /** Angband's own options autoexplore_commands and auto_more. */
   autoexplore: boolean;
   autoMore: boolean;
+  /** Wands and staffs with charges, recharged rods, worn things to activate. */
+  devices: number;
+  blind: boolean;
+  confused: boolean;
+  poisoned: boolean;
 }
 
 const UNDER_FEATURE = ['none', 'down', 'up', 'shop'] as const;
@@ -131,6 +136,10 @@ export function parseState(raw: Int32Array): AngbandState {
     diggableAdjacent: at(48),
     autoexplore: at(49) !== 0,
     autoMore: at(50) !== 0,
+    devices: at(51),
+    blind: (at(52) & 1) !== 0,
+    confused: (at(52) & 2) !== 0,
+    poisoned: (at(52) & 4) !== 0,
   };
 }
 

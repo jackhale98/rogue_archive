@@ -373,12 +373,17 @@ enum {
     RA_DOORS,       /* bit i: a closed door displayed in direction i */
     RA_TRAPS,       /* bit i: a trap the hero knows of in direction i */
     RA_OVER,        /* the game has ended (its closing questions and screens follow) */
+    RA_NO_PRAYER,   /* in Gehennom, where no god answers */
+    RA_WANDS,       /* carrying a wand not known to be empty */
+    RA_NO_MELEE,    /* bit i: an adjacent hostile that hitting it would cost the hero dearly */
+    RA_CARRY_HORN,  /* carrying a unicorn horn */
     RA_FIELDS
 };
 
 enum {
     RA_FEAT_NONE, RA_FEAT_DOWN, RA_FEAT_UP, RA_FEAT_LADDER_DOWN, RA_FEAT_LADDER_UP,
-    RA_FEAT_ALTAR, RA_FEAT_FOUNTAIN, RA_FEAT_SINK, RA_FEAT_THRONE, RA_FEAT_TRAP
+    RA_FEAT_ALTAR, RA_FEAT_FOUNTAIN, RA_FEAT_SINK, RA_FEAT_THRONE, RA_FEAT_TRAP,
+    RA_FEAT_VIBRATING
 };
 #define RA_HERE_CONTAINER 1
 #define RA_HERE_CORPSE 2
@@ -389,11 +394,14 @@ enum {
 #define RA_TROUBLE_STRANGLED 4
 #define RA_TROUBLE_SICK 8
 #define RA_TROUBLE_HUNGER 16   /* weak or worse */
-#define RA_TROUBLE_HP 32       /* hit points below 1/7 of the maximum, or 5 or less */
+#define RA_TROUBLE_HP 32       /* hit points low enough to pray about (critically_low_hp) */
 #define RA_TROUBLE_ENGULFED 64
 #define RA_TROUBLE_TRAPPED 128
 #define RA_TROUBLE_LEVITATING 256
 #define RA_TROUBLE_BLIND 512
+#define RA_TROUBLE_CONFUSED 1024
+#define RA_TROUBLE_STUNNED 2048
+#define RA_TROUBLE_HALLUCINATING 4096
 
 static int ra_state_buf[RA_FIELDS];
 
@@ -412,6 +420,22 @@ ra_hostile_at(coordxy x, coordxy y)
         return 0;
     mtmp = m_at(x, y);
     return mtmp && canspotmon(mtmp) && !mtmp->mtame && !mtmp->mpeaceful;
+}
+
+/* A displayed monster no one hits by hand who knows what it is: a floating eye
+   (its gaze paralyses whoever hits it and sees it), or a cockatrice with bare
+   hands. As the map shows it, so never while hallucinating. */
+static int
+ra_no_melee_at(coordxy x, coordxy y)
+{
+    int glyph = glyph_at(x, y), mndx;
+
+    if (Hallucination || !glyph_is_monster(glyph))
+        return 0;
+    mndx = glyph_to_mon(glyph);
+    if (mndx == PM_FLOATING_EYE)
+        return !Blind;
+    return (mndx == PM_COCKATRICE || mndx == PM_CHICKATRICE) && !uwep && !uarmg && !Upolyd;
 }
 
 static int
@@ -505,7 +529,7 @@ ra_state(void)
     else if (IS_THRONE(typ))
         s[RA_UNDERFOOT] = RA_FEAT_THRONE;
     else if ((trap = t_at(u.ux, u.uy)) != 0 && trap->tseen)
-        s[RA_UNDERFOOT] = RA_FEAT_TRAP;
+        s[RA_UNDERFOOT] = trap->ttyp == VIBRATING_SQUARE ? RA_FEAT_VIBRATING : RA_FEAT_TRAP;
 
     /* Objects here (those the hero can see or has felt). */
     if (!u.uswallow)
@@ -533,6 +557,8 @@ ra_state(void)
             if (!s[RA_ADJACENT])
                 s[RA_ADJ_CHAR] = ra_displayed_char(u.ux + xdir[i], u.uy + ydir[i]);
             s[RA_ADJACENT] |= 1 << i;
+            if (ra_no_melee_at(u.ux + xdir[i], u.uy + ydir[i]))
+                s[RA_NO_MELEE] |= 1 << i;
         }
         if (!u.uswallow && ra_door_at(u.ux + xdir[i], u.uy + ydir[i]))
             s[RA_DOORS] |= 1 << i;
@@ -566,7 +592,7 @@ ra_state(void)
         s[RA_TROUBLE] |= RA_TROUBLE_SICK;
     if (u.uhs >= WEAK)
         s[RA_TROUBLE] |= RA_TROUBLE_HUNGER;
-    if (hp < 6 || (hpmax > 0 && hp * 7 < hpmax))
+    if (critically_low_hp(FALSE))
         s[RA_TROUBLE] |= RA_TROUBLE_HP;
     if (u.uswallow)
         s[RA_TROUBLE] |= RA_TROUBLE_ENGULFED;
@@ -576,6 +602,13 @@ ra_state(void)
         s[RA_TROUBLE] |= RA_TROUBLE_LEVITATING;
     if (Blind)
         s[RA_TROUBLE] |= RA_TROUBLE_BLIND;
+    if (Confusion)
+        s[RA_TROUBLE] |= RA_TROUBLE_CONFUSED;
+    if (Stunned)
+        s[RA_TROUBLE] |= RA_TROUBLE_STUNNED;
+    if (Hallucination)
+        s[RA_TROUBLE] |= RA_TROUBLE_HALLUCINATING;
+    s[RA_NO_PRAYER] = Inhell != 0;
     s[RA_ENCUMBRANCE] = near_capacity();
 
     /* Ranged attacks and magic. */
@@ -587,6 +620,10 @@ ra_state(void)
             s[RA_CARRY_CORPSE] = 1;
         if (otmp->oclass == FOOD_CLASS)
             s[RA_CARRY_FOOD] = 1;
+        if (otmp->oclass == WAND_CLASS && !(otmp->known && otmp->spe <= 0))
+            s[RA_WANDS] = 1;
+        if (otmp->otyp == UNICORN_HORN)
+            s[RA_CARRY_HORN] = 1;
     }
     s[RA_RIDING] = u.usteed != 0;
     s[RA_AMULET] = u.uhave.amulet != 0;

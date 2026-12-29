@@ -277,11 +277,36 @@ describe('quiet dock', () => {
 
 describe('danger dock', () => {
   it('fights an adjacent enemy with x; no Rest or Search as a main button, even when hurt', () => {
-    const actions = mapActions(snapshot({ hp: 5, needsRest: 1, enemyAdjacent: 1, enemiesVisible: 1 }));
+    const actions = mapActions(snapshot({ enemyAdjacent: 1, enemiesVisible: 1 }));
     expect(commands(actions)).toEqual(['explore', 'throw', 'inventory', 'look', SHELL_COMMAND.palette]);
     expect(actions[0]).toMatchObject({ label: 'Fight', emphasis: 'primary' });
     expect(actions[0]!.alternates).toEqual(['search', 'rest', 'descend', 'ascend', 'shift']);
     expect(primaries(actions)).toHaveLength(1);
+    // The pack's magic is one button away.
+    const armed = mapActions(snapshot({ enemyAdjacent: 1, enemiesVisible: 1 }), { usable: true });
+    expect(commands(armed).slice(0, 3)).toEqual(['explore', 'throw', 'apply']);
+    expect(find(armed, 'inventory')!.alternates).not.toContain('apply');
+  });
+
+  it('badly hurt, leads with the pack’s magic, then the stairs', () => {
+    const hurt = snapshot({ hp: 5, needsRest: 1, enemyAdjacent: 1, enemiesVisible: 1 });
+    const armed = mapActions(hurt, { usable: true });
+    expect(commands(armed).slice(0, 4)).toEqual(['apply', 'descend', 'explore', 'throw']);
+    expect(armed[0]).toMatchObject({ emphasis: 'primary' });
+    expect(primaries(armed)).toHaveLength(1);
+    // Nothing to use: the stairs, if any are known; else the fight.
+    expect(mapActions(hurt)[0]).toMatchObject({ command: 'descend', emphasis: 'primary' });
+    const lost = mapActions({ ...hurt, down: null, up: null });
+    expect(lost[0]).toMatchObject({ command: 'explore', label: 'Fight', emphasis: 'primary' });
+    for (const dock of [armed, lost]) {
+      expect(commands(dock)).not.toContain('rest');
+      expect(commands(dock)).not.toContain('search');
+    }
+  });
+
+  it('with the Amulet, keeps the way up at hand', () => {
+    const chased = mapActions(snapshot({ enemiesVisible: 1 }), { amulet: true, usable: true });
+    expect(commands(chased).slice(0, 4)).toEqual(['throw', 'apply', 'ascend', 'explore']);
   });
 
   it('offers a potion known to be harmful, and the last weapon by name', () => {
@@ -302,8 +327,8 @@ describe('danger dock', () => {
 
   it('offers the way out instead of Explore once the level is explored', () => {
     const actions = mapActions(snapshot({ enemiesVisible: 1 }), { explore: 'done' });
-    expect(actions[0]).toMatchObject({ command: 'descend' });
-    expect(actions[0]!.emphasis).toBeUndefined();
+    expect(commands(actions).slice(0, 2)).toEqual(['throw', 'descend']);
+    expect(actions[1]!.emphasis).toBeUndefined();
   });
 
   it('throws again in one tap when the last thrown item is still carried', () => {
@@ -317,10 +342,14 @@ describe('danger dock', () => {
     expect(commands(mapActions(snapshot({ enemiesVisible: 1 })))).toContain('throw');
   });
 
-  it('still offers the stairs route and food first', () => {
+  it('still offers the stairs route first, and food when fainting', () => {
     const route = mapActions(snapshot({ enemiesVisible: 1, cursorX: 60, cursorY: 20 }));
     expect(route[0]).toMatchObject({ command: 'descend', emphasis: 'primary' });
-    const hungry = mapActions(snapshot({ enemyAdjacent: 1, enemiesVisible: 1, nutrition: 100 }));
+    // (Merely hungry, the fight comes first.)
+    const peckish = mapActions(snapshot({ enemyAdjacent: 1, enemiesVisible: 1, nutrition: 300 }));
+    expect(peckish[0]).toMatchObject({ label: 'Fight', emphasis: 'primary' });
+    expect(commands(peckish)).not.toContain('eat');
+    const hungry = mapActions(snapshot({ enemyAdjacent: 1, enemiesVisible: 1, nutrition: 40 }));
     expect(hungry[0]).toMatchObject({ command: 'eat', emphasis: 'primary' });
     expect(primaries(hungry)).toHaveLength(1);
   });

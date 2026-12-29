@@ -220,21 +220,29 @@ function mapDock(state: BrogueState, shift: boolean, now: Situation): TouchActio
   const stairs = [...(state.down ? ['descend'] : []), ...(state.up ? ['ascend'] : [])];
   if (now.amulet) stairs.reverse();
   const onwards = (now.amulet ? state.up : state.down) ? stairs[0]! : null;
+  const usable = Boolean(now.usable);
+  // "Hungry" can wait for the end of a fight; fainting can't.
+  const eating = hungry && (!danger || state.nutrition < 50);
   // One button leads, in order of urgency: the stairs route shown, then hunger,
-  // then fighting or throwing in danger, or (quiet) resting when badly hurt, or
-  // the stairs once the level is explored (a long search when none are known).
+  // then in danger what gets a wounded hero out (the pack's magic, else the
+  // stairs), fighting or throwing, or (quiet) resting when badly hurt, or the
+  // stairs once the level is explored (a long search when none are known).
   const lead = route
     ? 'route'
-    : hungry
+    : eating
       ? 'eat'
       : danger
-        ? state.enemyAdjacent
-          ? 'fight'
-          : now.harmful
-            ? 'throw-harmful'
-            : state.canRethrow
-              ? 'rethrow'
-              : null
+        ? wounded && usable
+          ? 'apply'
+          : wounded && stairs.length
+            ? 'escape'
+            : state.enemyAdjacent
+              ? 'fight'
+              : now.harmful
+                ? 'throw-harmful'
+                : state.canRethrow
+                  ? 'rethrow'
+                  : null
         : wounded
           ? 'rest'
           : explore === 'done'
@@ -258,7 +266,7 @@ function mapDock(state: BrogueState, shift: boolean, now: Situation): TouchActio
       }),
     );
   }
-  if (hungry) actions.push(a('eat', primary(lead === 'eat')));
+  if (eating) actions.push(a('eat', primary(lead === 'eat')));
   const captive =
     now.captive && now.captiveDir !== undefined
       ? a(DIRECTIONS[now.captiveDir]!, { label: `Free ${now.captive}` })
@@ -269,32 +277,39 @@ function mapDock(state: BrogueState, shift: boolean, now: Situation): TouchActio
   if (danger) {
     // `x` fights an adjacent enemy (and explores otherwise). Resting and searching
     // stay reachable on a long-press, never as the main button.
-    if (shift) actions.push(run);
-    else if (state.enemyAdjacent)
-      actions.push(
-        a('explore', {
-          label: 'Fight',
-          ...primary(lead === 'fight'),
-          alternates: ['search', 'rest', ...stairs, 'shift'],
-        }),
-      );
-    else if (explore === 'more')
-      actions.push(a('explore', { alternates: ['search', 'rest', ...stairs, 'shift'] }));
-    else if (explore === 'done' && onwards && !route)
-      actions.push(a(onwards, { alternates: ['search', 'rest', ...stairs.slice(1), 'shift'] }));
-    else actions.push(a('rest', { alternates: ['search', ...(route ? [] : stairs), 'shift'] }));
+    const quiet = ['search', 'rest', ...(route ? [] : stairs), 'shift'];
+    const step = shift
+      ? run
+      : state.enemyAdjacent
+        ? a('explore', { label: 'Fight', ...primary(lead === 'fight'), alternates: quiet })
+        : explore === 'more'
+          ? a('explore', { alternates: quiet })
+          : explore === 'done' && onwards && !route
+            ? a(onwards, { alternates: ['search', 'rest', ...stairs.slice(1), 'shift'] })
+            : a('rest', { alternates: quiet.filter((id) => id !== 'rest') });
     // Throwing in one tap: a potion known to be harmful, the same item again (at the
     // nearest target), or choose one.
-    actions.push(
-      now.harmful
-        ? a('throw-harmful', {
-            ...primary(lead === 'throw-harmful'),
-            alternates: ['throw', ...(state.canRethrow ? ['rethrow'] : [])],
-          })
-        : state.canRethrow
-          ? a('rethrow', { ...primary(lead === 'rethrow'), alternates: ['throw'] })
-          : a('throw'),
-    );
+    const throwing = now.harmful
+      ? a('throw-harmful', {
+          ...primary(lead === 'throw-harmful'),
+          alternates: ['throw', ...(state.canRethrow ? ['rethrow'] : [])],
+        })
+      : state.canRethrow
+        ? a('rethrow', { ...primary(lead === 'rethrow'), alternates: ['throw'] })
+        : a('throw');
+    // Staffs, wands, charms, potions and scrolls are all used with Apply.
+    const apply = usable ? [a('apply', primary(lead === 'apply'))] : [];
+    // The way out: badly hurt, or with the Amulet (and the Warden behind).
+    const out =
+      (wounded || now.amulet) && stairs.length && !route
+        ? [a(stairs[0]!, { ...primary(lead === 'escape'), alternates: stairs.slice(1) })]
+        : [];
+    const steps = out.length && step.command === stairs[0] ? [] : [step];
+    if (wounded) actions.push(...apply, ...out, ...steps, throwing);
+    // Next to an enemy, fight; an enemy further off is met with a throw or the
+    // pack's magic before walking on.
+    else if (state.enemyAdjacent || shift) actions.push(...steps, throwing, ...apply, ...out);
+    else actions.push(throwing, ...apply, ...out, ...steps);
     if (now.swap) actions.push(a('swap', { label: `Swap: ${now.swap}` }));
   } else {
     if (shift) actions.push(run);
@@ -323,17 +338,17 @@ function mapDock(state: BrogueState, shift: boolean, now: Situation): TouchActio
     a('inventory', {
       label: 'Pack',
       alternates: [
-        'apply',
+        ...(danger && usable ? [] : ['apply']),
         'throw',
         'equip',
         'unequip',
         'drop',
         ...(now.swap ? ['swap'] : []),
-        ...(state.foodLetter && !hungry ? ['eat'] : []),
+        ...(state.foodLetter && !eating ? ['eat'] : []),
       ],
     }),
   );
-  actions.push(a('look'));
+  actions.push(a('look', { alternates: ['stealth-range'] }));
   actions.push(a(SHELL_COMMAND.palette, { label: 'More' }));
   return actions;
 }
