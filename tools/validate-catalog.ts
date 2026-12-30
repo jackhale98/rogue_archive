@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isLaunchable } from '../packages/catalog/src/index.ts';
+import { GAME_TAGS, isLaunchable } from '../packages/catalog/src/index.ts';
 import { Catalog } from '../packages/catalog/src/schema.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -31,6 +31,18 @@ for (const game of result.data.games) {
       problems.push(`${game.id}: missing docs/games/${game.id}-feasibility.md`);
     }
   }
+}
+// Browsing by tag: a tag nearly every game has (or only one) tells nothing.
+const launchable = result.data.games.filter(isLaunchable);
+const most = Math.floor(launchable.length / 2);
+for (const tag of GAME_TAGS) {
+  const count = launchable.filter(({ tags }) => tags.includes(tag)).length;
+  if (count < 2 || count > most)
+    problems.push(`tag "${tag}" is on ${count} of ${launchable.length} games (at least 2, at most ${most})`);
+}
+for (const { id, tags } of launchable) {
+  if (tags.length < 2 || tags.length > 4 || new Set(tags).size !== tags.length)
+    problems.push(`${id}: ${tags.length} tags (2 to 4 different ones)`);
 }
 if (problems.length) {
   for (const problem of problems) console.error(`✗ ${problem}`);

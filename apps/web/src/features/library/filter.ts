@@ -1,7 +1,8 @@
 import {
-  INTERFACE_STYLES,
+  GAME_TAGS,
   isLaunchable,
   type CatalogGame,
+  type GameTag,
   type InterfaceStyle,
 } from '@rogue-archive/catalog';
 
@@ -11,15 +12,14 @@ export type LibrarySort = (typeof LIBRARY_SORTS)[number];
 
 export interface LibraryFilters {
   query: string;
-  interfaceStyle: InterfaceStyle | 'any';
-  touchOnly: boolean;
+  /** One at a time: with a library of this size a second one would leave a game or none. */
+  tag: GameTag | null;
   sort: LibrarySort;
 }
 
 export const EMPTY_FILTERS: LibraryFilters = {
   query: '',
-  interfaceStyle: 'any',
-  touchOnly: false,
+  tag: null,
   sort: 'title',
 };
 
@@ -28,24 +28,29 @@ export function filtersFrom(value: unknown): LibraryFilters {
   const saved = (value ?? {}) as Partial<Record<keyof LibraryFilters, unknown>>;
   return {
     query: typeof saved.query === 'string' ? saved.query : EMPTY_FILTERS.query,
-    interfaceStyle: INTERFACE_STYLES.find((style) => style === saved.interfaceStyle) ?? 'any',
-    touchOnly: saved.touchOnly === true,
+    tag: GAME_TAGS.find((tag) => tag === saved.tag) ?? EMPTY_FILTERS.tag,
     sort: LIBRARY_SORTS.find((sort) => sort === saved.sort) ?? EMPTY_FILTERS.sort,
   };
 }
 
 /** Whether anything narrows the list (the sort only orders it). */
 export function isFiltering(filters: LibraryFilters): boolean {
-  return filters.query.trim() !== '' || filters.interfaceStyle !== 'any' || filters.touchOnly;
+  return filters.query.trim() !== '' || filters.tag !== null;
 }
 
 function normalize(text: string): string {
   return text.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
 
+/** How a game can be shown, in words to search by. (Most can do both, so it is no filter.) */
+const DISPLAY: Record<InterfaceStyle, string> = {
+  ascii: 'text ascii',
+  tiles: 'tiles graphics',
+  graphical: 'graphics graphical',
+};
+
 export function matchesFilters(game: CatalogGame, filters: LibraryFilters): boolean {
-  if (filters.interfaceStyle !== 'any' && !game.interface.includes(filters.interfaceStyle)) return false;
-  if (filters.touchOnly && !(isLaunchable(game) && game.input.touch)) return false;
+  if (filters.tag && !game.tags.includes(filters.tag)) return false;
   const query = normalize(filters.query.trim());
   if (!query) return true;
   const haystack = normalize(
@@ -56,6 +61,7 @@ export function matchesFilters(game: CatalogGame, filters: LibraryFilters): bool
       game.authors,
       String(game.firstReleased ?? ''),
       ...game.tags,
+      ...game.interface.map((style) => DISPLAY[style]),
     ].join(' '),
   );
   return query.split(/\s+/).every((term) => haystack.includes(term));
@@ -81,6 +87,11 @@ function compare(sort: LibrarySort): (a: CatalogGame, b: CatalogGame) => number 
     default:
       return byTitle;
   }
+}
+
+/** The tags to offer: those that some of the games have, in the order of the list. */
+export function tagsOf(games: readonly CatalogGame[]): GameTag[] {
+  return GAME_TAGS.filter((tag) => games.some((game) => game.tags.includes(tag)));
 }
 
 export interface LibrarySections {

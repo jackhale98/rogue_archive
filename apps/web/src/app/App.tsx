@@ -2,6 +2,7 @@ import { isLaunchable } from '@rogue-archive/catalog';
 import { useEffect, useRef } from 'react';
 import { SiteFooter } from '../components/SiteFooter.tsx';
 import { SiteHeader } from '../components/SiteHeader.tsx';
+import { InstallNotice } from '../features/install/InstallNotice.tsx';
 import { AboutPage } from '../routes/AboutPage.tsx';
 import { GameDetailPage } from '../routes/GameDetailPage.tsx';
 import { LibraryPage } from '../routes/LibraryPage.tsx';
@@ -85,6 +86,7 @@ export function App() {
         {route.name === 'about' && <AboutPage />}
         {route.name === 'not-found' && <NotFoundPage />}
       </main>
+      {route.name === 'library' || route.name === 'game' ? <InstallNotice /> : null}
       <SiteFooter />
     </div>
   );

@@ -132,9 +132,10 @@ test('the library searches, filters and sorts', async ({ page }) => {
   await expect(page.getByText(/1 of 13 games/)).toBeVisible();
   await page.keyboard.press('Escape');
   await expect.poll(async () => (await titles()).length).toBe(13);
-  // Filters: graphical games only, then clear.
-  await page.getByRole('radio', { name: 'Graphical' }).check();
-  await expect.poll(titles).toEqual(['DRL', 'HyperRogue', 'IVAN']);
+  // Tags: one kind of game, then clear.
+  await page.getByRole('radio', { name: 'Middle-earth' }).check();
+  await expect.poll(titles).toEqual(['Angband', 'Sil-Q', 'Umoria']);
+  await expect(page.locator('.game-card').first().getByRole('list')).toContainText('Middle-earth');
   await page.getByRole('button', { name: 'Clear filters' }).first().click();
   await expect.poll(async () => (await titles()).length).toBe(13);
   // Sorting: A–Z, then oldest first (Rogue, 1980).
@@ -187,12 +188,12 @@ test('an address that cannot be read shows the not-found page', async ({ page })
 test('search and filters are kept while looking at a game', async ({ page }) => {
   await page.goto('');
   await page.getByRole('searchbox').fill('rogue');
-  await page.getByRole('radio', { name: 'Text' }).check();
+  await page.getByRole('radio', { name: 'Instant start' }).check();
   await page.getByRole('link', { name: 'Details about Rogue' }).click();
   await expect(page.getByRole('heading', { name: 'Rogue', level: 1 })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('searchbox')).toHaveValue('rogue');
-  await expect(page.getByRole('radio', { name: 'Text' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Instant start' })).toBeChecked();
 });
 
 test('the chosen theme is there before the page is drawn', async ({ page }) => {

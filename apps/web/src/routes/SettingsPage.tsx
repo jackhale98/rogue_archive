@@ -7,8 +7,10 @@ import {
   type StorageStatus,
 } from '../app/durable-storage.ts';
 import { catalog, gamesById } from '../app/catalog.ts';
+import { isAppleMobile, useInstallWay } from '../app/install.ts';
 import { useSettings, type PlatformSettings } from '../app/settings.tsx';
 import { GAME_LOCK_PREFIX } from '../features/game-shell/game-lock.ts';
+import { InstallButton } from '../features/install/InstallNotice.tsx';
 import { DownloadAll } from '../features/offline/OfflineControls.tsx';
 import { RUNTIME_CACHE } from '../features/offline/runtime-cache.ts';
 
@@ -118,6 +120,7 @@ function megabytes(bytes: number): string {
 function KeepingSaves() {
   const [status, setStatus] = useState<StorageStatus | null>(null);
   const [declined, setDeclined] = useState(false);
+  const way = useInstallWay();
   useEffect(() => {
     void storageStatus().then(setStatus);
   }, []);
@@ -128,6 +131,7 @@ function KeepingSaves() {
       setStatus(await storageStatus());
     });
   const apple = isAppleWebKit();
+  const appleMobile = isAppleMobile();
   const installed = isInstalledApp();
   return (
     <>
@@ -143,7 +147,7 @@ function KeepingSaves() {
           : ''}
       </p>
       {status.supported && !status.persisted ? (
-        <>
+        <div className="install-setting">
           <button type="button" className="button" onClick={ask}>
             Ask the browser to keep saves
           </button>
@@ -153,14 +157,25 @@ function KeepingSaves() {
               as an app or used regularly.
             </p>
           ) : null}
-        </>
+        </div>
       ) : null}
       {apple ? (
         <p>
           {installed
-            ? "On Apple devices, an app added to the Home Screen keeps its own storage, separate from Safari's."
-            : "Safari can delete a site's data after 7 days of using Safari without visiting the site. To keep saves longer, add Rogue Archive to your Home Screen (Share, then Add to Home Screen) and play from there. The Home Screen app has its own storage: export saves here and import them there."}
+            ? "This app keeps its own storage, separate from the browser's. To bring saves along, export them in the browser (in a game's menu) and import them here."
+            : appleMobile
+              ? "Your browser can delete a site's data after 7 days of use without a visit to the site. To keep saves longer, add Rogue Archive to your Home Screen and play from there. The app on your Home Screen has its own storage: export saves here and import them there."
+              : "Safari can delete a site's data after 7 days of use without a visit to the site. To keep saves longer, add Rogue Archive to your Dock (File, then Add to Dock) and play from there. The app in your Dock has its own storage: export saves here and import them there."}
         </p>
+      ) : way ? (
+        <p>
+          Installed as an app, the site opens on its own, and the browser is less likely to clear your saves.
+        </p>
+      ) : null}
+      {way ? (
+        <div className="install-setting">
+          <InstallButton way={way} />
+        </div>
       ) : null}
       <p className="muted">
         Saves never leave your device. To keep a copy elsewhere, use Export saves in each game's menu; the

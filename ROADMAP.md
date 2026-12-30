@@ -12,7 +12,8 @@ The plan is in [docs/plan/implementation-plan.md](docs/plan/implementation-plan.
 ## Phase 1 — Product shell and design system ✅
 
 - [x] Offline from the library: a download button on each game card (download, progress, available offline) and Download all (library and Settings)
-- [x] Library: continue playing (last played), game cards with Play and Details (compact rows on phones), the next roadmap games with the full roadmap and watchlist folded; search and interface/touch filters once eight or more games are playable
+- [x] Library: continue playing (last played), game cards with Play and Details (compact rows on phones), the next roadmap games with the full roadmap and watchlist folded; search, and tags that tell the games apart, as filters and on the cards (`GAME_TAGS` in packages/catalog)
+- [x] Phones and tablets: a notice to add the site to the Home Screen (saves and downloads are safer there), with the steps for iPhone and iPad and the browser's own dialog on Android; also in Settings
 - [x] Game detail: provenance, controls, preferences, offline download, compatibility, limitations
 - [x] Settings: theme, text size, on-screen controls, handedness, motion, clear local data
 - [x] PWA manifest, icons, service worker (offline app shell and per-game runtime cache)

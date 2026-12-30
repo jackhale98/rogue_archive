@@ -1,9 +1,4 @@
-import {
-  INTERFACE_STYLES,
-  isLaunchable,
-  type CatalogGame,
-  type InterfaceStyle,
-} from '@rogue-archive/catalog';
+import { isLaunchable, type CatalogGame, type GameTag } from '@rogue-archive/catalog';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { catalog, gamesById } from '../app/catalog.ts';
 import { href } from '../app/router.ts';
@@ -16,6 +11,7 @@ import {
   filtersFrom,
   isFiltering,
   librarySections,
+  tagsOf,
   LIBRARY_SORTS,
   type LibraryFilters,
   type LibrarySort,
@@ -23,11 +19,6 @@ import {
 import { DownloadAll } from '../features/offline/OfflineControls.tsx';
 import { relativeTime } from '../lib/relative-time.ts';
 
-const INTERFACE_LABELS: Record<InterfaceStyle, string> = {
-  ascii: 'Text',
-  tiles: 'Tiles',
-  graphical: 'Graphical',
-};
 const SORT_LABELS: Record<LibrarySort, string> = {
   title: 'A–Z',
   newest: 'Newest first',
@@ -100,11 +91,11 @@ function SearchIcon() {
 function LibraryToolbar({
   filters,
   onChange,
-  total,
+  tags,
 }: {
   filters: LibraryFilters;
   onChange: (filters: LibraryFilters) => void;
-  total: number;
+  tags: readonly GameTag[];
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
   // "/" jumps to the search field, as on many sites.
@@ -127,7 +118,7 @@ function LibraryToolbar({
         <input
           ref={searchRef}
           type="search"
-          placeholder={`Search ${total} games`}
+          placeholder="Search games"
           title="Search by title, author, year or style"
           value={filters.query}
           enterKeyHint="search"
@@ -147,28 +138,18 @@ function LibraryToolbar({
       </label>
       <div className="library-toolbar__row">
         <fieldset className="chip-group library-chips">
-          <legend className="visually-hidden">Interface style</legend>
-          {(['any', ...INTERFACE_STYLES] as const).map((style) => (
-            <label key={style} className="chip">
+          <legend className="visually-hidden">Kind of game</legend>
+          {[null, ...tags].map((tag) => (
+            <label key={tag} className="chip">
               <input
                 type="radio"
-                name="interface"
-                value={style}
-                checked={filters.interfaceStyle === style}
-                onChange={() => onChange({ ...filters, interfaceStyle: style })}
+                name="tag"
+                checked={filters.tag === tag}
+                onChange={() => onChange({ ...filters, tag })}
               />
-              <span>{style === 'any' ? 'All' : INTERFACE_LABELS[style]}</span>
+              <span>{tag ?? 'All'}</span>
             </label>
           ))}
-          <span className="library-chips__rule" aria-hidden="true" />
-          <label className="chip">
-            <input
-              type="checkbox"
-              checked={filters.touchOnly}
-              onChange={(event) => onChange({ ...filters, touchOnly: event.target.checked })}
-            />
-            <span>Touch controls</span>
-          </label>
         </fieldset>
         <label className="library-sort">
           <span className="library-sort__label">Sort</span>
@@ -234,6 +215,7 @@ export function LibraryPage() {
   const [filters, setFilters] = useRememberedFilters();
   const all = useMemo(() => librarySections(catalog.games, EMPTY_FILTERS), []);
   const sections = useMemo(() => librarySections(catalog.games, filters), [filters]);
+  const tags = useMemo(() => tagsOf(all.playable), [all]);
   const recent = useRecentGames();
   const filtered = isFiltering(filters);
   const clear = () => setFilters({ ...EMPTY_FILTERS, sort: filters.sort });
@@ -259,7 +241,7 @@ export function LibraryPage() {
             <DownloadAll games={all.playable} />
           </div>
         </div>
-        <LibraryToolbar filters={filters} onChange={setFilters} total={all.playable.length} />
+        <LibraryToolbar filters={filters} onChange={setFilters} tags={tags} />
         <p className="library-results" aria-live="polite">
           {filtered ? (
             <>

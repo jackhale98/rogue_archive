@@ -6,6 +6,7 @@ import { z } from 'zod';
 import {
   EFFORT_LEVELS,
   GAME_STATUSES,
+  GAME_TAGS,
   INTERFACE_STYLES,
   LAUNCHABLE_STATUSES,
   RENDER_MODES,
@@ -50,7 +51,8 @@ const GameEntry = z
     input: z.object({ keyboard: z.boolean(), mouse: z.boolean(), touch: z.boolean() }),
     saves: z.object({ local: z.boolean(), export: z.boolean() }).optional(),
     offline: z.boolean().default(false),
-    tags: z.array(nonEmpty).default([]),
+    /** What a player would choose the game by; the most telling first. */
+    tags: z.array(z.enum(GAME_TAGS)).default([]),
     adapter: z.string().optional(),
     runtimeManifest: z.string().optional(),
     /** A characteristic glyph used for the typographic cover when there is no artwork. */
