@@ -25,6 +25,7 @@ Read [the porting playbook](porting-playbook.md) first: it is the standard every
 ## 3. Catalog, docs, tests
 
 - Add or update the entry in `games/catalog.json` (`pnpm validate:catalog` enforces the launchable requirements). Start at `prototype`; `experimental` once it is genuinely playable; `playable` only when §15.4 acceptance passes, **including real mobile devices** if touch is advertised.
+- `tags`: two to four from the list in `packages/catalog/src/index.ts`, by its definitions and only for what the game itself (its manual, its source) shows. If a tag then fits more than half of the games, `pnpm validate:catalog` fails: narrow or replace that tag instead of leaving it off this one game.
 - `games/<id>/BUILDING.md`, `PORTING.md`, and a cover image you generated from the running game (with provenance in `LICENSES.md`).
 - Unit tests for input mapping and anything else pure. Playwright tests that start a real game, play, save, reload and load, and exercise touch if advertised.
 - Record download size, memory, startup time and the compatibility matrix.

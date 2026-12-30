@@ -40,7 +40,7 @@
         "export": true
       },
       "offline": true,
-      "tags": ["Classic", "Turn-based", "Permadeath", "Short runs"],
+      "tags": ["Short games", "Instant start", "Stealth", "Companions"],
       "adapter": "brogue-ce",
       "runtimeManifest": "runtime/brogue-ce/runtime-manifest.json",
       "glyph": "@",
@@ -155,7 +155,7 @@
         "mouse": true,
         "touch": true
       },
-      "tags": ["Classic", "Turn-based", "Permadeath"],
+      "tags": ["Long games", "Spells", "Stealth"],
       "glyph": "D",
       "about": [
         "Crawl began as Linley's Dungeon Crawl, written by Linley Henzell in 1995. Dungeon Crawl Stone Soup took it up in 2006, when version 0.1 was posted to Usenet, and a volunteer team has developed it in the open ever since. You pick a species and a background, may take up with one of the game's many gods, and, in the manual's words, “travel deep into a subterranean cave complex and retrieve the Orb of Zot”. The Orb lies in the Realms of Zot, which only open to someone carrying at least three runes.",
@@ -282,7 +282,7 @@
         "mouse": false,
         "touch": true
       },
-      "tags": ["Tactical", "Turn-based"],
+      "tags": ["Tutorial", "Stealth", "Crafting", "Middle-earth"],
       "glyph": "@",
       "version": "1.5.0",
       "sourceRevision": "09a53ab8b167660742add9ed7842b4c2301737fd",
@@ -413,7 +413,7 @@
         "mouse": false,
         "touch": true
       },
-      "tags": ["Classic", "Historic"],
+      "tags": ["Short games", "Instant start"],
       "glyph": "R",
       "cover": {
         "src": "covers/rogue.webp",
@@ -546,7 +546,7 @@
         "mouse": true,
         "touch": true
       },
-      "tags": ["Puzzle", "Non-Euclidean"],
+      "tags": ["Short games", "Instant start", "Tutorial"],
       "glyph": "∞",
       "cover": {
         "src": "covers/hyperrogue.webp",
@@ -664,7 +664,7 @@
         "mouse": true,
         "touch": true
       },
-      "tags": ["Classic", "Turn-based", "Permadeath"],
+      "tags": ["Long games", "Tutorial", "Spells", "Companions"],
       "glyph": "@",
       "version": "5.0.1",
       "sourceRevision": "08eef34d844507c0da7366bb3d06edfd60bedc28",
@@ -780,7 +780,7 @@
         "mouse": true,
         "touch": true
       },
-      "tags": ["Classic", "Turn-based"],
+      "tags": ["Long games", "Spells", "Middle-earth"],
       "glyph": "A",
       "version": "4.2.6",
       "sourceRevision": "f3082213b73f3e463e3d0d60bff4b00462beae6e",
@@ -918,7 +918,7 @@
         "mouse": true,
         "touch": true
       },
-      "tags": ["Action", "Turn-based"],
+      "tags": ["Short games", "Guns"],
       "glyph": "D",
       "version": "0.10.12c",
       "sourceRevision": "501db3060829e89610f5880079e0d5791df6999a",
@@ -1065,7 +1065,7 @@
         "export": true
       },
       "offline": true,
-      "tags": ["Survival", "Open world", "Crafting"],
+      "tags": ["Long games", "Companions", "Crafting", "Guns"],
       "adapter": "cataclysm-dda",
       "runtimeManifest": "runtime/cataclysm-dda/runtime-manifest.json",
       "glyph": "C",
@@ -1186,7 +1186,7 @@
         "mouse": true,
         "touch": true
       },
-      "tags": ["Classic", "Detailed combat"],
+      "tags": ["Instant start", "Companions", "Crafting"],
       "glyph": "I",
       "version": "0.60",
       "sourceRevision": "810dbdb8f72e5929ed7930848ce37beb39b4a8f1",
@@ -1309,7 +1309,7 @@
         "mouse": true,
         "touch": true
       },
-      "tags": ["Horror", "Turn-based"],
+      "tags": ["Spells", "Stealth", "Guns"],
       "glyph": "@",
       "version": "24.0.0",
       "sourceRevision": "df8b0d640f39f04d93765a42890cffe072bf32f8",
@@ -1434,7 +1434,7 @@
         "mouse": true,
         "touch": true
       },
-      "tags": ["Classic", "Historic"],
+      "tags": ["Long games", "Spells", "Middle-earth"],
       "glyph": "B",
       "version": "5.7.15",
       "sourceRevision": "624a051dd368d19e86cc0c0908d658a7876809b3",
@@ -1565,7 +1565,7 @@
         "mouse": true,
         "touch": true
       },
-      "tags": ["Classic", "Short runs"],
+      "tags": ["Short games", "Spells"],
       "glyph": "O",
       "version": "0.8.1",
       "sourceRevision": "10fbe4a3ff4d33976bba11cedfc32a800b7cd886",

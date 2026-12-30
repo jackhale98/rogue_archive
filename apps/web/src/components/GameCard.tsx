@@ -4,9 +4,7 @@ import { OfflineButton } from '../features/offline/OfflineControls.tsx';
 import { GameCover } from './GameCover.tsx';
 import { leadAuthor } from '../lib/authors.ts';
 
-const INTERFACE_LABELS = { ascii: 'Text', tiles: 'Tiles', graphical: 'Graphical' } as const;
-
-/** A game in the library: cover, what it is, and Play / Details. */
+/** A game in the library: cover, what it is, its tags, and Play / Details. */
 export function GameCard({ game }: { game: CatalogGame }) {
   const details = href(`/games/${game.id}`);
   return (
@@ -27,12 +25,13 @@ export function GameCard({ game }: { game: CatalogGame }) {
         </div>
         <p className="game-card__description">{game.description}</p>
         {game.notice ? <p className="notice game-card__notice">{game.notice}</p> : null}
-        <ul className="tag-list" aria-label="Interface and input">
-          {game.interface.map((style) => (
-            <li key={style}>{INTERFACE_LABELS[style]}</li>
-          ))}
-          {isLaunchable(game) && game.input.touch ? <li>Touch</li> : null}
-        </ul>
+        {game.tags.length > 0 ? (
+          <ul className="tag-list" aria-label="Kind of game">
+            {game.tags.map((tag) => (
+              <li key={tag}>{tag}</li>
+            ))}
+          </ul>
+        ) : null}
         {isLaunchable(game) ? (
           <div className="game-card__actions">
             <a className="button button--outline button--small" href={href(`/play/${game.id}`)}>

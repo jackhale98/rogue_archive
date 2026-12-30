@@ -568,7 +568,7 @@ main h1[tabindex='-1']:focus {
 }
 .library-toolbar__row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
   min-width: 0;
@@ -579,14 +579,6 @@ main h1[tabindex='-1']:focus {
 .library-chips .chip span {
   min-height: 2.25rem;
   white-space: nowrap;
-}
-.library-chips__rule {
-  flex: none;
-  align-self: center;
-  width: 1px;
-  height: 1.4rem;
-  margin: 0 var(--space-1);
-  background: var(--line);
 }
 .library-sort {
   position: relative;
@@ -767,6 +759,88 @@ main h1[tabindex='-1']:focus {
 }
 .tag-list li::after {
   content: ']';
+}
+
+/* "Add to your Home Screen": stays in view at the bottom of the screen until it
+   is answered, and has a place of its own at the end of the page, so it covers nothing for good. */
+.install-notice {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-3) max(var(--gutter), env(safe-area-inset-right))
+    calc(var(--space-3) + env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
+  border-top: 1px solid var(--accent);
+  background: var(--surface);
+}
+.install-notice__text {
+  flex: 1 1 18rem;
+}
+.install-notice h2 {
+  max-width: none;
+  margin: 0 0 var(--space-1);
+  font-size: 1rem;
+}
+.install-notice p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+}
+.install-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.install-icon {
+  vertical-align: -0.2em;
+}
+.install-setting {
+  margin: var(--space-4) 0;
+}
+/* A dialog on the site's own pages (over a game: .shell-dialog). */
+.site-dialog {
+  width: min(30rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  color: var(--text);
+}
+.site-dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+.site-dialog__body {
+  padding: var(--space-5);
+}
+.site-dialog h2 {
+  margin: 0 0 var(--space-3);
+  font-size: 1.25rem;
+}
+.site-dialog h2:focus {
+  outline: none;
+}
+.site-dialog h3 {
+  font-size: 1rem;
+  margin: var(--space-4) 0 var(--space-1);
+}
+.site-dialog p {
+  margin: 0 0 var(--space-2);
+}
+.site-dialog ol {
+  margin: 0;
+  padding-left: 1.4rem;
+}
+.site-dialog li + li {
+  margin-top: var(--space-1);
+}
+.site-dialog .button {
+  margin-top: var(--space-2);
 }
 
 /* Offline: the download button on cards, and "Download all". */
@@ -1234,12 +1308,6 @@ p.download-all {
   }
   .game-card__description {
     clear: left;
-  }
-  .library-chips__rule {
-    display: none;
-  }
-  .game-card .tag-list {
-    display: none;
   }
   .game-card__actions {
     margin-top: var(--space-3);

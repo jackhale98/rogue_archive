@@ -1,8 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { withDefaults } from '@rogue-archive/catalog';
+import { GAME_TAGS, withDefaults } from '@rogue-archive/catalog';
 import { parseRoute } from '../../app/router.ts';
-import { EMPTY_FILTERS, filtersFrom, isFiltering, librarySections, type LibraryFilters } from './filter.ts';
+import {
+  EMPTY_FILTERS,
+  filtersFrom,
+  isFiltering,
+  librarySections,
+  tagsOf,
+  type LibraryFilters,
+} from './filter.ts';
 
 const catalog = withDefaults(
   JSON.parse(readFileSync(new URL('../../../../../games/catalog.json', import.meta.url), 'utf8')),
@@ -49,7 +56,8 @@ describe('librarySections', () => {
     const text = librarySections(games, { ...EMPTY_FILTERS, query: 'moria' });
     expect(text.roadmap.map((g) => g.id)).toContain('umoria');
     expect(text.roadmap.map((g) => g.id)).not.toContain('nlarn');
-    expect(librarySections(games, { ...EMPTY_FILTERS, interfaceStyle: 'graphical' }).roadmap).toEqual([]);
+    const middleEarth = librarySections(games, { ...EMPTY_FILTERS, tag: 'Middle-earth' });
+    expect(middleEarth.roadmap.map((g) => g.id)).toEqual(['umoria', 'angband']);
   });
 
   it('searches titles, authors and tags, ignoring case and accents', () => {
@@ -61,27 +69,26 @@ describe('librarySections', () => {
     expect(none.playable.length + none.roadmap.length + none.watchlist.length).toBe(0);
   });
 
-  it('filters by interface style and touch support', () => {
-    const graphical = librarySections(catalog.games, { ...EMPTY_FILTERS, interfaceStyle: 'graphical' });
-    expect(graphical.playable.map((g) => g.id)).toEqual(['drl', 'hyperrogue', 'ivan']);
-    expect(graphical.roadmap.every((g) => g.interface.includes('graphical'))).toBe(true);
-    const touch = librarySections(catalog.games, { ...EMPTY_FILTERS, touchOnly: true });
-    expect(touch.playable.map((g) => g.id)).toEqual([
-      'angband',
-      'brogue-ce',
-      'cataclysm-dda',
-      'drl',
-      'dcss',
-      'hyperrogue',
-      'infra-arcana',
-      'ivan',
-      'nethack',
-      'nlarn',
-      'rogue',
-      'sil-q',
-      'umoria',
-    ]);
-    expect(touch.roadmap).toHaveLength(0);
+  it('searches by how a game can be shown, which is no tag', () => {
+    const shown = (query: string) =>
+      librarySections(catalog.games, { ...EMPTY_FILTERS, query }).playable.map((g) => g.id);
+    expect(shown('graphical')).toEqual(['drl', 'hyperrogue', 'ivan']);
+    expect(shown('ascii')).not.toContain('hyperrogue');
+  });
+
+  it('filters by one tag, on its own or with a search', () => {
+    const ids = (filters: Partial<LibraryFilters>) =>
+      librarySections(catalog.games, { ...EMPTY_FILTERS, ...filters }).playable.map((g) => g.id);
+    expect(ids({ tag: 'Guns' })).toEqual(['cataclysm-dda', 'drl', 'infra-arcana']);
+    expect(ids({ tag: 'Middle-earth' })).toEqual(['angband', 'sil-q', 'umoria']);
+    expect(ids({ tag: 'Middle-earth', query: 'stealth' })).toEqual(['sil-q']);
+  });
+
+  it('offers the tags of the games there are', () => {
+    expect(tagsOf(catalog.games)).toEqual(GAME_TAGS);
+    const drl = catalog.games.filter((game) => game.id === 'drl');
+    expect(tagsOf(drl)).toEqual(['Short games', 'Guns']);
+    expect(tagsOf([])).toEqual([]);
   });
 });
 
@@ -115,15 +122,16 @@ describe('library order', () => {
     expect(isFiltering(EMPTY_FILTERS)).toBe(false);
     expect(isFiltering({ ...EMPTY_FILTERS, sort: 'title' })).toBe(false);
     expect(isFiltering({ ...EMPTY_FILTERS, query: ' nethack ' })).toBe(true);
+    expect(isFiltering({ ...EMPTY_FILTERS, tag: 'Spells' })).toBe(true);
   });
 });
 
 describe('filtersFrom', () => {
   it('reads kept filters, and falls back on what it does not know', () => {
-    const kept: LibraryFilters = { query: 'moria', interfaceStyle: 'tiles', touchOnly: true, sort: 'newest' };
+    const kept: LibraryFilters = { query: 'moria', tag: 'Long games', sort: 'newest' };
     expect(filtersFrom(JSON.parse(JSON.stringify(kept)))).toEqual(kept);
     expect(filtersFrom(null)).toEqual(EMPTY_FILTERS);
-    expect(filtersFrom({ query: 3, interfaceStyle: 'vector', sort: 'random' })).toEqual(EMPTY_FILTERS);
+    expect(filtersFrom({ query: 3, tag: 'Classic', sort: 'random' })).toEqual(EMPTY_FILTERS);
   });
 });
 

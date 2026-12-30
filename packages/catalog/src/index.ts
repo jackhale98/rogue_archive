@@ -23,6 +23,37 @@ export const LAUNCHABLE_STATUSES: readonly GameStatus[] = ['experimental', 'play
 export const INTERFACE_STYLES = ['ascii', 'tiles', 'graphical'] as const;
 export type InterfaceStyle = (typeof INTERFACE_STYLES)[number];
 
+/**
+ * What tells the games apart, for browsing: the library's filters, in this
+ * order, and the tags on the cards. A tag is for what a player would choose a
+ * game by, and says something only if other games do not have it, so each fits
+ * at least two of the games and at most half of them (tools/validate-catalog.ts).
+ *
+ * - Short games: a whole game takes an evening or two at most.
+ * - Long games: a character lives for many evenings, if they live.
+ * - Instant start: a name at most, then the first level; no race, class or points.
+ * - Tutorial: the game has one, and this site's version offers it.
+ * - Spells: characters learn them and cast them.
+ * - Stealth: monsters notice you or not, and staying unnoticed is a way to play.
+ * - Companions: any character can have pets, followers or freed captives.
+ * - Crafting: making things is a part of the game.
+ * - Guns: firearms are the usual weapons, or among them.
+ * - Middle-earth: Tolkien's places and monsters.
+ */
+export const GAME_TAGS = [
+  'Short games',
+  'Long games',
+  'Instant start',
+  'Tutorial',
+  'Spells',
+  'Stealth',
+  'Companions',
+  'Crafting',
+  'Guns',
+  'Middle-earth',
+] as const;
+export type GameTag = (typeof GAME_TAGS)[number];
+
 export const RENDER_MODES = ['terminal-fit', 'tile-map', 'native-canvas', 'custom'] as const;
 export const EFFORT_LEVELS = ['low', 'low-medium', 'medium', 'medium-high', 'high'] as const;
 

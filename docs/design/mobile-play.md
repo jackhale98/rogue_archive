@@ -567,5 +567,5 @@ Seen in Chromium with touch emulation (393×660 and 852×330). **Known limits:**
 ## Not yet done
 
 - Verification on real phones (all tests use Chromium's mobile emulation).
-- iPhone has no Fullscreen API for pages; "Add to Home Screen" gives a full-screen app instead. A one-time hint is a candidate.
+- iPhone has no Fullscreen API for pages; "Add to Home Screen" gives a full-screen app instead. The library and the games' pages suggest it (docs/architecture/storage.md, "How long browsers keep saves").
 - Pinch zoom is unit-tested through the layout code but not end-to-end (Playwright has no multi-touch helper).
